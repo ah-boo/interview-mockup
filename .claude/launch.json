@@ -1,0 +1,14 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "mockup",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "require('http').createServer((q,r)=>{r.setHeader('content-type','text/html; charset=utf-8');r.setHeader('cache-control','no-store');require('fs').createReadStream('interview-mockup-2026-w53.html').pipe(r)}).listen(4173,'127.0.0.1')"
+      ],
+      "port": 4173
+    }
+  ]
+}
