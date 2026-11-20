@@ -28,7 +28,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     base='http://127.0.0.1:'+server.address().port+'/';
   }
   const proc=spawn(EDGE,['--headless=new','--remote-debugging-port='+PORT,'--user-data-dir='+prof,'--no-first-run','--disable-gpu','--hide-scrollbars','--window-size='+(plan.width||1440)+',900','about:blank'],{stdio:'ignore'});
-  let ws,failed=false;
+  let ws,failed=false;const log=[];
   try{
     let target;
     for(let i=0;i<40&&!target;i++){await sleep(300);try{const l=await (await fetch('http://127.0.0.1:'+PORT+'/json/list')).json();target=l.find(t=>t.type==='page')}catch(e){}}
@@ -45,7 +45,6 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     await send('Page.enable');await send('Runtime.enable');
     const W=plan.width||1440;
     await send('Emulation.setDeviceMetricsOverride',{width:W,height:900,deviceScaleFactor:1,mobile:false});
-    const log=[];
     for(const step of plan.steps){
       if(step.login){
         await send('Page.navigate',{url:base});await sleep(1500);
@@ -67,6 +66,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     }
     console.log(log.join('\n'));console.log('오류 '+errors.length+(errors.length?'\n'+errors.join('\n'):''));
     if(errors.length)failed=true;
+  }catch(e){console.log(log.join('\n'));console.log('여기까지 진행한 뒤 실패');throw e
   }finally{try{ws&&ws.close()}catch(e){}proc.kill();if(server)server.close();await sleep(500)}
   if(failed)process.exit(2);
 })().catch(e=>{console.error('실패',e.message);process.exit(1)});
