@@ -19,6 +19,9 @@ if(!EDGE)throw new Error('브라우저 없음');
 const FILE=path.resolve(plan.file||path.join(__dirname,'..','interview-mockup-2026-w53.html'));
 const PORT=9333,prof=path.join(os.tmpdir(),'interview-mockup-edge-prof');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+// 지난 실행에서 남은 캡처용 브라우저가 있으면 새 실행이 거기에 붙어 끝나지 않는다. 이 도구의 전용 프로필을 쓰는 브라우저만 골라 닫는다.
+const killLeftover=()=>{try{require("child_process").spawnSync("powershell",["-NoProfile","-Command","Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' or Name='chrome.exe'\" | Where-Object { $_.CommandLine -like '*interview-mockup-edge-prof*' } | ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop } catch {} }"],{stdio:"ignore"})}catch(e){}};
+killLeftover();
 (async()=>{
   let server=null,base=plan.base;
   if(!base){
@@ -67,6 +70,6 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     console.log(log.join('\n'));console.log('오류 '+errors.length+(errors.length?'\n'+errors.join('\n'):''));
     if(errors.length)failed=true;
   }catch(e){console.log(log.join('\n'));console.log('여기까지 진행한 뒤 실패');throw e
-  }finally{try{ws&&ws.close()}catch(e){}proc.kill();if(server)server.close();await sleep(500)}
-  if(failed)process.exit(2);
+  }finally{try{ws&&ws.close()}catch(e){}proc.kill();if(server)server.close();killLeftover();await sleep(300)}
+  process.exit(failed?2:0);
 })().catch(e=>{console.error('실패',e.message);process.exit(1)});
