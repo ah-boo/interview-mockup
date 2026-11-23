@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>항상 위 창 목업</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #EEF1F6;
+  --sheet: #FFFFFF;
+  --ink: #16202E;
+  --ink-soft: #55627A;
+  --line: #D5DBE6;
+  --brand: #1F4FD8;
+  --brand-ink: #FFFFFF;
+  --brand-wash: #E4EBFD;
+  --pin: #B26A00;
+  --pin-wash: #FFF1D6;
+  --ok: #0E7A55;
+  --warn: #A3341F;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #10151D;
+    --sheet: #1A212C;
+    --ink: #E8ECF3;
+    --ink-soft: #9AA6BA;
+    --line: #2E3848;
+    --brand: #7FA2FF;
+    --brand-ink: #0D1730;
+    --brand-wash: #1D2A4A;
+    --pin: #FFC766;
+    --pin-wash: #3A2C10;
+    --ok: #5FD3A8;
+    --warn: #FF9C86;
+  }
+}
+* { box-sizing: border-box; }
+html { font-size: 16px; }
+body {
+  margin: 0;
+  padding: 40px 24px 64px;
+  background: var(--page);
+  color: var(--ink);
+  font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+h1, h2, h3, p { margin: 0; }
+button, textarea, input { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+
+.wrap { max-width: 1040px; margin: 0 auto; }
+.site-bar {
+  display: flex; align-items: center; gap: 10px;
+  padding-bottom: 20px; margin-bottom: 36px;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.9rem; color: var(--ink-soft);
+}
+.site-bar strong { color: var(--ink); font-weight: 700; font-size: 1rem; }
+.site-bar .tag { margin-left: auto; }
+
+.stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
+@media (min-width: 880px) {
+  .stage { grid-template-columns: minmax(0, 1fr) 380px; align-items: start; }
+}
+
+h1 { font-size: 2.1rem; line-height: 1.25; letter-spacing: -0.02em; font-weight: 800; max-width: 16em; }
+.lede { margin-top: 14px; color: var(--ink-soft); max-width: 34em; }
+
+.launch {
+  margin-top: 28px;
+  padding: 16px 26px;
+  border: 0; border-radius: 10px;
+  background: var(--brand); color: var(--brand-ink);
+  font-size: 1.05rem; font-weight: 700;
+  cursor: pointer;
+}
+.launch:hover { filter: brightness(1.08); }
+.support { margin-top: 12px; font-size: 0.9rem; color: var(--ink-soft); }
+.support.good { color: var(--ok); }
+.support.bad { color: var(--warn); }
+
+.live {
+  margin-top: 36px; padding: 20px 22px;
+  background: var(--sheet); border: 1px solid var(--line); border-radius: 12px;
+}
+.live h2 { font-size: 1rem; font-weight: 700; }
+.live dl { margin: 12px 0 0; display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 8px 12px; font-size: 0.95rem; }
+.live dt { color: var(--ink-soft); }
+.live dd { margin: 0; overflow-wrap: anywhere; }
+.saved { margin: 10px 0 0; padding: 0; list-style: none; font-size: 0.92rem; }
+.saved li { padding: 8px 0; border-top: 1px solid var(--line); }
+.saved time { color: var(--ink-soft); margin-right: 8px; font-variant-numeric: tabular-nums; }
+
+.howto { margin-top: 36px; }
+.howto h2 { font-size: 1rem; font-weight: 700; }
+.howto ol { margin: 10px 0 0; padding-left: 1.3em; color: var(--ink-soft); font-size: 0.95rem; }
+.howto li + li { margin-top: 6px; }
+
+.slot { position: relative; }
+.ghost {
+  display: none;
+  padding: 36px 24px; text-align: center;
+  border: 2px dashed var(--line); border-radius: 14px;
+  color: var(--ink-soft); font-size: 0.95rem;
+}
+.ghost button {
+  margin-top: 14px; padding: 10px 16px;
+  background: transparent; border: 1px solid var(--line); border-radius: 8px; cursor: pointer;
+}
+.ghost button:hover { border-color: var(--ink-soft); }
+.slot.empty .ghost { display: block; }
+
+.panel {
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex; flex-direction: column;
+}
+.panel-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 14px 18px;
+  background: var(--brand-wash);
+}
+.panel-head h2 { font-size: 1.05rem; font-weight: 800; }
+.pin {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px; border-radius: 999px;
+  background: var(--sheet); color: var(--ink-soft);
+  font-size: 0.8rem; font-weight: 700; white-space: nowrap;
+}
+.pin::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.pin.on { background: var(--pin-wash); color: var(--pin); }
+.panel-body { padding: 18px; display: flex; flex-direction: column; gap: 18px; flex: 1; }
+.panel h3 { font-size: 0.9rem; font-weight: 700; color: var(--ink-soft); margin-bottom: 8px; }
+.checks { margin: 0; padding: 0; list-style: none; }
+.checks label {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer;
+}
+.checks li + li { margin-top: 6px; }
+.checks input { width: 18px; height: 18px; accent-color: var(--brand); }
+.checks input:checked + span { color: var(--ink-soft); text-decoration: line-through; }
+textarea {
+  width: 100%; min-height: 110px; resize: vertical;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px;
+  background: transparent;
+}
+.save {
+  align-self: flex-start;
+  padding: 10px 18px; border: 1px solid var(--brand); border-radius: 8px;
+  background: transparent; color: var(--brand); font-weight: 700; cursor: pointer;
+}
+.save:hover { background: var(--brand-wash); }
+.note { font-size: 0.85rem; color: var(--ink-soft); min-height: 1.4em; }
+.note.err { color: var(--warn); }
+
+body.floating { padding: 0; background: var(--sheet); }
+body.floating .panel { border: 0; border-radius: 0; min-height: 100vh; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="site-bar">
+    <strong>우리 사이트</strong>
+    <span>업무 화면</span>
+    <span class="tag">목업</span>
+  </div>
+
+  <div class="stage">
+    <main>
+      <h1>다른 사이트를 쓰는 동안에도 우리 패널은 항상 위에 떠 있습니다</h1>
+      <p class="lede">아래 버튼을 누르면 오른쪽 패널이 작은 창으로 분리됩니다. 다른 탭이나 다른 프로그램으로 넘어가도 이 창은 가려지지 않습니다.</p>
+
+      <button class="launch" id="launch" type="button">패널을 항상 위 창으로 띄우기</button>
+      <p class="support" id="support"></p>
+
+      <section class="live" aria-live="polite">
+        <h2>패널과 실시간으로 연결된 값</h2>
+        <dl>
+          <dt>패널 위치</dt><dd id="where">이 페이지 안</dd>
+          <dt>체크 항목</dt><dd id="count">0 / 3 완료</dd>
+          <dt>작성 중인 메모</dt><dd id="preview">아직 없음</dd>
+        </dl>
+        <ul class="saved" id="saved"></ul>
+      </section>
+
+      <section class="howto">
+        <h2>확인하는 순서</h2>
+        <ol>
+          <li>크롬이나 엣지(PC)에서 이 파일을 열고 위 버튼을 누릅니다.</li>
+          <li>새 탭에서 다른 사이트를 열거나 다른 프로그램을 실행합니다. 패널이 계속 위에 보이는지 확인합니다.</li>
+          <li>패널에서 항목을 체크하고 메모를 저장한 뒤 이 탭으로 돌아오면, 위 표에 그대로 반영되어 있습니다.</li>
+          <li>패널 창을 닫으면 패널이 이 페이지 오른쪽으로 돌아옵니다.</li>
+        </ol>
+      </section>
+    </main>
+
+    <aside class="slot" id="slot">
+      <div class="ghost">
+        <p>패널이 별도 창에 떠 있습니다.</p>
+        <button type="button" id="recall">이 페이지로 되돌리기</button>
+      </div>
+
+      <section class="panel" id="panel">
+        <header class="panel-head">
+          <h2>우리 패널</h2>
+          <span class="pin" id="pin">페이지 안</span>
+        </header>
+        <div class="panel-body">
+          <div>
+            <h3>진행 체크</h3>
+            <ul class="checks" id="checks">
+              <li><label><input type="checkbox"><span>본인 확인</span></label></li>
+              <li><label><input type="checkbox"><span>안내 사항 전달</span></label></li>
+              <li><label><input type="checkbox"><span>다음 일정 확정</span></label></li>
+            </ul>
+          </div>
+          <div>
+            <h3>메모</h3>
+            <textarea id="memo" placeholder="3시 회의에서 일정 재확인하기로 함"></textarea>
+          </div>
+          <button class="save" id="save" type="button">메모 저장</button>
+          <p class="note" id="note"></p>
+        </div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<script>
+(function () {
+  var panel = document.getElementById('panel');
+  var slot = document.getElementById('slot');
+  var launch = document.getElementById('launch');
+  var support = document.getElementById('support');
+  var where = document.getElementById('where');
+  var count = document.getElementById('count');
+  var preview = document.getElementById('preview');
+  var saved = document.getElementById('saved');
+  var pin = document.getElementById('pin');
+  var memo = document.getElementById('memo');
+  var note = document.getElementById('note');
+  var boxes = panel.querySelectorAll('input[type="checkbox"]');
+
+  var hasPip = 'documentPictureInPicture' in window;
+  var floatWin = null;
+  var watcher = null;
+
+  var LABEL_OPEN = '패널을 항상 위 창으로 띄우기';
+  var LABEL_FOCUS = '떠 있는 패널로 이동';
+
+  function showSupport() {
+    if (hasPip) {
+      support.textContent = '이 브라우저는 항상 위 창을 지원합니다.';
+      support.className = 'support good';
+    } else {
+      support.textContent = '이 브라우저는 항상 위 창을 지원하지 않습니다. 버튼을 누르면 일반 팝업 창으로 열립니다.';
+      support.className = 'support bad';
+    }
+  }
+
+  function syncCount() {
+    var done = 0;
+    boxes.forEach(function (b) { if (b.checked) done++; });
+    count.textContent = done + ' / ' + boxes.length + ' 완료';
+  }
+
+  function syncMemo() {
+    var text = memo.value.trim();
+    preview.textContent = text ? text : '아직 없음';
+    note.textContent = '';
+    note.className = 'note';
+  }
+
+  function saveMemo() {
+    var text = memo.value.trim();
+    if (!text) {
+      note.textContent = '메모를 먼저 입력하세요.';
+      note.className = 'note err';
+      return;
+    }
+    var li = document.createElement('li');
+    var t = document.createElement('time');
+    t.textContent = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    li.append(t, document.createTextNode(text));
+    saved.prepend(li);
+    memo.value = '';
+    preview.textContent = '아직 없음';
+    note.textContent = '메모를 저장했습니다. 우리 사이트 탭에 기록됩니다.';
+    note.className = 'note';
+  }
+
+  function setState(mode) {
+    if (mode === 'pip') {
+      where.textContent = '항상 위 창';
+      pin.textContent = '항상 위';
+      pin.className = 'pin on';
+    } else if (mode === 'popup') {
+      where.textContent = '일반 팝업 창 (다른 창을 클릭하면 뒤로 갈 수 있음)';
+      pin.textContent = '일반 창';
+      pin.className = 'pin';
+    } else {
+      where.textContent = '이 페이지 안';
+      pin.textContent = '페이지 안';
+      pin.className = 'pin';
+    }
+    slot.classList.toggle('empty', mode !== 'docked');
+    launch.textContent = mode === 'docked' ? LABEL_OPEN : LABEL_FOCUS;
+  }
+
+  function mount(win, mode) {
+    var doc = win.document;
+    doc.documentElement.lang = 'ko';
+    doc.title = '우리 패널';
+    document.querySelectorAll('style').forEach(function (s) {
+      doc.head.append(s.cloneNode(true));
+    });
+    doc.body.className = 'floating';
+    doc.body.append(panel);
+    floatWin = win;
+    setState(mode);
+  }
+
+  function dock() {
+    if (watcher) { clearInterval(watcher); watcher = null; }
+    floatWin = null;
+    slot.append(panel);
+    setState('docked');
+  }
+
+  function openPopup() {
+    var w = 380, h = 640;
+    var left = Math.max(0, screen.availWidth - w);
+    var win = window.open('', 'ourPanelMock', 'popup,width=' + w + ',height=' + h + ',left=' + left + ',top=0');
+    if (!win) {
+      support.textContent = '팝업이 차단되었습니다. 주소창의 팝업 차단 아이콘에서 이 페이지를 허용한 뒤 다시 누르세요.';
+      support.className = 'support bad';
+      return;
+    }
+    setTimeout(function () {
+      mount(win, 'popup');
+      watcher = setInterval(function () {
+        if (win.closed) dock();
+      }, 400);
+    }, 60);
+  }
+
+  async function openPanel() {
+    if (floatWin && !floatWin.closed) { floatWin.focus(); return; }
+    if (hasPip) {
+      try {
+        var win = await documentPictureInPicture.requestWindow({ width: 380, height: 640 });
+        mount(win, 'pip');
+        win.addEventListener('pagehide', dock);
+        return;
+      } catch (e) {
+        support.textContent = '항상 위 창을 열지 못해 일반 팝업 창으로 엽니다. (' + e.name + ')';
+        support.className = 'support bad';
+      }
+    }
+    openPopup();
+  }
+
+  launch.addEventListener('click', openPanel);
+  document.getElementById('recall').addEventListener('click', function () {
+    if (floatWin && !floatWin.closed) floatWin.close();
+    else dock();
+  });
+  boxes.forEach(function (b) { b.addEventListener('change', syncCount); });
+  memo.addEventListener('input', syncMemo);
+  document.getElementById('save').addEventListener('click', saveMemo);
+  window.addEventListener('pagehide', function () {
+    if (floatWin && !floatWin.closed) floatWin.close();
+  });
+
+  showSupport();
+  setState('docked');
+  syncCount();
+})();
+</script>
+</body>
+</html>
