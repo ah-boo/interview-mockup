@@ -3,7 +3,7 @@
 // 개발팀 interview-frontend 의 AppShell.vue 에서 가져왔다. 바꾼 것: 메뉴 목록, 역할 이름(면접위원), 위쪽 줄의 신입/경력 탭은 아직 가져오지 않음.
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { CalendarClock, UserCheck, Moon, Sun, LogOut, FlaskConical } from 'lucide-vue-next'
+import { Moon, Sun, LogOut, FlaskConical } from 'lucide-vue-next'
 import SystemStatusChip from './SystemStatusChip.vue'
 import { useAuth } from '@/stores/auth.js'
 import { useUi } from '@/stores/ui.js'
@@ -18,10 +18,9 @@ const router = useRouter()
 
 // 메뉴를 더할 때 여기에 한 줄. match는 이 메뉴가 켜져 보일 라우트 이름들.
 // admin: true 는 관리자에게만, interviewer: true 는 면접위원에게만 보인다.
-const allNav = [
-  { to: { name: 'today' }, label: '오늘', icon: CalendarClock, match: ['today', 'prep', 'review'], interviewer: true },
-  { to: { name: 'seasons' }, label: '지원자 관리', icon: UserCheck, match: ['seasons', 'season-new', 'season-detail'], admin: true },
-]
+// 예: { to: { name: 'today' }, label: '오늘', icon: CalendarClock, match: ['today', 'prep', 'review'], interviewer: true }
+// 2026-11-26 사용자 요청으로 모든 메뉴를 지웠다. 메뉴 구조를 정한 뒤 하나씩 넣는다.
+const allNav = []
 const nav = computed(() => allNav.filter((item) => (!item.admin || auth.isAdmin) && (!item.interviewer || !auth.isAdmin)))
 const active = (item) => item.match.includes(route.name)
 
