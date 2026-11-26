@@ -46,12 +46,14 @@ watch(page, () => load().catch((e) => ui.fail(e)))
 // 처리 중인 작업이 있으면 5초마다 다시 읽는다(실패 → 다시 시도 → 완료가 저절로 바뀐다)
 usePolling(load, { interval: 5000, when: () => (list.value?.counts.running || 0) > 0 })
 
-const c = computed(() => list.value?.counts || { ended: 0, reportDone: 0, mailDone: 0, running: 0, check: 0 })
+const c = computed(() => list.value?.counts || { ended: 0, reportDone: 0, mailDone: 0, running: 0, check: 0, skipped: 0 })
+// 리포트를 만드는 면접의 수(만들지 않는 면접은 뺀다)
+const target = computed(() => c.value.ended - c.value.skipped)
 const filtered = computed(() => !!q.value.trim() || !!state.value)
 const stats = computed(() => [
   { label: '끝난 면접', value: c.value.ended, unit: '건' },
-  { label: 'AI 리포트', value: c.value.reportDone, unit: '건', tone: c.value.ended && c.value.reportDone === c.value.ended ? 'text-ok' : '' },
-  { label: '메일 발송 완료', value: c.value.mailDone, unit: '건', tone: c.value.ended && c.value.mailDone === c.value.ended ? 'text-ok' : '' },
+  { label: 'AI 리포트', value: c.value.reportDone, unit: '건', tone: target.value && c.value.reportDone === target.value ? 'text-ok' : '' },
+  { label: '메일 발송 완료', value: c.value.mailDone, unit: '건', tone: target.value && c.value.mailDone === target.value ? 'text-ok' : '' },
   { label: '진행 중', value: c.value.running, unit: '건' },
   { label: '확인 필요', value: c.value.check, unit: '건', tone: c.value.check ? 'text-bad' : '' },
 ])
@@ -60,6 +62,7 @@ const reportNote = (r) => {
   if (r.status === 'RETRY') return `${hm(r.nextRetryAt)}에 다시 시도`
   if (r.status === 'RUNNING' && r.attempts > 1) return `${r.attempts}번째 시도`
   if (r.status === 'FAILED') return `${r.attempts}번 모두 실패`
+  if (r.status === 'SKIPPED') return r.skipReason === 'LIVE_OFF' ? '면접 AI 사용 여부 N' : r.skipReason === 'AGENT_OFF' ? '에이전트 사용 여부 N' : '맞는 에이전트 없음'
   return ''
 }
 </script>
@@ -105,7 +108,8 @@ const reportNote = (r) => {
                   <span v-if="reportNote(x.report)" class="ml-1.5 text-[0.82rem] tabular-nums" :class="x.report.status === 'FAILED' ? 'text-bad' : 'text-faint'">{{ reportNote(x.report) }}</span>
                 </td>
                 <td class="td whitespace-nowrap text-[0.9rem] tabular-nums">
-                  <span v-if="x.report.status !== 'SUCCEEDED' && !x.mail.sent" class="text-faint">리포트를 기다리는 중</span>
+                  <span v-if="x.state === 'SKIPPED'" class="text-faint">보내지 않음</span>
+                  <span v-else-if="x.report.status !== 'SUCCEEDED' && !x.mail.sent" class="text-faint">리포트를 기다리는 중</span>
                   <template v-else>
                     <span :class="x.mail.sent === x.mail.total ? '' : 'text-sub'">{{ x.mail.sent }} / {{ x.mail.total }}명 발송</span>
                     <span v-if="x.mail.failed" class="ml-1.5 font-semibold text-bad">실패 {{ x.mail.failed }}</span>
@@ -139,7 +143,8 @@ const reportNote = (r) => {
           <p class="flex items-center gap-2 text-[0.95rem]">
             <template v-if="c.check"><TriangleAlert :size="17" class="text-bad" />확인이 필요한 면접이 {{ c.check }}건 있습니다</template>
             <template v-else-if="c.running"><RefreshCw :size="17" class="animate-spin text-brand" />{{ c.running }}건을 처리하고 있습니다</template>
-            <template v-else-if="c.ended"><CircleCheckBig :size="17" class="text-ok" />끝난 면접 {{ c.ended }}건의 리포트와 메일이 모두 끝났습니다</template>
+            <template v-else-if="target"><CircleCheckBig :size="17" class="text-ok" />끝난 면접 {{ target }}건의 리포트와 메일이 모두 끝났습니다</template>
+            <template v-else-if="c.ended"><CircleOff :size="17" class="text-faint" />끝난 면접 {{ c.ended }}건은 리포트를 만들지 않는 면접입니다</template>
             <template v-else><CircleOff :size="17" class="text-faint" />아직 끝난 면접이 없습니다</template>
           </p>
           <p class="text-[0.86rem] leading-relaxed text-sub">면접이 끝나면 시스템이 AI 리포트를 만들고, 만들어지면 그 면접의 면접위원에게 메일로 보냅니다. 이 화면에서 따로 누를 것은 없습니다.</p>

@@ -53,7 +53,9 @@ export const JOB_STATUS = {
 // 자동 작업(경력의 AI 리포트 만들기 · 메일 보내기)의 상태. 실패하면 서버가 다시 시도한다(2026-11-27 사용자 결정). 값은 명세에 없는 제안이다.
 // RETRY: 실패해서 다시 시도를 기다리는 중. FAILED: 정한 횟수를 모두 실패.
 // PENDING 의 tone 'idle' 은 main.css 에 없는 이름이라 회색 점이 나온다(한 표에서 점 있는 배지와 없는 배지를 섞지 않으려고 neutral 을 쓰지 않았다).
+// SKIPPED: 만들지 않는 면접(그 에이전트의 면접 AI 사용 여부 · 사용 여부가 N이거나 맞는 에이전트가 없다)
 export const REPORT_JOB = {
+  SKIPPED: { label: '만들지 않음', tone: 'idle' },
   PENDING: { label: '대기', tone: 'idle' },
   RUNNING: { label: '만드는 중', tone: 'brand' },
   RETRY: { label: '다시 시도 예정', tone: 'warn' },
@@ -61,6 +63,7 @@ export const REPORT_JOB = {
   FAILED: { label: '실패', tone: 'bad' },
 }
 export const MAIL_JOB = {
+  SKIPPED: { label: '보내지 않음', tone: 'idle' },
   PENDING: { label: '대기', tone: 'idle' },
   RUNNING: { label: '보내는 중', tone: 'brand' },
   RETRY: { label: '다시 시도 예정', tone: 'warn' },
@@ -69,6 +72,7 @@ export const MAIL_JOB = {
 }
 // 면접 평가 목록의 한 줄(끝난 면접)의 상태: 리포트와 메일이 모두 끝났는가
 export const REPORT_STATE = {
+  SKIPPED: { label: '리포트 없음', tone: 'idle' },
   DONE: { label: '완료', tone: 'ok' },
   RUNNING: { label: '진행 중', tone: 'brand' },
   CHECK: { label: '확인 필요', tone: 'bad' },

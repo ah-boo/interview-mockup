@@ -16,8 +16,8 @@ export const useAuth = defineStore('auth', {
   getters: {
     isLoggedIn: (s) => !!s.user,
     isAdmin: (s) => s.user?.role === 'ADMIN',
-    /** 로그인한 뒤 처음 보는 화면(라우트 이름). 관리자는 첫 메뉴인 신입, 면접위원은 메뉴가 생길 때까지 빈 첫 화면 */
-    home: (s) => (s.user?.role === 'ADMIN' ? 'newgrad' : 'home'),
+    /** 로그인한 뒤 처음 보는 화면(라우트 이름). 관리자도 면접위원도 자기 메뉴의 첫 번째인 신입이다(주소는 서로 다르다) */
+    home: (s) => (s.user?.role === 'ADMIN' ? 'newgrad' : 'iv-newgrad'),
   },
   actions: {
     async devLogin(employeeNo) {

@@ -12,6 +12,8 @@ const auth = useAuth()
 const route = useRoute()
 const router = useRouter()
 const title = computed(() => route.meta.title || '아직 없는 화면')
+// 앞 화면이 있으면 그리로 돌아가고, 주소를 쳐서 바로 들어왔으면 처음 화면으로 간다
+const back = () => (window.history.state?.back ? router.back() : router.push({ name: auth.home }))
 </script>
 
 <template>
@@ -23,7 +25,7 @@ const title = computed(() => route.meta.title || '아직 없는 화면')
     <section class="card">
       <EmptyState title="이 화면은 아직 만들지 않았습니다" hint="회의 내용과 맞는지 확인한 뒤 가져오거나 새로 만듭니다.">
         <template #icon><Hammer :size="22" /></template>
-        <button v-if="route.name !== auth.home" type="button" class="btn" @click="router.push({ name: auth.home })">처음 화면으로</button>
+        <button v-if="route.name !== auth.home" type="button" class="btn" @click="back">돌아가기</button>
       </EmptyState>
     </section>
   </div>
