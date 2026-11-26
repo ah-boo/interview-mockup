@@ -42,8 +42,6 @@ export const agentApi = {
   addQuestionType: (id, body) => http.post(`/agents/${id}/question-types`, body),
   saveQuestionType: (id, questionTypeId, body) => http.put(`/agents/${id}/question-types/${questionTypeId}`, body),
   removeQuestionType: (id, questionTypeId) => http.del(`/agents/${id}/question-types/${questionTypeId}`),
-  // 대상 조건(말로 적은 것)을 AI가 해석한 기준으로 바꾼다. 저장하지 않는다. → { rule, text, mode, conditionMode, conditions }
-  interpretQuestionRule: (id, rule) => http.post(`/agents/${id}/question-types/interpret`, { rule }),
   orderQuestionTypes: (id, ids) => http.post(`/agents/${id}/question-types/order`, { ids }),
   saveQuestionBan: (id, ban) => http.put(`/agents/${id}/question-ban`, { ban }),
   // 꼬리 질문 추천: 면접 중 실시간 꼬리 질문의 지침
@@ -65,6 +63,16 @@ const fileForm = (fields, file) => {
   form.append('file', file)
   return form
 }
+// 경력: 지원자 정보와 면접 정보를 채용 시스템에서 API로 가져온다(모두 명세에 없는 제안)
+export const experiencedApi = {
+  applicantSync: () => http.get('/experienced/applicant-sync'), // { items[{ table, name, rows }], lastSync, applicantCount, departments }
+  runApplicantSync: () => http.post('/experienced/applicant-sync'), // 지금 가져온다. 끝나면 위와 같은 모양
+  applicants: (params) => http.get('/experienced/applicants', params), // { q, applicantType, deptCode, page, size }
+  schedule: (params) => http.get('/experienced/schedule', params), // { q, deptCode, date } → 가져온 면접 일정(보기만)
+  reports: (params) => http.get('/experienced/reports', params), // { q, state, page, size } → 끝난 면접마다 AI 리포트 · 메일 작업의 상태
+  report: (interviewId) => http.get(`/experienced/reports/${interviewId}`), // 리포트 내용과 면접위원별 메일 발송
+}
+
 export const newGradApi = {
   applicantFiles: () => http.get('/new-grad/applicant-files'),
   uploadApplicantFile: (table, file) => http.upload('/new-grad/applicant-files', fileForm({ table }, file)),
@@ -75,6 +83,35 @@ export const newGradApi = {
 }
 
 // 시스템 상태(API 명세 2.13)
+// 페르소나(API 명세 2.12). 고치기 · 더하기 · 지우기는 ADMIN 전용
+export const personaApi = {
+  list: () => http.get('/personas'),
+  create: (body) => http.post('/admin/personas', body), // { name, description, questionType, followUpType, fit, guard, tone }
+  update: (id, body) => http.patch(`/admin/personas/${id}`, body), // { enabled?, name?, description?, … }
+  remove: (id) => http.del(`/admin/personas/${id}`), // 직접 만든 것만 지울 수 있다
+}
+
+// 시스템 관리 > 사용자와 권한(명세에 없는 제안). ADMIN 전용
+export const adminApi = {
+  users: () => http.get('/admin/users'),
+  lookupUser: (employeeNo) => http.get('/admin/users/lookup', { employeeNo }), // 인사 정보에서 사번으로 찾기
+  addUser: (body) => http.post('/admin/users', body), // { employeeNo, role }
+  setRole: (id, role) => http.patch(`/admin/users/${id}`, { role }),
+}
+
+// 시스템 관리 > AI 모델(화면 시안. 명세에 아직 없다). ADMIN 전용
+export const modelApi = {
+  get: () => http.get('/admin/models'), // { models, tasks, history }
+  assign: (taskKey, modelId) => http.put(`/admin/models/tasks/${taskKey}`, { modelId }),
+}
+
+// 시스템 관리 > 질문 은행. agentId 는 명세에 없는 제안 값
+export const miscApi = {
+  questionBank: (params) => http.get('/question-bank', params), // { q, agentId }
+  addBankQuestion: (body) => http.post('/question-bank', body), // { jobCode, category, agentId, text }
+  removeBankQuestion: (id) => http.del(`/question-bank/${id}`),
+}
+
 export const systemApi = {
   status: () => http.get('/system/status'),
 }

@@ -8,18 +8,19 @@ import { useAuth } from '@/stores/auth.js'
 // 남아 있는 화면 파일(주소에 이어져 있지 않다. 2026-11-26 메뉴를 지울 때 뺌):
 //   오늘:            () => import('@/features/today/TodayPage.vue')
 //   채용 시즌 목록:  () => import('@/features/seasons/SeasonListPage.vue')
-const NotYet = () => import('@/features/notyet/NotYetPage.vue')
+// 지금은 그런 곳이 없다. 다시 생기면 이렇게 둔다: const NotYet = () => import('@/features/notyet/NotYetPage.vue')
 
 const routes = [
   { path: '/login', name: 'login', component: () => import('@/features/auth/LoginPage.vue'), meta: { public: true, bare: true } },
 
-  // 관리자 메뉴(2026-11-26 사용자 요청: 신입, 경력, 에이전트 관리, 페르소나, 시스템 관리). 신입 · 에이전트 관리는 화면이 있고 나머지는 자리 화면이다.
+  // 관리자 메뉴(2026-11-26 사용자 요청: 신입, 경력, 에이전트 관리, 페르소나, 시스템 관리). 다섯 메뉴 모두 화면이 있다(페르소나 · 시스템 관리는 2026-11-27 기존 목업에서 가져옴).
   { path: '/new-grad', name: 'newgrad', component: () => import('@/features/newgrad/NewGradPage.vue'), meta: { admin: true } },
-  { path: '/experienced', name: 'experienced', component: NotYet, meta: { admin: true, title: '경력' } },
+  { path: '/experienced', name: 'experienced', component: () => import('@/features/experienced/ExperiencedPage.vue'), meta: { admin: true } },
   { path: '/agent', name: 'agent', component: () => import('@/features/agent/AgentListPage.vue'), meta: { admin: true } },
   { path: '/agent/:id', name: 'agent-detail', component: () => import('@/features/agent/AgentDetailPage.vue'), props: true, meta: { admin: true } },
-  { path: '/personas', name: 'personas', component: NotYet, meta: { admin: true, title: '페르소나' } },
-  { path: '/admin', name: 'admin', component: NotYet, meta: { admin: true, title: '시스템 관리' } },
+  { path: '/personas', name: 'personas', component: () => import('@/features/personas/PersonaPage.vue'), meta: { admin: true } },
+  // 시스템 관리의 탭(사용자와 권한 · AI 모델 · 시스템 상태 · 질문 은행)은 ?tab= 으로 나눈다
+  { path: '/admin', name: 'admin', component: () => import('@/features/admin/AdminPage.vue'), meta: { admin: true } },
 
   // 목업 전용: 메뉴가 없는 역할(지금은 면접위원)의 빈 첫 화면
   { path: '/', name: 'home', component: () => import('@/features/home/HomePage.vue'), meta: { interviewer: true } },

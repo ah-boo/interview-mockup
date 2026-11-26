@@ -1,0 +1,233 @@
+<script setup>
+// 시스템 관리 > 사용자와 권한: 누가 면접위원이고 누가 관리자인지 정한다. 역할은 둘이다(면접위원, 관리자).
+// 가져온 곳: 기존 목업(interview-mockup-2026-w53.html)의 /admin/users. 개발팀 원본에는 없는 화면이라 모양을 보고 새로 썼다.
+// 바꾼 것:
+//   - "면접관" → "면접위원"(2026-11-25 결정).
+//   - "앞으로 맡은 면접" 열과 그 경고를 뺐다. 새 목업에는 사용자와 면접을 잇는 데이터가 아직 없다(면접 일정은 신입 · 경력 화면이 파일 · API로 받는다).
+//   - 역할 설명 글을 새 목업의 메뉴에 맞췄다(평가를 뺐다).
+// API는 명세에 없는 제안이다(api/index.js 의 adminApi).
+import { computed, onMounted, ref } from 'vue'
+import { ChevronRight, Plus, Search, TriangleAlert, Users } from 'lucide-vue-next'
+import AdminHead from './AdminHead.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import FilterTabs from '@/components/FilterTabs.vue'
+import Modal from '@/components/Modal.vue'
+import SearchBox from '@/components/SearchBox.vue'
+import StatStrip from '@/components/StatStrip.vue'
+import StatusBadge from '@/components/StatusBadge.vue'
+import { adminApi } from '@/api/index.js'
+import { useUi } from '@/stores/ui.js'
+import { ROLE, labelOf } from '@/lib/labels.js'
+import { initials } from '@/lib/format.js'
+
+const ui = useUi()
+const users = ref([])
+const loaded = ref(false)
+const q = ref('')
+const role = ref('')
+
+const ROLE_TABS = [{ value: '', label: '전체' }, { value: 'INTERVIEWER', label: '면접위원' }, { value: 'ADMIN', label: '관리자' }]
+// 역할 카드: 그 역할이 무엇을 쓰는지 한 줄로 적는다
+const ROLE_OPTS = [
+  { key: 'INTERVIEWER', desc: '맡은 면접의 지원자와 질문을 보고 면접을 진행합니다.' },
+  { key: 'ADMIN', desc: '신입, 경력, 에이전트 관리(질문 준비, 꼬리 질문 추천, 리포트 작성), 페르소나, 시스템 관리를 씁니다.' },
+]
+
+async function load() {
+  users.value = (await adminApi.users()).items
+}
+onMounted(() =>
+  load()
+    .catch((e) => ui.fail(e))
+    .finally(() => (loaded.value = true)),
+)
+
+const count = (r) => users.value.filter((u) => u.role === r).length
+const stats = computed(() => [
+  { label: '전체', value: users.value.length, unit: '명' },
+  { label: '면접위원', value: count('INTERVIEWER'), unit: '명' },
+  { label: '관리자', value: count('ADMIN'), unit: '명' },
+])
+const items = computed(() => {
+  const k = q.value.trim().toLowerCase()
+  return users.value.filter((u) => (!role.value || u.role === role.value) && (!k || [u.name, u.employeeNo, u.department].some((x) => x.toLowerCase().includes(k))))
+})
+// 날짜는 보는 사람의 시간대로 적는다(ISO 글자를 자르면 하루 어긋날 수 있다)
+const date = (iso) => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const roleWord = (r) => (r === 'ADMIN' ? '관리자로' : '면접위원으로')
+
+// ---- 역할 바꾸기 ----
+const editing = ref(null) // { user, role }
+const saving = ref(false)
+const openEdit = (u) => (editing.value = { user: u, role: u.role })
+async function saveRole() {
+  const { user, role: next } = editing.value
+  if (user.me || next === user.role || saving.value) return
+  saving.value = true
+  try {
+    await adminApi.setRole(user.id, next)
+    await load()
+    ui.toast(`${user.name}님의 역할을 ${roleWord(next)} 바꿨습니다.`, 'ok')
+    editing.value = null
+  } catch (e) {
+    ui.fail(e)
+  } finally {
+    saving.value = false
+  }
+}
+
+// ---- 사용자 추가: 사번 하나만 넣고 이름 · 부서는 인사 정보에서 가져온다 ----
+const adding = ref(null) // { no, found, err, role, finding }
+const openAdd = () => (adding.value = { no: '', found: null, err: '', role: 'INTERVIEWER', finding: false })
+function onNo() {
+  adding.value.found = null
+  adding.value.err = ''
+}
+async function find() {
+  const a = adding.value
+  if (!a.no.trim() || a.finding) return
+  a.finding = true
+  a.err = ''
+  try {
+    a.found = await adminApi.lookupUser(a.no.trim())
+  } catch (e) {
+    a.found = null
+    a.err = e.message
+  } finally {
+    a.finding = false
+  }
+}
+async function create() {
+  const a = adding.value
+  if (!a.found || saving.value) return
+  saving.value = true
+  try {
+    await adminApi.addUser({ employeeNo: a.found.employeeNo, role: a.role })
+    await load()
+    ui.toast(`${a.found.name}님을 ${roleWord(a.role)} 추가했습니다.`, 'ok')
+    adding.value = null
+  } catch (e) {
+    ui.fail(e)
+  } finally {
+    saving.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="space-y-4">
+    <AdminHead tab="users">
+      <template #actions>
+        <button class="btn btn-primary" @click="openAdd"><Plus :size="16" />사용자 추가</button>
+      </template>
+    </AdminHead>
+
+    <StatStrip :items="stats" />
+
+    <section class="card">
+      <div class="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
+        <SearchBox v-model="q" placeholder="이름, 사번 또는 부서" />
+        <FilterTabs v-model="role" :options="ROLE_TABS" label="역할" />
+        <span class="ml-auto pr-1 text-[0.88rem] tabular-nums text-faint">{{ items.length }}명</span>
+      </div>
+
+      <table v-if="items.length" class="w-full">
+        <thead>
+          <tr class="border-b border-line">
+            <th class="th w-[240px] whitespace-nowrap">사용자</th>
+            <th class="th w-[200px] whitespace-nowrap">부서</th>
+            <th class="th w-[130px] whitespace-nowrap">역할</th>
+            <th class="th whitespace-nowrap">역할을 정한 날</th>
+            <th class="th w-8" />
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="u in items" :key="u.id" class="row-line cursor-pointer" tabindex="0" title="눌러서 역할 바꾸기" @click="openEdit(u)" @keydown.enter="openEdit(u)">
+            <td class="td">
+              <span class="flex items-center gap-3">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-sunken text-[0.9rem] font-bold text-sub">{{ initials(u.name) }}</span>
+                <span class="min-w-0">
+                  <span class="block whitespace-nowrap font-semibold">{{ u.name }}<span v-if="u.me" class="ml-1.5 rounded border border-line px-1 text-[0.74rem] font-semibold text-faint">나</span></span>
+                  <span class="block whitespace-nowrap text-[0.84rem] tabular-nums text-faint">{{ u.employeeNo }}</span>
+                </span>
+              </span>
+            </td>
+            <td class="td whitespace-nowrap">{{ u.department }}</td>
+            <td class="td whitespace-nowrap"><StatusBadge :map="ROLE" :value="u.role" /></td>
+            <td class="td whitespace-nowrap text-[0.88rem] tabular-nums text-sub">{{ date(u.roleAt) }} · {{ u.roleBy }}</td>
+            <td class="td text-faint"><ChevronRight :size="17" /></td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-if="items.length" class="border-t border-line px-4 py-2.5 text-[0.8rem] leading-snug text-faint">사용자를 누르면 역할을 바꿀 수 있습니다. 한 사람은 역할을 하나만 가집니다.</p>
+      <template v-else-if="loaded">
+        <EmptyState v-if="users.length" title="찾는 사용자가 없습니다" hint="검색어나 역할을 바꿔 보세요.">
+          <template #icon><Users :size="22" /></template>
+        </EmptyState>
+        <EmptyState v-else title="등록된 사용자가 없습니다" hint="사용자 추가를 눌러 사번으로 추가해 주세요.">
+          <template #icon><Users :size="22" /></template>
+        </EmptyState>
+      </template>
+    </section>
+
+    <!-- 역할 바꾸기 -->
+    <Modal v-if="editing" title="역할 바꾸기" @close="editing = null">
+      <div class="flex items-center gap-3">
+        <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-sunken text-[1rem] font-bold text-sub">{{ initials(editing.user.name) }}</span>
+        <div class="min-w-0">
+          <p class="flex items-center gap-2 font-semibold">{{ editing.user.name }}<StatusBadge :map="ROLE" :value="editing.user.role" /></p>
+          <p class="text-[0.86rem] tabular-nums text-faint">{{ editing.user.department }} · {{ editing.user.employeeNo }}</p>
+        </div>
+      </div>
+      <p v-if="editing.user.me" class="mt-3 flex items-start gap-2 rounded-md border border-warn bg-warn-soft p-3 text-[0.88rem] text-warn"><TriangleAlert :size="16" class="mt-0.5 shrink-0" />내 역할은 스스로 바꿀 수 없습니다. 다른 관리자에게 요청해 주세요.</p>
+      <p class="label mb-1 mt-4">역할</p>
+      <div class="space-y-2" role="radiogroup" aria-label="역할">
+        <button v-for="o in ROLE_OPTS" :key="o.key" type="button" role="radio" :aria-checked="editing.role === o.key" :disabled="editing.user.me" class="block w-full rounded-md border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60" :class="editing.role === o.key ? 'border-brand bg-brand-soft' : 'border-line hover:bg-sunken'" @click="editing.role = o.key">
+          <span class="block font-semibold">{{ labelOf(ROLE, o.key) }}</span>
+          <span class="block text-[0.86rem] leading-snug text-sub">{{ o.desc }}</span>
+        </button>
+      </div>
+      <p class="mt-3 text-[0.82rem] leading-snug text-faint">바꾼 역할은 그 사용자가 다음에 로그인할 때부터 적용됩니다. 한 사람은 역할을 하나만 가집니다.</p>
+      <template #footer>
+        <button class="btn" :disabled="saving" @click="editing = null">취소</button>
+        <button class="btn btn-primary" :disabled="editing.user.me || editing.role === editing.user.role || saving" @click="saveRole">{{ saving ? '저장하는 중…' : '저장' }}</button>
+      </template>
+    </Modal>
+
+    <!-- 사용자 추가 -->
+    <Modal v-if="adding" title="사용자 추가" @close="adding = null">
+      <label class="label mb-1 block" for="user-no">사번</label>
+      <div class="flex gap-2">
+        <input id="user-no" v-model="adding.no" class="input" autocomplete="off" placeholder="예: E1010" @input="onNo" @keydown.enter.prevent="find" />
+        <button type="button" class="btn shrink-0" :disabled="!adding.no.trim() || adding.finding" @click="find"><Search :size="15" />{{ adding.finding ? '찾는 중…' : '찾기' }}</button>
+      </div>
+      <p v-if="adding.err" class="mt-1 text-[0.82rem] leading-snug text-bad">{{ adding.err }}</p>
+      <p v-else class="mt-1 text-[0.82rem] leading-snug text-faint">사번만 넣으면 이름과 부서는 인사 정보에서 가져옵니다.</p>
+
+      <template v-if="adding.found">
+        <div class="mt-4 flex items-center gap-3 rounded-md bg-sunken p-3">
+          <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-surface text-[0.95rem] font-bold text-sub">{{ initials(adding.found.name) }}</span>
+          <div class="min-w-0">
+            <p class="font-semibold">{{ adding.found.name }}</p>
+            <p class="text-[0.86rem] tabular-nums text-faint">{{ adding.found.department }} · {{ adding.found.employeeNo }}</p>
+          </div>
+        </div>
+        <p class="label mb-1 mt-4">역할</p>
+        <div class="space-y-2" role="radiogroup" aria-label="역할">
+          <button v-for="o in ROLE_OPTS" :key="o.key" type="button" role="radio" :aria-checked="adding.role === o.key" class="block w-full rounded-md border p-3 text-left transition-colors" :class="adding.role === o.key ? 'border-brand bg-brand-soft' : 'border-line hover:bg-sunken'" @click="adding.role = o.key">
+            <span class="block font-semibold">{{ labelOf(ROLE, o.key) }}</span>
+            <span class="block text-[0.86rem] leading-snug text-sub">{{ o.desc }}</span>
+          </button>
+        </div>
+      </template>
+      <template #footer>
+        <button class="btn" :disabled="saving" @click="adding = null">취소</button>
+        <button class="btn btn-primary" :disabled="!adding.found || saving" @click="create">{{ saving ? '추가하는 중…' : '추가' }}</button>
+      </template>
+    </Modal>
+  </div>
+</template>

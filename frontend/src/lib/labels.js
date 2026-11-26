@@ -24,12 +24,6 @@ export const INTERVIEW_TYPE = {
   JOB: { label: '직무 면접' },
 }
 
-// 질문 유형의 판단 방식(명세에 없는 제안 값). AI가 대상 조건에 해당하는지 판단하는 방법
-export const JUDGE_MODE = {
-  CALC: { label: '값으로 계산', tone: 'ok' },
-  READ: { label: '내용을 읽고 판단', tone: 'brand' },
-}
-
 export const INTERVIEW_MODE = {
   OFFLINE: { label: '대면' },
   ONLINE: { label: '화상' },
@@ -56,6 +50,30 @@ export const JOB_STATUS = {
   FAILED: { label: '실패', tone: 'bad' },
 }
 
+// 자동 작업(경력의 AI 리포트 만들기 · 메일 보내기)의 상태. 실패하면 서버가 다시 시도한다(2026-11-27 사용자 결정). 값은 명세에 없는 제안이다.
+// RETRY: 실패해서 다시 시도를 기다리는 중. FAILED: 정한 횟수를 모두 실패.
+// PENDING 의 tone 'idle' 은 main.css 에 없는 이름이라 회색 점이 나온다(한 표에서 점 있는 배지와 없는 배지를 섞지 않으려고 neutral 을 쓰지 않았다).
+export const REPORT_JOB = {
+  PENDING: { label: '대기', tone: 'idle' },
+  RUNNING: { label: '만드는 중', tone: 'brand' },
+  RETRY: { label: '다시 시도 예정', tone: 'warn' },
+  SUCCEEDED: { label: '만들어짐', tone: 'ok' },
+  FAILED: { label: '실패', tone: 'bad' },
+}
+export const MAIL_JOB = {
+  PENDING: { label: '대기', tone: 'idle' },
+  RUNNING: { label: '보내는 중', tone: 'brand' },
+  RETRY: { label: '다시 시도 예정', tone: 'warn' },
+  SUCCEEDED: { label: '발송됨', tone: 'ok' },
+  FAILED: { label: '실패', tone: 'bad' },
+}
+// 면접 평가 목록의 한 줄(끝난 면접)의 상태: 리포트와 메일이 모두 끝났는가
+export const REPORT_STATE = {
+  DONE: { label: '완료', tone: 'ok' },
+  RUNNING: { label: '진행 중', tone: 'brand' },
+  CHECK: { label: '확인 필요', tone: 'bad' },
+}
+
 // 서비스 상태(API 명세의 ServiceStatus)
 export const SYSTEM_STATUS = {
   OK: { label: '정상', tone: 'ok' },
@@ -64,9 +82,10 @@ export const SYSTEM_STATUS = {
 }
 
 // 사용자 역할
+// tone 은 시스템 관리 > 사용자와 권한의 역할 배지 색이다(한 표에서 두 배지 모두 점이 있게 둘 다 색을 준다)
 export const ROLE = {
-  ADMIN: { label: '관리자' },
-  INTERVIEWER: { label: '면접위원' },
+  ADMIN: { label: '관리자', tone: 'brand' },
+  INTERVIEWER: { label: '면접위원', tone: 'ok' },
 }
 
 // 채용 시즌 목록의 질문 상태(명세에 아직 없는 제안 값). n, m 은 화면에서 숫자로 바꿔 넣는다.

@@ -78,7 +78,8 @@ const infoOf = (a) => [['학력', a.counts.education], ['과목', a.counts.cours
       </template>
     </NewGradHead>
 
-    <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+    <!-- 목록의 열이 넓어 화면이 1400px보다 좁으면 오른쪽 카드를 목록 아래로 내린다(좁은 칸에서 표가 찌그러지지 않게) -->
+    <div class="grid items-start gap-4 min-[1400px]:grid-cols-[minmax(0,1fr)_380px]">
       <section class="card min-w-0">
         <div class="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
           <SearchBox v-model="q" placeholder="지원자 이름 또는 접수번호" />
@@ -101,7 +102,7 @@ const infoOf = (a) => [['학력', a.counts.education], ['과목', a.counts.cours
               <tr v-for="a in list.items" :key="a.applicantNo" class="row-line">
                 <td class="td">
                   <span class="block whitespace-nowrap font-semibold">{{ a.name }}</span>
-                  <span class="block text-[0.84rem] tabular-nums text-faint">{{ a.applicantNo }}</span>
+                  <span class="block whitespace-nowrap text-[0.84rem] tabular-nums text-faint">{{ a.applicantNo }}</span>
                 </td>
                 <td class="td whitespace-nowrap">{{ labelOf(APPLICANT_TYPE, a.applicantType) }}</td>
                 <td class="td">

@@ -207,22 +207,23 @@ export function scheduleApplicantRows() {
   })
 }
 
-// 면접위원 60명: [사번, 이름, 부서, 직급, 녹스아이디]. 앞의 7명은 로그인할 수 있는 견본 사용자다
+// 면접위원 60명: [사번, 이름, 부서, 녹스아이디]. 앞의 7명은 로그인할 수 있는 견본 사용자다
+// 직급은 넣지 않는다(2026-11-27 사용자 지시: 면접위원의 직급을 지운다). 고객 파일에 직급명 칸이 있어도 읽지 않는다
 const KNOWN_MEMBERS = [
-  ['E1002', '박준호', 'SW개발1그룹', '수석', 'junho.park'], ['E1003', '이하린', 'HW설계팀', '책임', 'harin.lee'], ['E1004', '최민재', 'AI연구소', '수석', 'minjae.choi'],
-  ['E1005', '정다인', 'SW개발2그룹', '책임', 'dain.jung'], ['E1006', '송우진', 'AI연구소', '수석', 'woojin.song'], ['E1007', '유채은', 'HW설계팀', '책임', 'chaeeun.yoo'],
-  ['E1008', '권지호', 'SW개발1그룹', '책임', 'jiho.kwon'],
+  ['E1002', '박준호', 'SW개발1그룹', 'junho.park'], ['E1003', '이하린', 'HW설계팀', 'harin.lee'], ['E1004', '최민재', 'AI연구소', 'minjae.choi'],
+  ['E1005', '정다인', 'SW개발2그룹', 'dain.jung'], ['E1006', '송우진', 'AI연구소', 'woojin.song'], ['E1007', '유채은', 'HW설계팀', 'chaeeun.yoo'],
+  ['E1008', '권지호', 'SW개발1그룹', 'jiho.kwon'],
 ]
 const DEPARTMENTS = ['공정개발팀', '회로설계팀', '설비기술팀', '품질보증팀', '패키지개발팀', 'SW개발1그룹', 'AI연구소', 'HW설계팀']
 const MEMBER_COUNT = 60
 const MEMBERS = Array.from({ length: MEMBER_COUNT }, (_, i) => {
   if (i < KNOWN_MEMBERS.length) return KNOWN_MEMBERS[i]
   const no = 2000 + i
-  return [`E${no}`, SURNAMES[(i * 3) % SURNAMES.length] + GIVEN[(i * 11 + 5) % GIVEN.length], DEPARTMENTS[i % DEPARTMENTS.length], i % 3 ? '책임' : '수석', `member${no}`]
+  return [`E${no}`, SURNAMES[(i * 3) % SURNAMES.length] + GIVEN[(i * 11 + 5) % GIVEN.length], DEPARTMENTS[i % DEPARTMENTS.length], `member${no}`]
 })
 const MEMBERS_PER_GROUP = 3
 
-/** 면접위원 파일의 행: 번호, 평가위원조, 평가위원번호, 평가위원아이디, 구분, 사번, 이름, 생년월일, 회사명, 부서명, 직급명, 최종로그아웃, 마감여부, 녹스아이디 */
+/** 면접위원 파일의 행: 번호, 평가위원조, 평가위원번호, 평가위원아이디, 구분, 사번, 이름, 생년월일, 회사명, 부서명, 최종로그아웃, 마감여부, 녹스아이디(파일의 직급명 칸은 읽지 않는다) */
 export function scheduleInterviewerRows() {
   let no = 0
   const rows = []
@@ -232,7 +233,7 @@ export function scheduleInterviewerRows() {
       for (let k = 0; k < MEMBERS_PER_GROUP; k += 1) {
         // 하루에 한 사람은 한 조에만 든다. 날이 바뀌면 조가 달라진다
         const x = MEMBERS[(g * MEMBERS_PER_GROUP + k + day * 7) % MEMBER_COUNT]
-        rows.push({ no: ++no, group_code: group, member_no: k + 1, member_id: `${group}-${k + 1}`, category: k === 0 ? '위원장' : '위원', employee_no: x[0], name: x[1], birth_date: '', company: '삼성전자', department: x[2], rank: x[3], last_logout: '', closed: 'N', knox_id: x[4] })
+        rows.push({ no: ++no, group_code: group, member_no: k + 1, member_id: `${group}-${k + 1}`, category: k === 0 ? '위원장' : '위원', employee_no: x[0], name: x[1], birth_date: '', company: '삼성전자', department: x[2], last_logout: '', closed: 'N', knox_id: x[3] })
       }
     }
   }

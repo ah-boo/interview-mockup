@@ -5,6 +5,8 @@ import { SYSTEM_STATUS, labelOf, toneOf } from '@/lib/labels.js'
 import { hm } from '@/lib/format.js'
 
 defineProps({ status: { type: Object, required: true }, columns: { type: Number, default: 2 } })
+// 세 칸으로 그릴 때 마지막 줄의 남는 칸을 빈 칸으로 채운다(안 채우면 회색 바탕이 드러난다)
+const fillers = (n, columns) => (columns === 3 ? (3 - (n % 3)) % 3 : n % 2)
 const secs = (s) => (s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60 ? `${s % 60}초` : ''}`.trim() : `${s}초`)
 </script>
 
@@ -21,6 +23,7 @@ const secs = (s) => (s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60 ? `${s % 60}�
           <p class="text-[0.8rem] text-faint">{{ s.detail }}</p>
           <p v-if="s.note" class="mt-1 text-[0.82rem] leading-snug text-warn">{{ s.note }}</p>
         </li>
+        <li v-for="n in fillers(status.services.length, columns)" :key="`filler-${n}`" class="hidden bg-surface sm:block" aria-hidden="true" />
       </ul>
     </div>
 

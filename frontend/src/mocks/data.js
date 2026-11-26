@@ -136,6 +136,7 @@ export const followUpSamples = [
 
 // ---- 시스템 상태 (API 명세 2.13) ----
 // 값은 화면 모양을 보기 위한 가짜 값이다. 실제로는 백엔드가 각 서비스와 AI 작업 기록에서 모은다.
+// 개발팀 원본에서 뺀 것: AI 참고 평가(4차 미팅: 시스템 안의 평가 기능 제외). "보고서"는 우리 용어 "리포트"로 적는다.
 export function systemStatus() {
   return {
     checkedAt: new Date().toISOString(),
@@ -144,12 +145,76 @@ export function systemStatus() {
       { key: 'DB', name: 'DB', detail: 'Oracle', status: 'OK', note: '' },
       { key: 'AGENT', name: 'Agent', detail: '면접 방 실시간 처리', status: 'OK', note: '' },
       { key: 'STT', name: '음성 인식', detail: 'Whisper', status: 'OK', note: '' },
-      { key: 'LLM', name: 'LLM', detail: '질문 · 꼬리 질문 · 보고서', status: 'DEGRADED', note: '응답이 평소보다 느립니다. 꼬리 질문과 보고서가 늦게 나올 수 있습니다.' },
+      { key: 'LLM', name: 'LLM', detail: '질문 · 꼬리 질문 · 리포트', status: 'DEGRADED', note: '응답이 평소보다 느립니다. 꼬리 질문과 리포트가 늦게 나올 수 있습니다.' },
     ],
     // 지금 요청하면 얼마나 기다리는지(초). usual 은 평소 값
     waits: [
       { key: 'BRIEFING', label: '사전 리포트와 질문 만들기', seconds: 45, usual: 30 },
-      { key: 'REPORT', label: '면접 보고서 초안', seconds: 110, usual: 80 },
+      { key: 'REPORT', label: 'AI 리포트 초안', seconds: 110, usual: 80 },
     ],
+    // 분석 작업 대기열: AI 작업 종류마다 기다리는 것과 돌고 있는 것
+    queue: [
+      { key: 'BRIEFING', label: '사전 리포트와 질문', waiting: 3, running: 2 },
+      { key: 'REPORT', label: 'AI 리포트', waiting: 1, running: 1 },
+    ],
+    // 일별 면접 세션: 최근 7일(오늘 포함)에 시작한 면접 방의 수
+    dailySessions: [6, 9, 7, 11, 8, 2, 5].map((count, i) => {
+      const d = new Date()
+      d.setDate(d.getDate() - (6 - i))
+      return { date: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, count }
+    }),
   }
 }
+
+// ---- 인사 정보 (시스템 관리 > 사용자와 권한의 "사번으로 찾기"가 보는 견본. 명세에 없는 제안) ----
+// users 에 없는 사람이다. 실제로는 인사 시스템을 사번으로 조회한다.
+export const hrDirectory = [
+  { employeeNo: 'E1010', name: '한지우', department: 'People팀' },
+  { employeeNo: 'E1011', name: '오민석', department: 'SW개발2그룹' },
+  { employeeNo: 'E1012', name: '서예린', department: 'AI연구소' },
+  { employeeNo: 'E1013', name: '문태호', department: 'HW설계팀' },
+]
+
+// ---- 페르소나 (API 명세 2.12) ----
+// 개발팀 원본의 견본 다섯 그대로다. 뺀 값: recommended(추천). 새 목업에는 추천을 정하는 곳이 아직 없다.
+// tone 은 이름 배지의 색(main.css 의 .tone-*). custom: 관리자가 직접 만든 것(지울 수 있다).
+export const personas = [
+  { id: 1, name: '기술 심층형', tone: 'brand', description: '구조와 원리, 대안 사이의 장단점을 단계별로 파고듭니다.', questionType: '원리·대안 질문', followUpType: '장단점 심화', fit: '설계 판단과 기술 이해를 깊게 볼 때', guard: '정답을 유도하지 않고 지원자가 실제로 한 선택을 묻습니다.', enabled: true, custom: false },
+  { id: 2, name: '압박 검증형', tone: 'bad', description: '서류의 주장에 반론을 걸고, 수치와 근거가 나올 때까지 같은 지점을 다시 묻습니다.', questionType: '반박형 질문', followUpType: '근거 추궁', fit: '성과 주장이 크고 검증되지 않은 항목이 많을 때', guard: '압박은 주장과 근거에만 겁니다. 인격·감정을 자극하는 표현은 만들지 않습니다.', enabled: true, custom: false },
+  { id: 3, name: '경험 행동형', tone: 'ok', description: '상황, 과제, 행동, 결과 순서로 실제 사례를 끌어냅니다.', questionType: '행동 사례 질문', followUpType: '빠진 단계 보완', fit: '본인 역할과 실행의 구체성을 확인할 때', guard: '가정이 아니라 실제로 있었던 일만 묻습니다.', enabled: true, custom: false },
+  { id: 4, name: '표준 구조화형', tone: 'neutral', description: '모든 지원자에게 같은 질문을 같은 순서로 묻고, 빠진 근거만 짧게 확인합니다.', questionType: '구조화 질문', followUpType: '근거 확인', fit: '여러 지원자를 같은 기준으로 비교할 때', guard: '준비한 질문 표현을 그대로 씁니다.', enabled: true, custom: false },
+  { id: 5, name: '편안한 대화형', tone: 'warn', description: '열린 질문으로 시작해 지원자가 스스로 이야기를 이어 가도록 돕습니다.', questionType: '열린 질문', followUpType: '이어 말하기 유도', fit: '긴장도가 높은 지원자를 만날 때', guard: '칭찬이나 평가로 들릴 수 있는 표현은 최소로 씁니다.', enabled: true, custom: false },
+]
+
+// ---- AI 모델 (화면 시안, API 명세에 아직 없다) ----
+// 모델을 더하려면 이 목록에 한 줄을 더한다(id, kind: 'LLM' | 'STT', name, note, status). 화면은 목록을 그대로 읽는다.
+// 어느 작업이 어느 모델을 쓰는지와 상태는 화면을 보기 위한 가짜 값이다. 실제로는 Agent 의 설정(config/providers.yaml)이 정한다.
+export const aiModels = [
+  { id: 'gemma4', kind: 'LLM', name: 'Gemma 4', note: 'LLM', status: 'OK' },
+  { id: 'gauss', kind: 'LLM', name: '가우스', note: 'LLM', status: 'OK' },
+  { id: 'ds-assistant', kind: 'LLM', name: 'DS Assistant', note: 'LLM', status: 'DEGRADED' },
+  { id: 'stt-whisper', kind: 'STT', name: 'Whisper large-v3', note: '음성을 글로 옮긴다', status: 'OK' },
+]
+// AI 작업마다 지금 쓰는 모델. group: REALTIME(면접 중) | QUALITY(면접 전·후) | STT
+// 개발팀 원본에서 뺀 것: EVALUATION(AI 참고 평가. 4차 미팅: 평가 기능 제외). REPORT 의 이름은 "면접 보고서" → "AI 리포트".
+export const aiModelTasks = [
+  { key: 'REFINE', group: 'REALTIME', kind: 'LLM', label: '문장 다듬기 · 화자 구분', description: '받아 적은 말을 읽기 좋게 고치고 누가 한 말인지 가린다', modelId: 'gemma4', usualSeconds: 2 },
+  { key: 'FOLLOW_UP', group: 'REALTIME', kind: 'LLM', label: '꼬리 질문 추천', description: '지원자의 답이 끝나면 이어서 물을 질문을 만든다', modelId: 'gemma4', usualSeconds: 4 },
+  { key: 'BRIEFING', group: 'QUALITY', kind: 'LLM', label: '사전 리포트와 질문', description: '지원자 정보를 읽고 요약과 준비된 질문을 만든다', modelId: 'ds-assistant', usualSeconds: 30 },
+  { key: 'REPORT', group: 'QUALITY', kind: 'LLM', label: 'AI 리포트', description: '면접이 끝나면 대화 내용으로 리포트를 만든다', modelId: 'ds-assistant', usualSeconds: 80 },
+  { key: 'STT', group: 'STT', kind: 'STT', label: '음성 인식', description: '면접 중의 말과 면접 뒤 전체 음성을 글로 옮긴다', modelId: 'stt-whisper', usualSeconds: 2 },
+]
+
+// ---- 질문 은행 ----
+// 개발팀 원본의 견본 여덟 개다. 질문마다 에이전트를 하나 가진다(agentId. 명세에 없는 제안 값).
+// 원본의 interviewType 과 경력 표시(_exp)는 에이전트가 대신한다: 1 신입 · 공채 · 인성, 2 신입 · 공채 · 직무, 10 경력 · 기업경력 · 직무.
+export const questionBank = [
+  { id: 31, jobCode: 'SW', agentId: 2, category: 'CS기초', text: '프로세스와 스레드의 차이를 설명해 주세요.' },
+  { id: 32, jobCode: 'SW', agentId: 2, category: 'CS기초', text: '교착 상태가 생기는 조건과 해결 방법은 무엇인가요?' },
+  { id: 33, jobCode: 'SW', agentId: 2, category: '설계', text: '메모리가 제한된 환경에서 자료구조를 어떻게 고르나요?' },
+  { id: 34, jobCode: 'AI', agentId: 2, category: 'ML기초', text: '과적합을 줄이는 방법을 세 가지 이상 말해 주세요.' },
+  { id: 35, jobCode: 'AI', agentId: 2, category: 'ML기초', text: '편향과 분산의 관계를 설명해 주세요.' },
+  { id: 36, jobCode: 'HW', agentId: 2, category: '회로', text: '셋업 타임과 홀드 타임 위반은 각각 어떻게 해결하나요?' },
+  { id: 37, jobCode: 'SW', agentId: 1, category: '협업', text: '팀원과 의견이 달랐을 때 어떻게 조율했나요?' },
+  { id: 38, jobCode: 'SW', agentId: 10, category: '설계', text: '트래픽이 열 배가 되면 지금 구조에서 무엇이 먼저 무너지나요?' },
+]

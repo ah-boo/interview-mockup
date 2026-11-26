@@ -2,6 +2,7 @@
 // 신입 > 면접 일정: 엑셀 파일 2개(지원자 일정, 면접위원)를 올리고, 두 파일을 평가위원조로 이어 본다.
 //  - 지원자 일정 파일: 번호, 이름, 접수번호, 부문, 직군, 전공계열, 평가위원조, 평가조(그 조 안의 순번), 면접일자, 시간(오전/오후)
 //  - 면접위원 파일: 번호, 평가위원조, 평가위원번호, 평가위원아이디, 구분, 사번, 이름, 생년월일, 회사명, 부서명, 직급명, 최종로그아웃, 마감여부, 녹스아이디
+//    (직급명 칸은 읽지 않고 화면에도 내지 않는다. 2026-11-27 사용자 지시)
 // 화면은 메일함 형태다(2026-11-26 사용자 결정. idea 브랜치의 배치판 A안에서 형태만 가져옴):
 //   맨 위 날짜 띠 → 왼쪽 조 목록 → 오른쪽에 고른 조의 내용(면접위원이 위, 지원자가 아래. 2026-11-26 사용자 결정).
 // 지금은 형태만 있다. 끌어다 놓아 고치기, 다른 날로 옮기기, "다음 문제로"는 넣지 않았다(보기만 한다).
@@ -202,7 +203,7 @@ function uploaded() {
                   <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sunken text-[0.86rem] font-bold text-sub">{{ m.name.slice(0, 1) }}</span>
                   <span class="min-w-0 flex-1">
                     <span class="flex flex-wrap items-baseline gap-2"><span class="font-semibold">{{ m.name }}</span><span class="text-[0.84rem] tabular-nums text-faint">{{ m.employeeNo }}</span></span>
-                    <span class="block truncate text-[0.84rem] text-sub">{{ m.department }} · {{ m.rank }}<template v-if="m.knoxId"> · Knox {{ m.knoxId }}</template></span>
+                    <span class="block truncate text-[0.84rem] text-sub">{{ m.department }}<template v-if="m.knoxId"> · Knox {{ m.knoxId }}</template></span>
                   </span>
                   <span v-if="m.category" class="badge shrink-0" :class="m.category === '위원장' ? 'tone-brand' : ''">{{ m.category }}</span>
                 </li>

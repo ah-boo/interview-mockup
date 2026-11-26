@@ -10,7 +10,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import { sourceName } from './applicant-sources.js'
 import { agentApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
-import { JUDGE_MODE, agentLabel } from '@/lib/labels.js'
+import { agentLabel } from '@/lib/labels.js'
 
 const props = defineProps({ agent: { type: Object, default: null } })
 const emit = defineEmits(['changed'])
@@ -107,7 +107,7 @@ function saved() {
                   <span v-if="it.ban" class="badge tone-warn">금지 질문 있음</span>
                 </span>
                 <span class="mt-0.5 block truncate text-[0.84rem] text-sub" :title="it.description">{{ it.description }}</span>
-                <span class="mt-0.5 block truncate text-[0.82rem] text-faint" :title="`대상 조건: ${it.rule}`">참고할 지원자 정보: {{ sourcesOf(it) }}<template v-if="it.conditions.length > 1"> · {{ it.conditionMode === 'OR' ? '하나라도 만족' : '모두 만족' }}</template> · {{ JUDGE_MODE[it.interpretation.mode].label }}</span>
+                <span class="mt-0.5 block text-[0.82rem] text-faint">대상 조건: {{ sourcesOf(it) }} · {{ it.conditionMode === 'OR' ? '하나라도 만족' : '모두 만족' }}</span>
               </span>
               <span class="flex shrink-0 items-center gap-1">
                 <button type="button" class="btn btn-ghost btn-icon btn-sm" title="위로" :aria-label="`${it.name} 위로`" :disabled="i === 0" @click.stop="move(i, -1)"><ChevronUp :size="16" /></button>
