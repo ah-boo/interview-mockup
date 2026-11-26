@@ -164,6 +164,7 @@ async function openFloat() {
     return
   }
   floatTab.value = 'questions'
+  remainOnly.value = false // 창에는 "남은 것만" 단추가 없다. 켜 둔 채로 띄우면 풀 길이 없으므로 풀고 띄운다
   float.value = f
   // 사용자가 창을 직접 닫으면 질문을 본문으로 되돌린다
   f.win.addEventListener('pagehide', () => {
@@ -279,7 +280,8 @@ async function finish() {
               <h2 class="h-sec flex items-center gap-2 px-1"><ListChecks :size="17" class="text-brand" />질문과 예상 꼬리 질문</h2>
               <FilterTabs v-model="interviewType" :options="TYPE_TABS" label="면접 종류" />
               <span class="ml-auto text-[0.88rem] tabular-nums text-faint">물은 것 {{ askedCount }} / {{ questions.length }}<template v-if="followCount"> · 꼬리 질문 {{ followCount }}</template></span>
-              <button type="button" class="btn btn-sm" :aria-pressed="remainOnly" :class="remainOnly ? 'border-brand text-brand' : ''" :disabled="!questions.length" @click="remainOnly = !remainOnly">남은 것만</button>
+              <!-- "남은 것만"과 "질문 다시 만들기"는 본문에만 둔다. 질문 창에는 없다(2026-11-27 사용자 지시) -->
+              <button v-if="!float" type="button" class="btn btn-sm" :aria-pressed="remainOnly" :class="remainOnly ? 'border-brand text-brand' : ''" :disabled="!questions.length" @click="remainOnly = !remainOnly">남은 것만</button>
               <button v-if="!float" type="button" class="btn btn-sm" :disabled="!canRegen || regenBusy" title="페르소나와 이유를 골라 이 지원자의 질문을 다시 만듭니다" @click="regenOpen = true"><RefreshCw :size="15" />질문 다시 만들기</button>
             </div>
 
