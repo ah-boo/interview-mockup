@@ -1,4 +1,4 @@
-// 신입 지원자의 견본 데이터(지원자 200명). 신입 지원자 DB 구조(docs/schema-newgrad-applicant.sql)의 테이블 8개와
+// 신입 지원자의 견본 데이터(지원자 450명). 신입 지원자 DB 구조(docs/schema-newgrad-applicant.sql)의 테이블 8개와
 // 면접 일정의 엑셀 파일 2개(지원자 · 면접위원)를 같은 모양으로 만든다.
 // 목업은 올린 엑셀의 내용을 읽지 않는다. 파일을 올리면 이 견본이 그 테이블에 들어간다.
 // 칸 이름은 DB의 칸 이름(snake_case) 그대로다.
@@ -21,9 +21,9 @@ export const SCHEDULE_FILES = [
   { key: 'INTERVIEWER', name: '면접위원' },
 ]
 
-// 지원자 200명(2026-11-26 사용자 요청 "샘플 데이터를 200개까지"). 칸: [접수번호, 이름, 유형, 지원부문, 그룹직군, 지원직군, 전공계열, 최종학력, 전공명, 학교]
+// 지원자 450명(2026-11-26 사용자 결정 "450명 그냥 만들자". 면접일 10일 × 하루 9조 × 조마다 5명). 칸: [접수번호, 이름, 유형, 지원부문, 그룹직군, 지원직군, 전공계열, 최종학력, 전공명, 학교]
 // 앞의 12명은 기존 목업의 신입 견본에서 가져온 사람이고, 나머지는 아래 목록을 섞어 만든다(언제 열어도 같은 사람이 나온다).
-const SAMPLE_COUNT = 200
+const SAMPLE_COUNT = 450
 const FIRST = [
   ['한도윤', 'OPEN', '메모리사업부', '연구개발직', '소프트웨어개발', '전기전자', '학사', '컴퓨터공학', '한국대학교'],
   ['서지안', 'OPEN', '시스템LSI사업부', '연구개발직', '회로설계', '전기전자', '석사', '전자공학', '서울과학대학교'],
@@ -181,16 +181,22 @@ function bizDay(n) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-// 평가위원조: 면접일마다 글자가 다르다(첫날 A1~A20, 다음 날 B1~B20 …). 하루 20조, 조마다 지원자 5명. 1~10조는 오전, 11~20조는 오후
-const PER_GROUP = 5
-const GROUPS_PER_DAY = 20
+// 평가위원조: 면접일마다 글자가 다르다(첫날 A1~A9, 다음 날 B1~B9 … 열흘째 J1~J9). 면접일 10일, 하루 9조(2026-11-26 사용자 결정).
+// 지원자 450명을 하루 45명씩 나눈다. 조마다 5명이다(사람 수가 딱 나누어지지 않으면 앞쪽 조가 한 명씩 더 받는다). 1~5조는 오전, 6~9조는 오후
+const DAYS = 10
+const GROUPS_PER_DAY = 9
 const LETTERS = 'ABCDEFGHIJ'
+const PER_DAY = Math.ceil(PEOPLE.length / DAYS)
+const BASE = Math.floor(PER_DAY / GROUPS_PER_DAY) // 조마다 기본 인원
+const EXTRA = PER_DAY % GROUPS_PER_DAY // 한 명씩 더 받는 앞쪽 조의 수
 /** i번째 지원자의 [평가위원조, 순번, 며칠째, 시간] */
 function slotOf(i) {
-  const g = Math.floor(i / PER_GROUP)
-  const day = Math.floor(g / GROUPS_PER_DAY)
-  const n = (g % GROUPS_PER_DAY) + 1
-  return [`${LETTERS[day]}${n}`, (i % PER_GROUP) + 1, day + 1, n <= GROUPS_PER_DAY / 2 ? '오전' : '오후']
+  const day = Math.floor(i / PER_DAY)
+  const r = i % PER_DAY
+  const big = EXTRA * (BASE + 1) // 한 명 더 받는 조들에 들어가는 인원
+  const g = r < big ? Math.floor(r / (BASE + 1)) : EXTRA + Math.floor((r - big) / BASE)
+  const order = r < big ? (r % (BASE + 1)) + 1 : ((r - big) % BASE) + 1
+  return [`${LETTERS[day]}${g + 1}`, order, day + 1, g < 5 ? '오전' : '오후']
 }
 
 /** 지원자 일정 파일의 행: 번호, 이름, 접수번호, 부문, 직군, 전공계열, 평가위원조, 평가조(순번), 면접일자, 시간 */
@@ -218,12 +224,10 @@ const MEMBERS_PER_GROUP = 3
 
 /** 면접위원 파일의 행: 번호, 평가위원조, 평가위원번호, 평가위원아이디, 구분, 사번, 이름, 생년월일, 회사명, 부서명, 직급명, 최종로그아웃, 마감여부, 녹스아이디 */
 export function scheduleInterviewerRows() {
-  const days = Math.ceil(PEOPLE.length / PER_GROUP / GROUPS_PER_DAY)
   let no = 0
   const rows = []
-  for (let day = 0; day < days; day += 1) {
-    const groups = Math.min(GROUPS_PER_DAY, Math.ceil(PEOPLE.length / PER_GROUP) - day * GROUPS_PER_DAY)
-    for (let g = 0; g < groups; g += 1) {
+  for (let day = 0; day < DAYS; day += 1) {
+    for (let g = 0; g < GROUPS_PER_DAY; g += 1) {
       const group = `${LETTERS[day]}${g + 1}`
       for (let k = 0; k < MEMBERS_PER_GROUP; k += 1) {
         // 하루에 한 사람은 한 조에만 든다. 날이 바뀌면 조가 달라진다
