@@ -55,6 +55,23 @@ export const agentApi = {
   saveReport: (id, body) => http.put(`/agents/${id}/report`, body),
 }
 
+// 신입: 지원자 파일 8개(테이블마다 하나)와 면접 일정 파일 2개(지원자 · 면접위원). API 명세에 아직 없는 제안이다(docs/dev-reference-v2.md 18절).
+// 파일은 요청 한 번에 하나씩 올린다(개발팀의 엑셀 업로드와 같은 방식).
+const fileForm = (fields, file) => {
+  const form = new FormData()
+  Object.entries(fields).forEach(([k, v]) => form.append(k, v))
+  form.append('file', file)
+  return form
+}
+export const newGradApi = {
+  applicantFiles: () => http.get('/new-grad/applicant-files'),
+  uploadApplicantFile: (table, file) => http.upload('/new-grad/applicant-files', fileForm({ table }, file)),
+  applicants: (params) => http.get('/new-grad/applicants', params), // { q, applicantType, page, size }
+  scheduleFiles: () => http.get('/new-grad/schedule-files'),
+  uploadScheduleFile: (kind, file) => http.upload('/new-grad/schedule-files', fileForm({ kind }, file)),
+  schedule: () => http.get('/new-grad/schedule'),
+}
+
 // 시스템 상태(API 명세 2.13)
 export const systemApi = {
   status: () => http.get('/system/status'),

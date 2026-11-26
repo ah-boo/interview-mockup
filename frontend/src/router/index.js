@@ -13,8 +13,8 @@ const NotYet = () => import('@/features/notyet/NotYetPage.vue')
 const routes = [
   { path: '/login', name: 'login', component: () => import('@/features/auth/LoginPage.vue'), meta: { public: true, bare: true } },
 
-  // 관리자 메뉴(2026-11-26 사용자 요청: 신입, 경력, 에이전트 관리, 페르소나, 시스템 관리). 에이전트 관리만 화면이 있다.
-  { path: '/new-grad', name: 'newgrad', component: NotYet, meta: { admin: true, title: '신입' } },
+  // 관리자 메뉴(2026-11-26 사용자 요청: 신입, 경력, 에이전트 관리, 페르소나, 시스템 관리). 신입 · 에이전트 관리는 화면이 있고 나머지는 자리 화면이다.
+  { path: '/new-grad', name: 'newgrad', component: () => import('@/features/newgrad/NewGradPage.vue'), meta: { admin: true } },
   { path: '/experienced', name: 'experienced', component: NotYet, meta: { admin: true, title: '경력' } },
   { path: '/agent', name: 'agent', component: () => import('@/features/agent/AgentListPage.vue'), meta: { admin: true } },
   { path: '/agent/:id', name: 'agent-detail', component: () => import('@/features/agent/AgentDetailPage.vue'), props: true, meta: { admin: true } },

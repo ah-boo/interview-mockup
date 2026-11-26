@@ -4,6 +4,7 @@
 import { ApiError } from '@/api/http.js'
 import * as D from './data.js'
 import { questionTypeSeeds } from './question-types.js'
+import * as NG from './newgrad.js'
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const clone = (x) => JSON.parse(JSON.stringify(x))
@@ -18,6 +19,10 @@ const db = {
   agentPrep: new Map(), // 에이전트 id → { ban, banAt, banBy, items[질문 유형, 우선순위 순] }
   agentFollowUp: new Map(), // 에이전트 id → 꼬리 질문 지침
   agentReport: new Map(), // 에이전트 id → 리포트 작성 기준
+  // 신입: 테이블 이름 → { fileName, rows[], uploadedAt, uploadedBy }. 올리기 전에는 없다
+  newGradTables: {},
+  // 신입 면접 일정: APPLICANT | INTERVIEWER → { fileName, rows[], uploadedAt, uploadedBy }
+  newGradSchedule: {},
 }
 let seq = 9000
 const nextId = () => ++seq
@@ -58,6 +63,51 @@ function interviewView(it) {
     reportStatus: c.track === 'NEW_GRAD' ? null : it.reportStatus,
     reportBasis: it.reportBasis,
   }
+}
+
+// ---- 신입 ----
+/** 올린 파일(목업은 내용을 읽지 않는다)에서 이름만 꺼내고 엑셀인지 본다 */
+function excelName(form) {
+  const file = form?.get?.('file')
+  const name = file?.name || ''
+  if (!/\.xlsx?$/i.test(name)) throw new ApiError(400, 'NOT_EXCEL', '엑셀 파일(.xlsx)만 올릴 수 있습니다.')
+  return name
+}
+const uploadView = (u) => (u ? { fileName: u.fileName, rows: u.rows.length, uploadedAt: u.uploadedAt, uploadedBy: u.uploadedBy } : null)
+const ngRows = (table) => db.newGradTables[table]?.rows || []
+/** 기본사항에 없는 접수번호의 행 수(다른 일곱 테이블을 합쳐서) */
+function orphanRows() {
+  const known = new Set(ngRows('applicant').map((r) => r.applicant_no))
+  return NG.APPLICANT_TABLES.filter((t) => t.key !== 'applicant').reduce((n, t) => n + ngRows(t.key).filter((r) => !known.has(r.applicant_no)).length, 0)
+}
+const countOf = (table, no) => ngRows(table).filter((r) => r.applicant_no === no).length
+function applicantRow(r) {
+  return {
+    applicantNo: r.applicant_no, name: r.name, applicantType: r.applicant_type, applyDivision: r.apply_division, jobGroup: r.job_group,
+    jobCategory: r.job_category, majorField: r.major_field, finalEducation: r.final_education,
+    counts: {
+      education: countOf('applicant_education', r.applicant_no), course: countOf('applicant_course', r.applicant_no),
+      certificate: countOf('applicant_certificate', r.applicant_no), award: countOf('applicant_award', r.applicant_no),
+      activity: countOf('applicant_activity', r.applicant_no), career: countOf('applicant_career', r.applicant_no),
+      essay: countOf('applicant_essay', r.applicant_no),
+    },
+  }
+}
+/** 면접 일정: 두 파일을 평가위원조로 이어 조마다 한 줄로 만든다 */
+function scheduleGroups() {
+  const apps = db.newGradSchedule.APPLICANT?.rows || []
+  const mems = db.newGradSchedule.INTERVIEWER?.rows || []
+  const known = new Set(ngRows('applicant').map((r) => r.applicant_no))
+  const codes = [...new Set([...apps.map((r) => r.group_code), ...mems.map((r) => r.group_code)])]
+  return codes.map((code) => {
+    const a = apps.filter((r) => r.group_code === code).sort((x, y) => x.order_no - y.order_no)
+    const m = mems.filter((r) => r.group_code === code).sort((x, y) => x.member_no - y.member_no)
+    return {
+      groupCode: code, date: a[0]?.interview_date || null, half: a[0]?.half || null,
+      applicants: a.map((r) => ({ order: r.order_no, applicantNo: r.applicant_no, name: r.name, applyDivision: r.division, jobCategory: r.job_category, majorField: r.major_field, known: known.has(r.applicant_no) })),
+      interviewers: m.map((r) => ({ memberNo: r.member_no, category: r.category, employeeNo: r.employee_no, name: r.name, company: r.company, department: r.department, rank: r.rank, knoxId: r.knox_id })),
+    }
+  }).sort((x, y) => String(x.date || '9').localeCompare(String(y.date || '9')) || x.groupCode.localeCompare(y.groupCode, 'ko', { numeric: true }))
 }
 
 // ---- 에이전트 ----
@@ -240,6 +290,61 @@ const routes = [
     if (!txt(body?.answer)) throw new ApiError(400, 'VALIDATION', '샘플 답변을 적어 주세요.')
     const count = Math.min(3, Math.max(1, Number(body?.setting?.count) || 1))
     return { items: D.followUpSamples.slice(0, count) }
+  }],
+
+  // ---- 신입(명세에 아직 없는 제안). 모두 관리자만 ----
+  ['GET', '/new-grad/applicant-files', () => {
+    adminOnly()
+    return {
+      items: NG.APPLICANT_TABLES.map((t) => ({ table: t.key, name: t.name, upload: uploadView(db.newGradTables[t.key]) })),
+      applicantCount: ngRows('applicant').length,
+      orphanRows: orphanRows(),
+    }
+  }],
+  ['POST', '/new-grad/applicant-files', (_, { form }) => {
+    adminOnly()
+    const fileName = excelName(form)
+    const table = String(form.get('table') || '')
+    const meta = NG.APPLICANT_TABLES.find((t) => t.key === table)
+    if (!meta) throw new ApiError(400, 'VALIDATION', '어느 정보의 파일인지 골라 주세요.')
+    // 같은 정보를 다시 올리면 그 테이블 전체가 새 파일의 내용으로 바뀐다
+    db.newGradTables[table] = { fileName, rows: NG.sampleRows(table), uploadedAt: new Date().toISOString(), uploadedBy: me().name }
+    return { table, name: meta.name, ...uploadView(db.newGradTables[table]) }
+  }],
+  ['GET', '/new-grad/applicants', (_, { params }) => {
+    adminOnly()
+    const k = txt(params?.q).toLowerCase()
+    let rows = ngRows('applicant')
+    if (params?.applicantType) rows = rows.filter((r) => r.applicant_type === params.applicantType)
+    if (k) rows = rows.filter((r) => r.name.toLowerCase().includes(k) || r.applicant_no.toLowerCase().includes(k))
+    return paged(rows.map(applicantRow), params)
+  }],
+  ['GET', '/new-grad/schedule-files', () => {
+    adminOnly()
+    return { items: NG.SCHEDULE_FILES.map((t) => ({ kind: t.key, name: t.name, upload: uploadView(db.newGradSchedule[t.key]) })) }
+  }],
+  ['POST', '/new-grad/schedule-files', (_, { form }) => {
+    adminOnly()
+    const fileName = excelName(form)
+    const kind = String(form.get('kind') || '')
+    const meta = NG.SCHEDULE_FILES.find((t) => t.key === kind)
+    if (!meta) throw new ApiError(400, 'VALIDATION', '지원자 일정 파일인지 면접위원 파일인지 골라 주세요.')
+    const rows = kind === 'APPLICANT' ? NG.scheduleApplicantRows() : NG.scheduleInterviewerRows()
+    db.newGradSchedule[kind] = { fileName, rows, uploadedAt: new Date().toISOString(), uploadedBy: me().name }
+    return { kind, name: meta.name, ...uploadView(db.newGradSchedule[kind]) }
+  }],
+  ['GET', '/new-grad/schedule', () => {
+    adminOnly()
+    const items = scheduleGroups()
+    return {
+      items,
+      summary: {
+        days: new Set(items.map((g) => g.date).filter(Boolean)).size, groups: items.length,
+        applicants: items.reduce((n, g) => n + g.applicants.length, 0),
+        interviewers: new Set(items.flatMap((g) => g.interviewers.map((m) => m.employeeNo))).size,
+        unknownApplicants: items.reduce((n, g) => n + g.applicants.filter((a) => !a.known).length, 0),
+      },
+    }
   }],
 
   ['GET', '/system/status', () => D.systemStatus()],
