@@ -4,6 +4,7 @@
 import { ApiError } from '@/api/http.js'
 import * as D from './data.js'
 import { questionTypeSeeds } from './question-types.js'
+import { interpretRule, seedInterpretation } from './interpret.js'
 import * as NG from './newgrad.js'
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -120,7 +121,7 @@ const agent = (id) => {
 function prepOf(a) {
   // 처음 읽을 때 견본 질문 유형을 넣는다(신입 에이전트만 있다. mocks/question-types.js)
   if (!db.agentPrep.has(a.id)) {
-    const items = questionTypeSeeds(a).map((x) => ({ id: nextId(), ...x, updatedAt: '2026-11-26T10:00:00', updatedBy: '김서연' }))
+    const items = questionTypeSeeds(a).map((x) => ({ id: nextId(), ...x, ...seedInterpretation(x), updatedAt: '2026-11-26T10:00:00', updatedBy: '김서연' }))
     db.agentPrep.set(a.id, { ban: '', banAt: null, banBy: null, items })
   }
   return db.agentPrep.get(a.id)
@@ -144,14 +145,18 @@ const questionType = (p, qid) => {
 }
 function checkQuestionType(b, others) {
   if (!b || !txt(b.name) || !txt(b.description) || !txt(b.criteria)) throw new ApiError(400, 'VALIDATION', '질문 유형 이름, 설명, 질문 생성 기준을 채워 주세요.')
-  if (!Array.isArray(b.conditions) || !b.conditions.length || b.conditions.some((c) => !c || !c.source || !Array.isArray(c.fields) || !c.fields.length || !txt(c.condition))) {
-    throw new ApiError(400, 'VALIDATION', '대상 조건마다 지원자 정보, 항목, 조건을 채워 주세요.')
+  if (!txt(b.rule)) throw new ApiError(400, 'VALIDATION', '대상 조건을 적어 주세요.')
+  // AI가 해석한 기준: 해석 문장과, 참고할 지원자 정보(지원자 정보 · 항목 · 조건)가 하나 이상 있어야 한다
+  if (!txt(b.interpretation?.text) || !Array.isArray(b.conditions) || !b.conditions.length || b.conditions.some((c) => !c || !c.source || !Array.isArray(c.fields) || !c.fields.length || !txt(c.condition))) {
+    throw new ApiError(400, 'VALIDATION', '대상 조건을 해석해 주세요. 해석한 기준에는 지원자 정보, 항목, 조건이 있어야 합니다.')
   }
   if (others.some((x) => x.name === txt(b.name))) throw new ApiError(409, 'QUESTION_TYPE_EXISTS', '같은 이름의 질문 유형이 이미 있습니다.')
 }
 function cleanQuestionType(b) {
   return {
     name: txt(b.name), description: txt(b.description), criteria: txt(b.criteria),
+    rule: txt(b.rule),
+    interpretation: { text: txt(b.interpretation.text), mode: b.interpretation.mode === 'READ' ? 'READ' : 'CALC', edited: !!b.interpretation.edited },
     conditionMode: b.conditionMode === 'OR' ? 'OR' : 'AND',
     conditions: b.conditions.map((c) => ({ source: c.source, fields: [...c.fields], condition: txt(c.condition) })),
     examples: txt(b.examples), fallback: txt(b.fallback), ban: txt(b.ban), enabled: b.enabled !== false,
@@ -220,6 +225,18 @@ const routes = [
     const item = { id: nextId(), ...cleanQuestionType(body), updatedAt: new Date().toISOString(), updatedBy: me().name }
     p.items.push(item)
     return item
+  }],
+  // 대상 조건(말로 적은 것)을 해석한다. 저장하지 않고 해석 결과만 돌려준다
+  ['POST', '/agents/:id/question-types/interpret', async ([id], { body }) => {
+    adminOnly()
+    const a = agent(id)
+    const rule = txt(body?.rule)
+    if (!rule) throw new ApiError(400, 'VALIDATION', '대상 조건을 적어 주세요.')
+    await wait(900) // AI가 해석하는 시간 흉내
+    // 이 에이전트에 같은 대상 조건으로 저장된 질문 유형이 있으면(직접 고치지 않은 것) 그 해석을 그대로 준다
+    const same = prepOf(a).items.find((x) => x.rule === rule && !x.interpretation.edited)
+    if (same) return { rule, text: same.interpretation.text, mode: same.interpretation.mode, conditionMode: same.conditionMode, conditions: same.conditions }
+    return interpretRule(a.track, rule)
   }],
   ['POST', '/agents/:id/question-types/order', ([id], { body }) => {
     adminOnly()

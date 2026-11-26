@@ -24,6 +24,12 @@ export const INTERVIEW_TYPE = {
   JOB: { label: '직무 면접' },
 }
 
+// 질문 유형의 판단 방식(명세에 없는 제안 값). AI가 대상 조건에 해당하는지 판단하는 방법
+export const JUDGE_MODE = {
+  CALC: { label: '값으로 계산', tone: 'ok' },
+  READ: { label: '내용을 읽고 판단', tone: 'brand' },
+}
+
 export const INTERVIEW_MODE = {
   OFFLINE: { label: '대면' },
   ONLINE: { label: '화상' },

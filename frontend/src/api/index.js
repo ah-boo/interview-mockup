@@ -42,6 +42,8 @@ export const agentApi = {
   addQuestionType: (id, body) => http.post(`/agents/${id}/question-types`, body),
   saveQuestionType: (id, questionTypeId, body) => http.put(`/agents/${id}/question-types/${questionTypeId}`, body),
   removeQuestionType: (id, questionTypeId) => http.del(`/agents/${id}/question-types/${questionTypeId}`),
+  // 대상 조건(말로 적은 것)을 AI가 해석한 기준으로 바꾼다. 저장하지 않는다. → { rule, text, mode, conditionMode, conditions }
+  interpretQuestionRule: (id, rule) => http.post(`/agents/${id}/question-types/interpret`, { rule }),
   orderQuestionTypes: (id, ids) => http.post(`/agents/${id}/question-types/order`, { ids }),
   saveQuestionBan: (id, ban) => http.put(`/agents/${id}/question-ban`, { ban }),
   // 꼬리 질문 추천: 면접 중 실시간 꼬리 질문의 지침
