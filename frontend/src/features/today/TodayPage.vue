@@ -9,6 +9,7 @@ import { useRouter } from 'vue-router'
 import { ArrowRight, CalendarClock, Clock, FileText, MapPin, Mic, Video } from 'lucide-vue-next'
 import StatusBadge from '@/components/StatusBadge.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import TrackBadge from '@/components/TrackBadge.vue'
 import { fetchAll, interviewApi } from '@/api/index.js'
 import { useAuth } from '@/stores/auth.js'
 import { useUi } from '@/stores/ui.js'
@@ -77,7 +78,7 @@ const action = (it) => ({ IN_PROGRESS: '면접 방으로', SCHEDULED: '준비하
         </div>
         <div class="min-w-0 flex-1">
           <div class="mb-1 flex items-center gap-2">
-            <span class="badge" :class="`tone-${TRACK[next.track]?.tone}`">{{ labelOf(TRACK, next.track) }}</span>
+            <TrackBadge :track="next.track" />
             <span class="badge tone-neutral">{{ labelOf(INTERVIEW_TYPE, next.type) }}</span>
             <span class="flex items-center gap-1 text-[0.86rem] text-sub">
               <Video v-if="next.mode === 'ONLINE'" :size="15" /><MapPin v-else :size="15" />{{ next.mode === 'ONLINE' ? '화상' : '대면' }}

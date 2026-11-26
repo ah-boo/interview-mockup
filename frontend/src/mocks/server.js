@@ -3,6 +3,7 @@
 // 개발팀 interview-frontend 의 mocks/server.js 와 같은 구조다. 목업에는 가져온 화면이 쓰는 경로만 둔다.
 import { ApiError } from '@/api/http.js'
 import * as D from './data.js'
+import { questionTypeSeeds } from './question-types.js'
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const clone = (x) => JSON.parse(JSON.stringify(x))
@@ -13,6 +14,17 @@ const db = {
   recruitments: clone(D.recruitments),
   candidates: clone(D.candidates),
   interviews: clone(D.interviews),
+  agents: clone(D.agents),
+  agentPrep: new Map(), // 에이전트 id → { ban, banAt, banBy, items[질문 유형, 우선순위 순] }
+  agentFollowUp: new Map(), // 에이전트 id → 꼬리 질문 지침
+  agentReport: new Map(), // 에이전트 id → 리포트 작성 기준
+}
+let seq = 9000
+const nextId = () => ++seq
+
+/** 관리자가 아니면 403(백엔드의 ADMIN 전용 경로와 같게) */
+function adminOnly() {
+  if (me().role !== 'ADMIN') throw new ApiError(403, 'FORBIDDEN', '관리자만 할 수 있습니다.')
 }
 
 // 지금 로그인한 사람. 화면을 새로 읽으면 db.me가 사라지므로 브라우저에 남은 로그인 정보로 되찾는다.
@@ -48,6 +60,54 @@ function interviewView(it) {
   }
 }
 
+// ---- 에이전트 ----
+const txt = (v) => String(v ?? '').trim()
+const agent = (id) => {
+  const a = db.agents.find((x) => x.id === Number(id))
+  if (!a) throw new ApiError(404, 'AGENT_NOT_FOUND', '에이전트를 찾을 수 없습니다.')
+  return a
+}
+function prepOf(a) {
+  // 처음 읽을 때 견본 질문 유형을 넣는다(신입 에이전트만 있다. mocks/question-types.js)
+  if (!db.agentPrep.has(a.id)) {
+    const items = questionTypeSeeds(a).map((x) => ({ id: nextId(), ...x, updatedAt: '2026-11-26T10:00:00', updatedBy: '김서연' }))
+    db.agentPrep.set(a.id, { ban: '', banAt: null, banBy: null, items })
+  }
+  return db.agentPrep.get(a.id)
+}
+function followUpOf(a) {
+  if (!db.agentFollowUp.has(a.id)) db.agentFollowUp.set(a.id, { ...D.followUpDefault(a), updatedAt: null, updatedBy: null })
+  return db.agentFollowUp.get(a.id)
+}
+function reportOf(a) {
+  if (!db.agentReport.has(a.id)) db.agentReport.set(a.id, { ...D.reportDefault(a), updatedAt: null, updatedBy: null })
+  return db.agentReport.get(a.id)
+}
+/** 목록과 상세에 주는 모양: 붙은 질문 유형의 id · 이름(우선순위 순)을 함께 준다 */
+function agentView(a) {
+  return { ...a, questionTypes: prepOf(a).items.map((q) => ({ id: q.id, name: q.name, enabled: q.enabled })) }
+}
+const questionType = (p, qid) => {
+  const item = p.items.find((x) => x.id === Number(qid))
+  if (!item) throw new ApiError(404, 'QUESTION_TYPE_NOT_FOUND', '질문 유형을 찾을 수 없습니다.')
+  return item
+}
+function checkQuestionType(b, others) {
+  if (!b || !txt(b.name) || !txt(b.description) || !txt(b.criteria)) throw new ApiError(400, 'VALIDATION', '질문 유형 이름, 설명, 질문 생성 기준을 채워 주세요.')
+  if (!Array.isArray(b.conditions) || !b.conditions.length || b.conditions.some((c) => !c || !c.source || !Array.isArray(c.fields) || !c.fields.length || !txt(c.condition))) {
+    throw new ApiError(400, 'VALIDATION', '대상 조건마다 지원자 정보, 항목, 조건을 채워 주세요.')
+  }
+  if (others.some((x) => x.name === txt(b.name))) throw new ApiError(409, 'QUESTION_TYPE_EXISTS', '같은 이름의 질문 유형이 이미 있습니다.')
+}
+function cleanQuestionType(b) {
+  return {
+    name: txt(b.name), description: txt(b.description), criteria: txt(b.criteria),
+    conditionMode: b.conditionMode === 'OR' ? 'OR' : 'AND',
+    conditions: b.conditions.map((c) => ({ source: c.source, fields: [...c.fields], condition: txt(c.condition) })),
+    examples: txt(b.examples), fallback: txt(b.fallback), ban: txt(b.ban), enabled: b.enabled !== false,
+  }
+}
+
 function paged(all, params) {
   const size = Math.min(200, Number(params?.size) || 20)
   const page = Number(params?.page) || 0
@@ -74,6 +134,112 @@ const routes = [
     if (params?.status) rows = rows.filter((i) => i.status === params.status)
     if (params?.recruitmentId) rows = rows.filter((i) => cand(i.candidateId).recruitmentId === Number(params.recruitmentId))
     return paged(rows.map(interviewView), params)
+  }],
+
+  // ---- 에이전트(명세에 아직 없는 제안). 모두 관리자만 ----
+  ['GET', '/agents', () => {
+    adminOnly()
+    return { items: db.agents.map(agentView) }
+  }],
+  ['GET', '/agents/:id', ([id]) => {
+    adminOnly()
+    return agentView(agent(id))
+  }],
+  ['PATCH', '/agents/:id', ([id], { body }) => {
+    adminOnly()
+    const a = agent(id)
+    if (typeof body?.liveEnabled === 'boolean') a.liveEnabled = body.liveEnabled
+    if (typeof body?.enabled === 'boolean') a.enabled = body.enabled
+    return agentView(a)
+  }],
+  // 질문 준비
+  ['GET', '/agents/:id/question-types', ([id]) => {
+    adminOnly()
+    return prepOf(agent(id))
+  }],
+  ['PUT', '/agents/:id/question-ban', ([id], { body }) => {
+    adminOnly()
+    const p = prepOf(agent(id))
+    Object.assign(p, { ban: txt(body?.ban), banAt: new Date().toISOString(), banBy: me().name })
+    return p
+  }],
+  ['POST', '/agents/:id/question-types', ([id], { body }) => {
+    adminOnly()
+    const p = prepOf(agent(id))
+    checkQuestionType(body, p.items)
+    const item = { id: nextId(), ...cleanQuestionType(body), updatedAt: new Date().toISOString(), updatedBy: me().name }
+    p.items.push(item)
+    return item
+  }],
+  ['POST', '/agents/:id/question-types/order', ([id], { body }) => {
+    adminOnly()
+    const p = prepOf(agent(id))
+    const ids = Array.isArray(body?.ids) ? body.ids.map(Number) : []
+    if (ids.length !== p.items.length || p.items.some((x) => !ids.includes(x.id))) throw new ApiError(400, 'VALIDATION', '질문 유형 순서를 다시 확인해 주세요.')
+    p.items.sort((x, y) => ids.indexOf(x.id) - ids.indexOf(y.id))
+    return p
+  }],
+  ['PUT', '/agents/:id/question-types/:qid', ([id, qid], { body }) => {
+    adminOnly()
+    const p = prepOf(agent(id))
+    const item = questionType(p, qid)
+    checkQuestionType(body, p.items.filter((x) => x !== item))
+    Object.assign(item, cleanQuestionType(body), { updatedAt: new Date().toISOString(), updatedBy: me().name })
+    return item
+  }],
+  ['DELETE', '/agents/:id/question-types/:qid', ([id, qid]) => {
+    adminOnly()
+    const p = prepOf(agent(id))
+    const item = questionType(p, qid)
+    p.items = p.items.filter((x) => x !== item)
+    return null
+  }],
+  // 꼬리 질문 추천
+  ['GET', '/agents/:id/follow-up', ([id]) => {
+    adminOnly()
+    return followUpOf(agent(id))
+  }],
+  ['GET', '/agents/:id/follow-up/default', ([id]) => {
+    adminOnly()
+    return D.followUpDefault(agent(id))
+  }],
+  ['PUT', '/agents/:id/follow-up', ([id], { body }) => {
+    adminOnly()
+    const a = agent(id)
+    if (!txt(body?.prompt)) throw new ApiError(400, 'VALIDATION', 'AI에게 주는 지침을 적어 주세요.')
+    const s = { prompt: txt(body.prompt), count: Math.min(3, Math.max(1, Number(body.count) || 1)), usePersonaTone: body.usePersonaTone !== false, ban: txt(body.ban), updatedAt: new Date().toISOString(), updatedBy: me().name }
+    db.agentFollowUp.set(a.id, s)
+    return s
+  }],
+  // 리포트 작성
+  ['GET', '/agents/:id/report', ([id]) => {
+    adminOnly()
+    return reportOf(agent(id))
+  }],
+  ['GET', '/agents/:id/report/default', ([id]) => {
+    adminOnly()
+    return D.reportDefault(agent(id))
+  }],
+  ['PUT', '/agents/:id/report', ([id], { body }) => {
+    adminOnly()
+    const a = agent(id)
+    const items = Array.isArray(body?.items) ? body.items.map((x) => ({ name: txt(x?.name), description: txt(x?.description) })) : []
+    if (!items.length || items.some((x) => !x.name)) throw new ApiError(400, 'VALIDATION', '리포트 항목의 이름을 채워 주세요.')
+    if (new Set(items.map((x) => x.name)).size !== items.length) throw new ApiError(409, 'REPORT_ITEM_EXISTS', '같은 이름의 리포트 항목이 있습니다.')
+    const include = { good: !!body?.include?.good, bad: !!body?.include?.bad, quote: !!body?.include?.quote, unknown: !!body?.include?.unknown }
+    if (!Object.values(include).some(Boolean)) throw new ApiError(400, 'VALIDATION', '리포트 항목마다 정리할 내용을 하나 이상 골라 주세요.')
+    if (!txt(body?.prompt)) throw new ApiError(400, 'VALIDATION', '리포트 작성 지침을 적어 주세요.')
+    const s = { items, include, prompt: txt(body.prompt), updatedAt: new Date().toISOString(), updatedBy: me().name }
+    db.agentReport.set(a.id, s)
+    return s
+  }],
+  ['POST', '/agents/:id/follow-up/test', ([id], { body }) => {
+    adminOnly()
+    const a = agent(id)
+    if (!a.liveEnabled) throw new ApiError(409, 'LIVE_DISABLED', '면접 AI를 쓰지 않는 에이전트는 실시간 꼬리 질문이 없어 테스트할 수 없습니다.')
+    if (!txt(body?.answer)) throw new ApiError(400, 'VALIDATION', '샘플 답변을 적어 주세요.')
+    const count = Math.min(3, Math.max(1, Number(body?.setting?.count) || 1))
+    return { items: D.followUpSamples.slice(0, count) }
   }],
 
   ['GET', '/system/status', () => D.systemStatus()],

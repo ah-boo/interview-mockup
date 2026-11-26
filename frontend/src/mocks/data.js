@@ -77,6 +77,63 @@ export const interviews = [
   iv(645, 111, 'JOB', 'ONLINE', -2, 14, 'DONE', 8, { reportStatus: 'SUCCEEDED', reportBasis: 'REFINED' }),
 ]
 
+// ---- 에이전트 (API 명세에 아직 없는 제안) ----
+// 구분(track) · 유형(applicantType) · 면접 종류(interviewType)마다 하나씩, 등록하지 않고 정해져 있다(2026-11-26 사용자 결정).
+// liveEnabled: 면접 AI 사용 여부. enabled: 사용 여부. 붙은 질문 유형은 mocks/server.js 가 응답에 붙인다.
+const AGENT_TYPES = [
+  ['NEW_GRAD', 'OPEN'], ['NEW_GRAD', 'INTERN'], ['NEW_GRAD', 'SCHOLARSHIP'],
+  ['EXPERIENCED', 'PHD'], ['EXPERIENCED', 'CAREER'], ['EXPERIENCED', 'CAREER_PHD'], ['EXPERIENCED', 'CAREER_MASTER'],
+]
+export const agents = AGENT_TYPES.flatMap(([track, applicantType], i) =>
+  ['PERSONALITY', 'JOB'].map((interviewType, j) => ({
+    id: i * 2 + j + 1, track, applicantType, interviewType,
+    // 2026-11-26 사용자 결정: 면접 AI 사용 여부는 신입 N · 경력 Y, 사용 여부는 모두 Y
+    liveEnabled: track === 'EXPERIENCED', enabled: true,
+  })),
+)
+
+/** 꼬리 질문 추천의 기본값. 경력은 금지 질문(면접 중)의 예시가 들어 있다 */
+export const followUpDefault = (agent) => ({
+  prompt: '답변에서 구체적이지 않은 부분을 찾아 사실과 본인의 역할을 확인하는 질문을 만든다.',
+  count: 2,
+  usePersonaTone: true,
+  ban: agent.track === 'EXPERIENCED' ? '전 직장의 영업 비밀에 해당하는 내용은 묻지 않는다.' : '',
+})
+
+/** 리포트 작성의 기본값. 리포트 항목은 면접 종류와 구분에 따라 다르다 */
+export function reportDefault(agent) {
+  const exp = agent.track === 'EXPERIENCED'
+  const items = agent.interviewType === 'JOB'
+    ? [
+        { name: '직무 역량', description: '직무 지식과 경험을 구체적 사례로 설명하는가' },
+        { name: '문제 해결', description: '문제의 원인을 파악하고 해결한 과정이 논리적인가' },
+        { name: '협업과 소통', description: '함께 일하는 상황에서 본인의 역할과 행동이 드러나는가' },
+      ]
+    : exp
+      ? [
+          { name: '협업과 소통', description: '이해관계가 다른 상대와 일할 때 본인의 역할과 행동이 드러나는가' },
+          { name: '이직 동기', description: '회사를 옮긴 기준이 일관되고 이번 지원과 이어지는가' },
+          { name: '조직 적응', description: '새 조직의 방식에 맞추고 필요한 변화를 제안한 경험이 있는가' },
+        ]
+      : [
+          { name: '협업과 소통', description: '갈등 상황에서 본인의 역할과 행동이 드러나는가' },
+          { name: '태도와 책임감', description: '맡은 일을 끝까지 해내고 결과에 책임지는 모습이 보이는가' },
+          { name: '가치관', description: '중요하게 여기는 원칙이 실제 선택과 행동으로 이어졌는가' },
+        ]
+  return {
+    items,
+    include: { good: true, bad: true, quote: true, unknown: false },
+    prompt: '점수나 등급은 매기지 않는다. 리포트 항목마다 잘 드러난 부분과 미흡했던 부분을 서술하고 근거가 된 답변을 인용한다. 합격 여부 판단은 쓰지 않는다.',
+  }
+}
+
+// 꼬리 질문 테스트가 돌려주는 글(정해 둔 글이다. 실제로는 AI가 답변을 읽고 만든다)
+export const followUpSamples = [
+  '그 일에서 본인이 직접 맡은 부분은 무엇이었나요?',
+  '결과를 숫자로 말한다면 어느 정도였나요?',
+  '그 방법을 고른 이유와, 함께 검토한 다른 방법은 무엇이었나요?',
+]
+
 // ---- 시스템 상태 (API 명세 2.13) ----
 // 값은 화면 모양을 보기 위한 가짜 값이다. 실제로는 백엔드가 각 서비스와 AI 작업 기록에서 모은다.
 export function systemStatus() {

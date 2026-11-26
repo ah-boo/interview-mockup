@@ -9,6 +9,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import SearchBox from '@/components/SearchBox.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import NameChips from '@/components/NameChips.vue'
+import TrackBadge from '@/components/TrackBadge.vue'
 import { recruitmentApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
 import { QUESTION_STATE, TRACK, labelOf, toneOf } from '@/lib/labels.js'
@@ -81,7 +82,7 @@ const questionLabel = (s) => labelOf(QUESTION_STATE, s.summary?.questionState).r
         <tbody>
           <tr v-for="s in items" :key="s.id" class="row-line cursor-pointer" tabindex="0" title="눌러서 열기" @click="open(s)" @keydown.enter="open(s)">
             <td class="td whitespace-nowrap"><span class="font-semibold">{{ s.title }}</span></td>
-            <td class="td whitespace-nowrap"><span class="badge" :class="s.track === 'EXPERIENCED' ? 'tone-brand' : 'tone-neutral'">{{ labelOf(TRACK, s.track) }}</span></td>
+            <td class="td whitespace-nowrap"><TrackBadge :track="s.track" /></td>
             <td class="td whitespace-nowrap text-[0.9rem] tabular-nums text-sub">{{ s.startDate }} ~ {{ s.endDate }}</td>
             <td class="td">
               <span v-if="!s.summary?.interviews?.length" class="text-faint">면접 없음</span>

@@ -7,6 +7,18 @@ export const TRACK = {
   EXPERIENCED: { label: '경력', tone: 'ok' },
 }
 
+// 유형(API 명세의 ApplicantType). 이름은 2026-11-26 사용자가 정한 에이전트 목록의 표기다.
+// 개발팀 표와 다른 곳: INTERN "인턴 전환", PHD "박사", CAREER "일반 경력", CAREER_MASTER "경력 석사". CAREER_PHD 는 명세에 없는 새 값(제안).
+export const APPLICANT_TYPE = {
+  OPEN: { label: '공채' },
+  INTERN: { label: '인턴' },
+  SCHOLARSHIP: { label: '장학생' },
+  PHD: { label: '신입박사' },
+  CAREER: { label: '기업경력' },
+  CAREER_PHD: { label: '기업경력+박사' },
+  CAREER_MASTER: { label: '기업경력+석사' },
+}
+
 export const INTERVIEW_TYPE = {
   PERSONALITY: { label: '인성 면접' },
   JOB: { label: '직무 면접' },
@@ -59,6 +71,9 @@ export const QUESTION_STATE = {
   PARTIAL: { label: '질문 {n}/{m} 생성', tone: 'warn' },
   DONE: { label: '질문 생성 완료', tone: 'ok' },
 }
+
+/** 에이전트의 이름. 에이전트는 구분 · 유형 · 면접 종류의 조합이라 따로 된 이름이 없다: "신입 · 공채 · 인성 면접" */
+export const agentLabel = (a) => (a ? [labelOf(TRACK, a.track), labelOf(APPLICANT_TYPE, a.applicantType), labelOf(INTERVIEW_TYPE, a.interviewType)].join(' · ') : '')
 
 export function labelOf(map, key, fallback = '-') {
   return map[key]?.label ?? fallback

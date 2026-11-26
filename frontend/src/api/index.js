@@ -32,6 +32,29 @@ export const interviewApi = {
   list: (params) => http.get('/interviews', params),
 }
 
+// 에이전트(구분 · 유형 · 면접 종류마다 하나). API 명세에 아직 없는 제안이다(docs/dev-reference-v2.md 8절).
+export const agentApi = {
+  list: () => http.get('/agents'),
+  get: (id) => http.get(`/agents/${id}`),
+  update: (id, body) => http.patch(`/agents/${id}`, body), // { liveEnabled?, enabled? }
+  // 질문 준비: 공통 금지 질문과 질문 유형(우선순위 순)
+  questionTypes: (id) => http.get(`/agents/${id}/question-types`),
+  addQuestionType: (id, body) => http.post(`/agents/${id}/question-types`, body),
+  saveQuestionType: (id, questionTypeId, body) => http.put(`/agents/${id}/question-types/${questionTypeId}`, body),
+  removeQuestionType: (id, questionTypeId) => http.del(`/agents/${id}/question-types/${questionTypeId}`),
+  orderQuestionTypes: (id, ids) => http.post(`/agents/${id}/question-types/order`, { ids }),
+  saveQuestionBan: (id, ban) => http.put(`/agents/${id}/question-ban`, { ban }),
+  // 꼬리 질문 추천: 면접 중 실시간 꼬리 질문의 지침
+  followUp: (id) => http.get(`/agents/${id}/follow-up`),
+  followUpDefault: (id) => http.get(`/agents/${id}/follow-up/default`),
+  saveFollowUp: (id, body) => http.put(`/agents/${id}/follow-up`, body),
+  testFollowUp: (id, body) => http.post(`/agents/${id}/follow-up/test`, body), // { answer, setting }
+  // 리포트 작성: 리포트 항목과 작성 기준
+  report: (id) => http.get(`/agents/${id}/report`),
+  reportDefault: (id) => http.get(`/agents/${id}/report/default`),
+  saveReport: (id, body) => http.put(`/agents/${id}/report`, body),
+}
+
 // 시스템 상태(API 명세 2.13)
 export const systemApi = {
   status: () => http.get('/system/status'),

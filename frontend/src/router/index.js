@@ -3,15 +3,26 @@ import { useAuth } from '@/stores/auth.js'
 
 // 화면을 더할 때: features/<기능>/<Page>.vue를 만들고 여기에 한 줄, components/AppShell.vue의 allNav에 한 줄.
 // meta.admin: 관리자만, meta.interviewer: 면접위원만. 실제 권한 검사는 백엔드가 한다.
-// 가져온 화면에서 이어지는 주소 가운데 아직 없는 곳은 features/notyet/NotYetPage.vue(목업 전용 안내)를 component 로 둔다.
+// 메뉴만 있고 화면을 아직 만들지 않은 곳은 NotYet(목업 전용 안내)을 component 로 두고 meta.title 에 메뉴 이름을 적는다.
 //
-// 2026-11-26 사용자 요청으로 모든 메뉴를 지웠다. 아래 두 화면은 파일만 남아 있고 주소에 이어져 있지 않다.
-//   오늘:        { path: '/', name: 'today', component: () => import('@/features/today/TodayPage.vue'), meta: { interviewer: true } }
-//   지원자 관리: { path: '/candidate-manage', name: 'seasons', component: () => import('@/features/seasons/SeasonListPage.vue'), meta: { admin: true } }
+// 남아 있는 화면 파일(주소에 이어져 있지 않다. 2026-11-26 메뉴를 지울 때 뺌):
+//   오늘:            () => import('@/features/today/TodayPage.vue')
+//   채용 시즌 목록:  () => import('@/features/seasons/SeasonListPage.vue')
+const NotYet = () => import('@/features/notyet/NotYetPage.vue')
+
 const routes = [
   { path: '/login', name: 'login', component: () => import('@/features/auth/LoginPage.vue'), meta: { public: true, bare: true } },
-  // 목업 전용: 메뉴가 없는 동안의 빈 첫 화면
-  { path: '/', name: 'home', component: () => import('@/features/home/HomePage.vue') },
+
+  // 관리자 메뉴(2026-11-26 사용자 요청: 신입, 경력, 에이전트 관리, 페르소나, 시스템 관리). 에이전트 관리만 화면이 있다.
+  { path: '/new-grad', name: 'newgrad', component: NotYet, meta: { admin: true, title: '신입' } },
+  { path: '/experienced', name: 'experienced', component: NotYet, meta: { admin: true, title: '경력' } },
+  { path: '/agent', name: 'agent', component: () => import('@/features/agent/AgentListPage.vue'), meta: { admin: true } },
+  { path: '/agent/:id', name: 'agent-detail', component: () => import('@/features/agent/AgentDetailPage.vue'), props: true, meta: { admin: true } },
+  { path: '/personas', name: 'personas', component: NotYet, meta: { admin: true, title: '페르소나' } },
+  { path: '/admin', name: 'admin', component: NotYet, meta: { admin: true, title: '시스템 관리' } },
+
+  // 목업 전용: 메뉴가 없는 역할(지금은 면접위원)의 빈 첫 화면
+  { path: '/', name: 'home', component: () => import('@/features/home/HomePage.vue'), meta: { interviewer: true } },
   { path: '/:rest(.*)*', redirect: '/' },
 ]
 
