@@ -6,11 +6,11 @@
 //   - 신입은 면접 한 건씩이 아니라 조 단위다. 그래서 "다음 면접" 대신 "다음 조", "오늘 일정" 대신 그 조의 지원자(순번대로)를 보여 준다.
 //   - 신입은 상태를 관리하지 않는다(질문 완료 · 면접 완료 없음). 평가도 없다. 지난 면접일의 조는 흐리게만 보인다.
 //   - 일정은 관리자가 올린 두 파일(지원자 일정, 면접위원)에서 온다. 면접위원 파일의 사번이 로그인한 사람과 같은 조만 나온다.
-// "조 면접 시작"과 지원자 줄을 누르면 조 면접 화면(GroupRoomPage.vue)으로 간다.
+// "조 면접 입장"과 지원자 줄을 누르면 조 면접 화면(GroupRoomPage.vue)으로 간다. 면접 시작은 그 화면에서 한다.
 // API는 명세에 없는 제안이다(api/index.js 의 myApi.newGradGroups).
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowRight, CalendarClock, CalendarDays, Play, Users } from 'lucide-vue-next'
+import { ArrowRight, CalendarClock, CalendarDays, DoorOpen, Users } from 'lucide-vue-next'
 import EmptyState from '@/components/EmptyState.vue'
 import TrackBadge from '@/components/TrackBadge.vue'
 import { myApi } from '@/api/index.js'
@@ -95,7 +95,7 @@ const open = (applicantNo) => router.push({ name: 'group-room', params: { code: 
             <p class="truncate text-[1.3rem] font-bold tracking-tight">{{ g.groupCode }} 조 <span class="text-[1rem] font-medium text-sub">지원자 {{ g.applicants.length }}명</span></p>
             <p class="mt-0.5 flex items-center gap-1.5 text-[0.9rem] text-sub"><Users :size="15" />면접위원 {{ g.interviewers.map((x) => x.name).join(', ') }}</p>
           </div>
-          <button class="btn btn-primary btn-lg" :disabled="!g.applicants.length" @click="open()"><Play :size="18" />조 면접 시작</button>
+          <button class="btn btn-primary btn-lg" :disabled="!g.applicants.length" @click="open()"><DoorOpen :size="18" />조 면접 입장</button>
         </div>
       </section>
 

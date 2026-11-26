@@ -37,6 +37,8 @@ const db = {
   expJobs: new Map(),
   // 경력: "면접 id:사번" → 그 면접위원이 고른 페르소나 id(면접위원마다 따로)
   expMyPersona: new Map(),
+  // 신입 조 면접: "조:접수번호:면접 종류:사번" → 그 면접위원이 질문을 다시 만든 기록 { personaId, reasons[], note, at, round }
+  ngMyQuestions: new Map(),
 }
 let seq = 9000
 const nextId = () => ++seq
@@ -369,6 +371,36 @@ function seedForInterviewer() {
 }
 
 // ---- 면접위원 > 신입 조 면접: 지원자의 사전 리포트와 질문(견본) ----
+// 질문을 다시 만드는 이유(화면의 이름은 lib/labels.js 의 REGEN_REASON). 실제로는 고른 이유와 적은 글을 AI에게 함께 준다
+const NG_REGEN_REASONS = ['NOT_FIT', 'TOO_GENERAL', 'ALREADY_KNOWN', 'GO_DEEPER', 'TONE']
+const ngMyQuestionKey = (code, applicantNo, interviewType) => `${code}:${applicantNo}:${interviewType}:${me().employeeNo}`
+/** 조 면접에서 지원자 한 명의 사전 리포트와 질문. 내가 질문을 다시 만들었으면 그 질문과 기록(regen)을 준다 */
+function ngApplicantView(code, no) {
+  const g = myGroup(code)
+  const row = g.applicants.find((x) => x.applicantNo === no)
+  if (!row) throw new ApiError(404, 'GROUP_APPLICANT_NOT_FOUND', '이 조의 지원자가 아닙니다.')
+  const info = ngRows('applicant').find((r) => r.applicant_no === no)
+  const applicantType = info?.applicant_type || 'OPEN'
+  return {
+    applicant: { ...row, applicantType, finalEducation: info?.final_education || '' },
+    brief: ngBrief(no),
+    interviews: ['PERSONALITY', 'JOB'].map((interviewType) => {
+      const a = db.agents.find((x) => x.track === 'NEW_GRAD' && x.applicantType === applicantType && x.interviewType === interviewType)
+      const agent = a ? { id: a.id, track: a.track, applicantType: a.applicantType, interviewType: a.interviewType, enabled: a.enabled, liveEnabled: a.liveEnabled } : null
+      if (!a || !a.enabled) return { interviewType, agent, questions: [], regen: null }
+      const mine = db.ngMyQuestions.get(ngMyQuestionKey(code, no, interviewType))
+      if (!mine) return { interviewType, agent, questions: sampleQuestions(a, row.order), regen: null }
+      // 다시 만든 질문: 견본은 질문 유형을 고르는 자리를 옮겨 다른 묶음이 나오게 하고, 페르소나의 표현을 입힌다
+      const persona = db.personas.find((p) => p.id === mine.personaId && p.enabled) || null
+      const rewrite = (persona && PERSONA_REWRITE[persona.id]) || null
+      return {
+        interviewType, agent,
+        questions: sampleQuestions(a, row.order + mine.round * 2 + 1).map((q) => ({ ...q, text: rewrite ? rewrite(q.text) : q.text })),
+        regen: { personaId: persona ? persona.id : null, personaName: persona ? persona.name : '', personaTone: persona ? persona.tone : 'neutral', reasons: mine.reasons, note: mine.note, at: mine.at, round: mine.round },
+      }
+    }),
+  }
+}
 const NG_QUESTION_COUNT = 5 // 지원자 한 명에게 보여 주는 질문 수(임의. 관리자 화면에 이 값을 정하는 곳이 아직 없다). 신입 조 면접과 경력 사전 리포트가 같이 쓴다
 /** 내가 평가위원으로 들어 있는 조. 아니면 404 */
 function myGroup(code) {
@@ -764,19 +796,30 @@ const routes = [
   // 신입 조 면접: 지원자 한 명의 사전 리포트와 질문. 면접 종류(인성 · 직무)마다 그 에이전트의 질문을 준다
   ['GET', '/me/new-grad/groups/:code/applicants/:no', ([code, no]) => {
     seedForInterviewer()
-    const g = myGroup(decodeURIComponent(code))
-    const row = g.applicants.find((x) => x.applicantNo === no)
-    if (!row) throw new ApiError(404, 'GROUP_APPLICANT_NOT_FOUND', '이 조의 지원자가 아닙니다.')
-    const info = ngRows('applicant').find((r) => r.applicant_no === no)
-    const applicantType = info?.applicant_type || 'OPEN'
-    return {
-      applicant: { ...row, applicantType, finalEducation: info?.final_education || '' },
-      brief: ngBrief(no),
-      interviews: ['PERSONALITY', 'JOB'].map((interviewType) => {
-        const a = db.agents.find((x) => x.track === 'NEW_GRAD' && x.applicantType === applicantType && x.interviewType === interviewType)
-        return { interviewType, agent: a ? { id: a.id, track: a.track, applicantType: a.applicantType, interviewType: a.interviewType, enabled: a.enabled, liveEnabled: a.liveEnabled } : null, questions: a && a.enabled ? sampleQuestions(a, row.order) : [] }
-      }),
-    }
+    return ngApplicantView(decodeURIComponent(code), no)
+  }],
+  // 신입 조 면접: 그 지원자의 질문을 나만 다시 만든다(페르소나를 입히고, 이유를 참고해서). 같은 조의 다른 면접위원에게는 처음 질문이 그대로 보인다
+  ['POST', '/me/new-grad/groups/:code/applicants/:no/questions/regenerate', async ([code, no], { body }) => {
+    const g = decodeURIComponent(code)
+    const view = ngApplicantView(g, no) // 내 조 · 이 조의 지원자인지 확인한다
+    const it = view.interviews.find((x) => x.interviewType === body.interviewType)
+    if (!it) throw new ApiError(400, 'INTERVIEW_TYPE_INVALID', '면접 종류를 골라 주세요.')
+    if (!it.agent || !it.agent.enabled) throw new ApiError(409, 'REGEN_NO_AGENT', '질문을 만들 에이전트가 없습니다.')
+    const personaId = body.personaId == null ? null : Number(body.personaId)
+    if (personaId != null && !db.personas.some((p) => p.id === personaId && p.enabled)) throw new ApiError(400, 'PERSONA_NOT_AVAILABLE', '쓸 수 없는 페르소나입니다.')
+    const reasons = (Array.isArray(body.reasons) ? body.reasons : []).filter((k) => NG_REGEN_REASONS.includes(k))
+    const note = txt(body.note).slice(0, 200)
+    await wait(1200) // AI가 다시 만드는 시간 흉내
+    const key = ngMyQuestionKey(g, no, body.interviewType)
+    db.ngMyQuestions.set(key, { personaId, reasons, note, at: new Date().toISOString(), round: (db.ngMyQuestions.get(key)?.round || 0) + 1 })
+    return ngApplicantView(g, no)
+  }],
+  // 다시 만든 것을 버리고 처음 질문으로 돌아간다
+  ['POST', '/me/new-grad/groups/:code/applicants/:no/questions/reset', ([code, no], { body }) => {
+    const g = decodeURIComponent(code)
+    ngApplicantView(g, no)
+    db.ngMyQuestions.delete(ngMyQuestionKey(g, no, body.interviewType))
+    return ngApplicantView(g, no)
   }],
   // 경력: 내가 면접위원인 면접(시각 순). 끝난 면접에는 AI 리포트 작업의 상태가 붙는다
   ['GET', '/me/experienced/interviews', () => {

@@ -78,6 +78,15 @@ export const REPORT_STATE = {
   CHECK: { label: '확인 필요', tone: 'bad' },
 }
 
+// 면접위원이 질문을 다시 만드는 이유(명세에 없는 제안 값). 고른 이유는 AI가 질문을 다시 만들 때 참고한다
+export const REGEN_REASON = {
+  NOT_FIT: { label: '지원자의 이력과 맞지 않음' },
+  TOO_GENERAL: { label: '질문이 너무 일반적임' },
+  ALREADY_KNOWN: { label: '서류로 이미 확인한 내용' },
+  GO_DEEPER: { label: '더 깊이 묻고 싶음' },
+  TONE: { label: '말투를 바꾸고 싶음' },
+}
+
 // 서비스 상태(API 명세의 ServiceStatus)
 export const SYSTEM_STATUS = {
   OK: { label: '정상', tone: 'ok' },

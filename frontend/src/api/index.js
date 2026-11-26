@@ -117,6 +117,9 @@ export const myApi = {
   newGradGroups: () => http.get('/me/new-grad/groups'), // { items[{ groupCode, date, half, myCategory, interviewers, applicants }] }
   newGradGroup: (code) => http.get(`/me/new-grad/groups/${encodeURIComponent(code)}`), // 조 하나(조 면접 화면)
   newGradGroupApplicant: (code, applicantNo) => http.get(`/me/new-grad/groups/${encodeURIComponent(code)}/applicants/${applicantNo}`), // { applicant, brief, interviews[{ interviewType, agent, questions }] }
+  // 조 면접에서 그 지원자의 질문을 나만 다시 만든다. body: { interviewType, personaId(null 이면 페르소나 없이), reasons[이유 키], note(직접 쓴 글) }. 답은 위와 같은 모양
+  regenerateNewGradQuestions: (code, applicantNo, body) => http.post(`/me/new-grad/groups/${encodeURIComponent(code)}/applicants/${applicantNo}/questions/regenerate`, body),
+  resetNewGradQuestions: (code, applicantNo, interviewType) => http.post(`/me/new-grad/groups/${encodeURIComponent(code)}/applicants/${applicantNo}/questions/reset`, { interviewType }), // 처음 질문으로
   experiencedInterviews: () => http.get('/me/experienced/interviews'),
   experiencedInterview: (id) => http.get(`/me/experienced/interviews/${id}`), // 면접 하나: { …면접, agent, brief, myPersonaId, personaLocked, questions, report, myMail }
   setMyPersona: (id, personaId) => http.put(`/me/experienced/interviews/${id}/persona`, { personaId }), // 내 페르소나 고르기(null 이면 풀기). 끝나면 위와 같은 모양 // { items[면접 + report(끝난 면접의 AI 리포트 작업 상태)] }
