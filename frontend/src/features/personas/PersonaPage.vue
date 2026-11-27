@@ -122,7 +122,7 @@ async function remove() {
           <tbody>
             <tr v-for="p in personas" :key="p.id" class="row-line" :class="p.enabled ? '' : 'opacity-60'">
               <td class="td">
-                <span class="badge" :class="`tone-${p.tone}`">{{ p.name }}</span><span v-if="p.custom" class="ml-1.5 text-[0.76rem] font-semibold text-faint">직접 만든 것</span>
+                <span class="badge" :class="`tone-${p.tone === 'neutral' ? 'idle' : p.tone}`">{{ p.name }}</span><span v-if="p.custom" class="ml-1.5 text-[0.76rem] font-semibold text-faint">직접 만든 것</span>
                 <p class="mt-1 text-[0.84rem] leading-snug text-sub">{{ p.description }}</p>
                 <p v-if="p.fit" class="mt-0.5 text-[0.82rem] leading-snug text-faint">어울리는 때: {{ p.fit }}</p>
               </td>

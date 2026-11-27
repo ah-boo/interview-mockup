@@ -196,7 +196,7 @@ const infoSummary = (a) => {
             <template v-else-if="uploadedCount"><TriangleAlert :size="17" class="text-warn" />파일 {{ files.items.length - uploadedCount }}개를 아직 올리지 않았습니다</template>
             <template v-else><CircleOff :size="17" class="text-faint" />아직 올린 파일이 없습니다</template>
           </p>
-          <p class="text-[0.86rem] leading-relaxed text-sub">신입 지원자 정보는 엑셀 파일 8개로 받습니다. 파일 하나가 정보 하나이고, 올리면 그 정보의 저장소에 들어갑니다. 모든 파일은 접수번호로 이어집니다.</p>
+          <p class="text-[0.86rem] leading-relaxed text-sub">신입 지원자 정보는 엑셀 파일 8개로 받습니다. 파일 하나가 정보 하나입니다. 지원자는 접수번호로 찾습니다.</p>
           <ul class="divide-y divide-line rounded-md bg-sunken text-[0.88rem]">
             <li v-for="t in files.items" :key="t.table" class="flex items-center justify-between gap-3 px-3 py-2">
               <span class="font-semibold" :class="t.upload ? '' : 'text-faint'">{{ t.name }}</span>

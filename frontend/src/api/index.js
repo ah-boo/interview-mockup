@@ -3,6 +3,9 @@
 // 목업에는 가져온 화면이 쓰는 것만 둔다. 개발팀 interview-frontend 의 api/index.js 와 이름 · 경로를 맞춘다.
 import { http } from './http.js'
 
+// 모의 데이터로 돌고 있는가(화면이 http.js 를 직접 가져오지 않게 여기서 내보낸다)
+export { isMock } from './http.js'
+
 export const authApi = {
   devLogin: (employeeNo) => http.post('/auth/dev-login', { employeeNo }),
   logout: () => http.post('/auth/logout'),
@@ -67,8 +70,7 @@ export const agentApi = {
   saveReport: (id, body) => http.put(`/agents/${id}/report`, body),
 }
 
-// 신입: 지원자 파일 8개(테이블마다 하나)와 면접 일정 파일 2개(지원자 · 면접위원). API 명세에 아직 없는 제안이다(docs/dev-reference-v2.md 18절).
-// 파일은 요청 한 번에 하나씩 올린다(개발팀의 엑셀 업로드와 같은 방식).
+// 파일은 요청 한 번에 하나씩 올린다(개발팀의 엑셀 업로드와 같은 방식). 신입의 지원자 파일 · 면접 일정 파일이 쓴다
 const fileForm = (fields, file) => {
   const form = new FormData()
   Object.entries(fields).forEach(([k, v]) => form.append(k, v))
@@ -77,9 +79,9 @@ const fileForm = (fields, file) => {
 }
 // 경력: 지원자 정보와 면접 정보를 채용 시스템에서 API로 가져온다(모두 명세에 없는 제안)
 export const experiencedApi = {
-  applicantSync: () => http.get('/experienced/applicant-sync'), // { items[{ table, name, rows }], lastSync, applicantCount, departments }
+  applicantSync: () => http.get('/experienced/applicant-sync'), // { items[{ table, name, rows }], lastSync, applicantCount }
   runApplicantSync: () => http.post('/experienced/applicant-sync'), // 지금 가져온다. 끝나면 위와 같은 모양. 면접일이 지난 지원자의 정보는 바꾸지 않는다(lastSync.kept = 그대로 둔 지원자 수)
-  // { q, applicantType, deptCode, needsCheck('Y' 면 질문이나 첨부파일에 확인이 필요한 지원자만), questionState, page, size } → 줄마다 questions[] · questionState · attachments{ total, ok, low, failed, running, check, state }, 응답에 questionSummary · attachmentSummary · checkCount
+  // { q, applicantType, needsCheck('Y' 면 질문이나 첨부파일에 확인이 필요한 지원자만), page, size } → 줄마다 questions[] · questionState · attachments{ total, ok, low, failed, running, check, state }, 응답에 questionSummary · attachmentSummary · checkCount
   applicants: (params) => http.get('/experienced/applicants', params),
   applicant: (applicantId) => http.get(`/experienced/applicants/${applicantId}`), // 지원자 팝업: { applicant, brief, interviews[면접 종류마다 생성 결과와 질문], questionState, attachments[첨부파일마다 추출 결과와 뽑힌 글], attachmentState }
   // 그 지원자의 질문을 다시 만든다. interviewType 을 주면 그 면접 종류(정상이어도), 안 주면 확인이 필요한 면접 종류 모두. 답은 applicant 와 같은 모양
@@ -93,6 +95,7 @@ export const experiencedApi = {
   report: (interviewId) => http.get(`/experienced/reports/${interviewId}`), // 리포트 내용과 면접위원별 메일 발송
 }
 
+// 신입: 지원자 파일 8개(테이블마다 하나)와 면접 일정 파일 2개(지원자 · 면접위원). API 명세에 아직 없는 제안이다(docs/dev-reference-v2.md 18절).
 export const newGradApi = {
   applicantFiles: () => http.get('/new-grad/applicant-files'),
   uploadApplicantFile: (table, file) => http.upload('/new-grad/applicant-files', fileForm({ table }, file)),
@@ -115,7 +118,6 @@ export const newGradApi = {
   scheduleExport: (date) => http.get('/new-grad/schedule/export', date ? { date } : {}),
 }
 
-// 시스템 상태(API 명세 2.13)
 // 페르소나(API 명세 2.12). 고치기 · 더하기 · 지우기는 ADMIN 전용
 export const personaApi = {
   list: () => http.get('/personas'),
@@ -160,6 +162,7 @@ export const myApi = {
   resetExperiencedQuestions: (id) => http.post(`/me/experienced/interviews/${id}/questions/reset`), // 처음 질문으로. 위와 같은 모양
 }
 
+// 시스템 상태(API 명세 2.13)
 export const systemApi = {
   status: () => http.get('/system/status'),
 }

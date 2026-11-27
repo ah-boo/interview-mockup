@@ -7,7 +7,7 @@
 import { computed, ref } from 'vue'
 import { CircleCheckBig, FileSpreadsheet, FlaskConical, LoaderCircle, TriangleAlert, UploadCloud, X } from 'lucide-vue-next'
 import Modal from '@/components/Modal.vue'
-import { isMock } from '@/api/http.js'
+import { isMock } from '@/api/index.js'
 
 const props = defineProps({
   title: { type: String, required: true },

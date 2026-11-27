@@ -1,4 +1,4 @@
-// 가상 데이터. 가져온 화면이 쓰는 것만 둔다. 모양은 개발팀 interview-frontend 의 mocks/data.js 와 맞춘다.
+// 가상 데이터. 가져온 화면이 쓰는 것만 둔다(예외: recruitments · candidates · interviews 는 지금 부르는 화면이 없는 명세 경로의 견본이다). 모양은 개발팀 interview-frontend 의 mocks/data.js 와 맞춘다.
 // 날짜는 오늘을 기준으로 만들어, 언제 열어도 "오늘 면접"이 보인다.
 
 /** 오늘에서 dayOffset 일 떨어진 날의 hour 시 */
@@ -209,13 +209,14 @@ export const aiModelTasks = [
 // ---- 질문 은행 ----
 // 개발팀 원본의 견본 여덟 개다. 질문마다 에이전트를 하나 가진다(agentId. 명세에 없는 제안 값).
 // 원본의 interviewType 과 경력 표시(_exp)는 에이전트가 대신한다: 1 신입 · 공채 · 인성, 2 신입 · 공채 · 직무, 10 경력 · 기업경력 · 직무.
+// 면접 중에 AI가 알아보는 질문이라 면접 AI 사용 여부가 Y인 경력 에이전트에만 둔다(2026-11-27 전체 점검: 신입 에이전트에 있던 견본을 옮김)
 export const questionBank = [
-  { id: 31, jobCode: 'SW', agentId: 2, category: 'CS기초', text: '프로세스와 스레드의 차이를 설명해 주세요.' },
-  { id: 32, jobCode: 'SW', agentId: 2, category: 'CS기초', text: '교착 상태가 생기는 조건과 해결 방법은 무엇인가요?' },
-  { id: 33, jobCode: 'SW', agentId: 2, category: '설계', text: '메모리가 제한된 환경에서 자료구조를 어떻게 고르나요?' },
-  { id: 34, jobCode: 'AI', agentId: 2, category: 'ML기초', text: '과적합을 줄이는 방법을 세 가지 이상 말해 주세요.' },
-  { id: 35, jobCode: 'AI', agentId: 2, category: 'ML기초', text: '편향과 분산의 관계를 설명해 주세요.' },
-  { id: 36, jobCode: 'HW', agentId: 2, category: '회로', text: '셋업 타임과 홀드 타임 위반은 각각 어떻게 해결하나요?' },
-  { id: 37, jobCode: 'SW', agentId: 1, category: '협업', text: '팀원과 의견이 달랐을 때 어떻게 조율했나요?' },
+  { id: 31, jobCode: 'SW', agentId: 10, category: 'CS기초', text: '프로세스와 스레드의 차이를 설명해 주세요.' },
+  { id: 32, jobCode: 'SW', agentId: 10, category: 'CS기초', text: '교착 상태가 생기는 조건과 해결 방법은 무엇인가요?' },
+  { id: 33, jobCode: 'SW', agentId: 10, category: '설계', text: '메모리가 제한된 환경에서 자료구조를 어떻게 고르나요?' },
+  { id: 34, jobCode: 'AI', agentId: 8, category: 'ML기초', text: '과적합을 줄이는 방법을 세 가지 이상 말해 주세요.' },
+  { id: 35, jobCode: 'AI', agentId: 8, category: 'ML기초', text: '편향과 분산의 관계를 설명해 주세요.' },
+  { id: 36, jobCode: 'HW', agentId: 10, category: '회로', text: '셋업 타임과 홀드 타임 위반은 각각 어떻게 해결하나요?' },
+  { id: 37, jobCode: 'SW', agentId: 9, category: '협업', text: '팀원과 의견이 달랐을 때 어떻게 조율했나요?' },
   { id: 38, jobCode: 'SW', agentId: 10, category: '설계', text: '트래픽이 열 배가 되면 지금 구조에서 무엇이 먼저 무너지나요?' },
 ]

@@ -12,6 +12,7 @@ import ToggleSwitch from '@/components/ToggleSwitch.vue'
 import { agentApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
 import { agentLabel } from '@/lib/labels.js'
+import { ymd } from '@/lib/format.js'
 
 const props = defineProps({ agent: { type: Object, default: null } })
 const emit = defineEmits(['changed'])
@@ -36,7 +37,7 @@ watch(() => props.agent?.id, load, { immediate: true })
 
 const dirty = computed(() => !!form.value && JSON.stringify(form.value) !== saved.value)
 const ok = computed(() => !!form.value?.prompt.trim())
-const stamp = computed(() => (form.value?.updatedAt ? `${String(form.value.updatedAt).slice(0, 10)} · ${form.value.updatedBy}` : ''))
+const stamp = computed(() => (form.value?.updatedAt ? `${ymd(form.value.updatedAt)} · ${form.value.updatedBy}` : ''))
 
 function reset() {
   form.value = JSON.parse(saved.value)

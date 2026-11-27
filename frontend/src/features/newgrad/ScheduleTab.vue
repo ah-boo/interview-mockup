@@ -94,14 +94,15 @@ onMounted(reload)
 const uploadedCount = computed(() => (files.value?.items || []).filter((t) => t.upload).length)
 // 올린 뒤 화면에서 고친 기록(두 파일 가운데 나중 것)
 const edited = computed(() => (files.value?.items || []).map((t) => t.upload).filter((u) => u?.edits).sort((a, b) => String(b.editedAt).localeCompare(String(a.editedAt)))[0] || null)
-const problems = computed(() => data.value.items.filter((g) => !isOk(g)).length)
+// 면접일이 지난 조는 세지 않는다(고칠 수 없다. 현황판의 "확인할 것"과 같은 기준)
+const problems = computed(() => data.value.items.filter((g) => !g.locked && !isOk(g)).length)
 const unassigned = computed(() => data.value.unassigned || [])
 const stats = computed(() => {
   const s = data.value.summary
   if (!s?.groups) return []
   return [
     { label: '면접일', value: s.days, unit: '일' },
-    { label: '평가위원조', value: s.groups, unit: '개' },
+    { label: '조', value: s.groups, unit: '개' },
     { label: '지원자', value: s.applicants, unit: '명' },
     { label: '면접위원', value: s.interviewers, unit: '명' },
     { label: '확인 필요', value: problems.value, unit: '개 조', tone: problems.value ? 'text-bad' : '' },
@@ -366,7 +367,7 @@ function uploaded({ ok = 1, failed = 0 } = {}) {
                 </div>
               </template>
             </div>
-            <EmptyState v-else title="조를 골라 주세요" hint="왼쪽에서 평가위원조를 누르면 지원자와 면접위원이 보입니다.">
+            <EmptyState v-else title="조를 골라 주세요" hint="왼쪽에서 조를 누르면 지원자와 면접위원이 보입니다.">
               <template #icon><CalendarDays :size="22" /></template>
             </EmptyState>
           </div>

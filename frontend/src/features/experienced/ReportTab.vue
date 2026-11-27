@@ -20,7 +20,7 @@ import { experiencedApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
 import { usePolling } from '@/lib/poll.js'
 import { hm, mdhm } from '@/lib/format.js'
-import { APPLICANT_TYPE, kindName, REPORT_JOB, REPORT_STATE, labelOf } from '@/lib/labels.js'
+import { APPLICANT_TYPE, kindName, MAIL_JOB, REPORT_JOB, REPORT_SKIP, REPORT_STATE, labelOf } from '@/lib/labels.js'
 
 
 const ui = useUi()
@@ -31,7 +31,7 @@ const page = ref(0)
 const SIZE = 50
 const opened = ref(null) // 상세 팝업에 띄운 면접 id
 
-const STATE_TABS = [{ value: '', label: '전체' }, { value: 'CHECK', label: '확인 필요' }, { value: 'RUNNING', label: '진행 중' }, { value: 'DONE', label: '완료' }]
+const STATE_TABS = [{ value: '', label: '전체' }, ...['CHECK', 'RUNNING', 'DONE'].map((value) => ({ value, label: labelOf(REPORT_STATE, value) }))]
 
 async function load() {
   list.value = await experiencedApi.reports({ q: q.value.trim(), state: state.value, page: page.value, size: SIZE })
@@ -61,7 +61,7 @@ const reportNote = (r) => {
   if (r.status === 'RETRY') return `${hm(r.nextRetryAt)}에 다시 시도`
   if (r.status === 'RUNNING' && r.attempts > 1) return `${r.attempts}번째 시도`
   if (r.status === 'FAILED') return `${r.attempts}번 모두 실패`
-  if (r.status === 'SKIPPED') return r.skipReason === 'LIVE_OFF' ? '면접 AI 사용 여부 N' : r.skipReason === 'AGENT_OFF' ? '에이전트 사용 여부 N' : '맞는 에이전트 없음'
+  if (r.status === 'SKIPPED') return REPORT_SKIP[r.skipReason]?.short || REPORT_SKIP.NO_AGENT.short
   return ''
 }
 </script>
@@ -107,7 +107,7 @@ const reportNote = (r) => {
                   <span v-if="reportNote(x.report)" class="ml-1.5 text-[0.82rem] tabular-nums" :class="x.report.status === 'FAILED' ? 'text-bad' : 'text-faint'">{{ reportNote(x.report) }}</span>
                 </td>
                 <td class="td whitespace-nowrap text-[0.9rem] tabular-nums">
-                  <span v-if="x.state === 'SKIPPED'" class="text-faint">보내지 않음</span>
+                  <span v-if="x.state === 'SKIPPED'" class="text-faint">{{ labelOf(MAIL_JOB, 'SKIPPED') }}</span>
                   <span v-else-if="x.report.status !== 'SUCCEEDED' && !x.mail.sent" class="text-faint">리포트를 기다리는 중</span>
                   <template v-else>
                     <span :class="x.mail.sent === x.mail.total ? '' : 'text-sub'">{{ x.mail.sent }} / {{ x.mail.total }}명 발송</span>

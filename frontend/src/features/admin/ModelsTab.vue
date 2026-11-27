@@ -14,7 +14,7 @@ import Modal from '@/components/Modal.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { modelApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
-import { SYSTEM_STATUS, labelOf } from '@/lib/labels.js'
+import { MODEL_KIND, MODEL_TASK_GROUP, SYSTEM_STATUS, labelOf } from '@/lib/labels.js'
 import { mdhm } from '@/lib/format.js'
 
 const ui = useUi()
@@ -23,16 +23,11 @@ const draft = ref({}) // 작업 key → 고른 모델 id
 const pending = ref(null) // 확인 팝업에 띄운 변경 { task, from, to }
 const busy = ref(false)
 
-const KIND = { LLM: 'LLM', STT: '음성 인식' }
 const modelOf = (id) => data.value?.models.find((m) => m.id === id)
 const choices = (task) => data.value.models.filter((m) => m.kind === task.kind)
 const changed = (task) => draft.value[task.key] && draft.value[task.key] !== task.modelId
 const groups = computed(() => {
-  const order = [
-    { key: 'REALTIME', label: '면접 중(빠른 응답이 필요한 작업)' },
-    { key: 'QUALITY', label: '면접 전 · 후(품질이 중요한 작업)' },
-    { key: 'STT', label: '음성 인식' },
-  ]
+  const order = Object.keys(MODEL_TASK_GROUP).map((key) => ({ key, label: labelOf(MODEL_TASK_GROUP, key) }))
   return order.map((g) => ({ ...g, tasks: data.value.tasks.filter((t) => t.group === g.key) })).filter((g) => g.tasks.length)
 })
 const secs = (s) => (s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60 ? `${s % 60}초` : ''}`.trim() : `${s}초`)
@@ -98,7 +93,7 @@ function cancel() {
               <td class="td whitespace-nowrap tabular-nums text-sub">{{ secs(t.usualSeconds) }}</td>
               <td class="td">
                 <select v-model="draft[t.key]" class="input h-8 text-[0.88rem]" :aria-label="`${t.label}에 쓸 모델`" :disabled="choices(t).length < 2">
-                  <option v-for="m in choices(t)" :key="m.id" :value="m.id" :disabled="m.status === 'DOWN'">{{ m.name }}{{ m.status === 'DOWN' ? ' (멈춤)' : '' }}</option>
+                  <option v-for="m in choices(t)" :key="m.id" :value="m.id" :disabled="m.status === 'DOWN'">{{ m.name }}{{ m.status === 'DOWN' ? ` (${labelOf(SYSTEM_STATUS, 'DOWN')})` : '' }}</option>
                 </select>
               </td>
               <td class="td text-right"><button class="btn btn-sm" :disabled="!changed(t)" @click="ask(t)">바꾸기</button></td>
@@ -120,7 +115,7 @@ function cancel() {
                 <b class="text-[0.93rem]">{{ m.name }}</b>
                 <StatusBadge :map="SYSTEM_STATUS" :value="m.status" />
               </div>
-              <p class="text-[0.8rem] text-faint">{{ m.note === KIND[m.kind] ? m.note : `${KIND[m.kind]} · ${m.note}` }}</p>
+              <p class="text-[0.8rem] text-faint">{{ m.note === labelOf(MODEL_KIND, m.kind) ? m.note : `${labelOf(MODEL_KIND, m.kind)} · ${m.note}` }}</p>
             </li>
           </ul>
         </section>

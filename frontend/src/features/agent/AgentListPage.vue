@@ -13,7 +13,7 @@ import NameChips from '@/components/NameChips.vue'
 import YnBadge from '@/components/YnBadge.vue'
 import { agentApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
-import { APPLICANT_TYPE, kindName, labelOf } from '@/lib/labels.js'
+import { APPLICANT_TYPE, TRACK, kindName, labelOf } from '@/lib/labels.js'
 
 const ui = useUi()
 const route = useRoute()
@@ -23,8 +23,8 @@ const loaded = ref(false)
 const adding = ref(false)
 
 const TRACKS = [
-  { key: 'NEW_GRAD', label: '신입', icon: GraduationCap },
-  { key: 'EXPERIENCED', label: '경력', icon: Briefcase },
+  { key: 'NEW_GRAD', label: labelOf(TRACK, 'NEW_GRAD'), icon: GraduationCap },
+  { key: 'EXPERIENCED', label: labelOf(TRACK, 'EXPERIENCED'), icon: Briefcase },
 ]
 const track = computed(() => (route.query.track === 'EXPERIENCED' ? 'EXPERIENCED' : 'NEW_GRAD'))
 
@@ -113,7 +113,7 @@ function added(a) {
                 <Bot :size="17" class="shrink-0 text-brand" /><span class="truncate">{{ kindName(a.interviewType, a.name) }}</span><ChevronRight :size="16" class="shrink-0 text-faint" />
               </button>
               <span class="flex shrink-0 items-center gap-3 text-[0.84rem] text-sub">
-                <span class="flex items-center gap-1.5">면접 AI <YnBadge :value="a.liveEnabled" /></span>
+                <span class="flex items-center gap-1.5">면접 AI 사용 여부 <YnBadge :value="a.liveEnabled" /></span>
                 <span class="flex items-center gap-1.5">사용 여부 <YnBadge :value="a.enabled" /></span>
               </span>
             </header>
@@ -144,7 +144,7 @@ function added(a) {
             </template>
           </article>
         </div>
-        <p class="mt-2 text-[0.8rem] leading-snug text-faint">면접 종류 이름을 누르면 설정 화면으로, 줄을 누르면 그 탭으로 바로 갑니다. 면접 AI가 N이면 꼬리 질문 추천 · 리포트 작성이 없고 질문 준비만 있습니다. 지원자의 질문은 그 유형에서 사용 여부가 Y인 면접 종류마다 만듭니다.</p>
+        <p class="mt-2 text-[0.8rem] leading-snug text-faint">면접 종류 이름을 누르면 설정 화면으로, 줄을 누르면 그 탭으로 바로 갑니다. 면접 AI 사용 여부가 N이면 꼬리 질문 추천 · 리포트 작성이 없고 질문 준비만 있습니다. 지원자의 질문은 그 유형에서 사용 여부가 Y인 면접 종류마다 만듭니다.</p>
       </section>
     </div>
     <section v-else-if="loaded" class="card">

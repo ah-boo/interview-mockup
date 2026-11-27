@@ -5,7 +5,7 @@
 // 가져온 곳: 기존 목업(interview-mockup-2026-w53.html)의 /admin/users. 개발팀 원본에는 없는 화면이라 모양을 보고 새로 썼다.
 // 바꾼 것:
 //   - "면접관" → "면접위원"(2026-11-25 결정).
-//   - "앞으로 맡은 면접" 열과 그 경고를 뺐다. 새 목업에는 사용자와 면접을 잇는 데이터가 아직 없다(면접 일정은 신입 · 경력 화면이 파일 · API로 받는다).
+//   - "앞으로 맡은 면접" 열을 뺐다. 대신 "권한 기간"(면접 일정에서 계산한 만료일과 마지막 면접일)을 보여 주고, 맡은 면접이 남은 면접위원을 관리자로 바꾸려 하면 경고한다.
 //   - 역할 설명 글을 새 목업의 메뉴에 맞췄다(평가를 뺐다).
 // API는 명세에 없는 제안이다(api/index.js 의 adminApi).
 import { computed, onMounted, ref, watch } from 'vue'
@@ -21,7 +21,7 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import { adminApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
 import { GRANT_SOURCE, GRANT_STATE, ROLE, labelOf } from '@/lib/labels.js'
-import { initials } from '@/lib/format.js'
+import { initials, mdOf, todayYmd, withRo, ymd } from '@/lib/format.js'
 
 const ui = useUi()
 const users = ref([])
@@ -34,7 +34,7 @@ const page = ref(0)
 watch([q, role], () => (page.value = 0))
 
 // 회수됨: 권한이 끝난 면접위원. 면접위원 탭에는 권한이 있는 사람(사용 중 · 곧 만료 · 맡은 면접 없음)만 보인다
-const ROLE_TABS = [{ value: '', label: '전체' }, { value: 'INTERVIEWER', label: '면접위원' }, { value: 'ADMIN', label: '관리자' }, { value: 'REVOKED', label: '회수됨' }]
+const ROLE_TABS = [{ value: '', label: '전체' }, { value: 'INTERVIEWER', label: labelOf(ROLE, 'INTERVIEWER') }, { value: 'ADMIN', label: labelOf(ROLE, 'ADMIN') }, { value: 'REVOKED', label: labelOf(GRANT_STATE, 'REVOKED') }]
 // 역할 카드: 그 역할이 무엇을 쓰는지 한 줄로 적는다
 const ROLE_OPTS = [
   { key: 'INTERVIEWER', desc: '맡은 면접의 지원자와 질문을 보고 면접을 진행합니다.' },
@@ -69,19 +69,11 @@ const items = computed(() => {
   return users.value.filter((u) => inTab(u) && (!k || [u.name, u.employeeNo, u.department].some((x) => x.toLowerCase().includes(k))))
 })
 const paged = computed(() => items.value.slice(page.value * SIZE, (page.value + 1) * SIZE))
-// 날짜는 보는 사람의 시간대로 적는다(ISO 글자를 자르면 하루 어긋날 수 있다)
-const date = (iso) => {
-  if (!iso) return ''
-  const d = new Date(iso)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-const roleWord = (r) => (r === 'ADMIN' ? '관리자로' : '면접위원으로')
-// 12.04 (목)
-const day = (ymd) => {
-  if (!ymd) return ''
-  const d = new Date(`${ymd}T00:00:00`)
-  return `${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')} (${'일월화수목금토'[d.getDay()]})`
-}
+const date = ymd
+const roleWord = (r) => withRo(labelOf(ROLE, r))
+const day = mdOf
+// 맡은 면접이 남은 면접위원인가(관리자로 바꾸면 그 면접을 진행할 수 없다)
+const hasUpcoming = (u) => u.role === 'INTERVIEWER' && !!u.grant?.lastDate && u.grant.lastDate >= todayYmd()
 const sourceText = (g) => (g?.sources || []).map((s) => labelOf(GRANT_SOURCE, s)).join(' · ')
 // 권한 기간 칸의 한 줄
 const grantLine = (g) => {
@@ -217,6 +209,7 @@ async function create() {
           <p class="text-[0.86rem] tabular-nums text-faint">{{ editing.user.department }} · {{ editing.user.employeeNo }}</p>
         </div>
       </div>
+      <p v-if="hasUpcoming(editing.user) && editing.role === 'ADMIN'" class="mt-3 flex items-start gap-2 rounded-md border border-warn bg-warn-soft p-3 text-[0.88rem] text-warn"><TriangleAlert :size="16" class="mt-0.5 shrink-0" />이 면접위원은 {{ day(editing.user.grant.lastDate) }}까지 맡은 면접이 있습니다. 관리자로 바꾸면 면접위원 화면을 쓸 수 없어 그 면접을 진행할 수 없습니다. 면접 일정에서 먼저 다른 면접위원으로 바꿔 주세요.</p>
       <p v-if="editing.user.me" class="mt-3 flex items-start gap-2 rounded-md border border-warn bg-warn-soft p-3 text-[0.88rem] text-warn"><TriangleAlert :size="16" class="mt-0.5 shrink-0" />내 역할은 스스로 바꿀 수 없습니다. 다른 관리자에게 요청해 주세요.</p>
       <p class="label mb-1 mt-4">역할</p>
       <div class="space-y-2" role="radiogroup" aria-label="역할">

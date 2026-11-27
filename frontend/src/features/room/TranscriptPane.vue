@@ -4,7 +4,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { ArrowDown, AudioLines, Link2 } from 'lucide-vue-next'
 import { groupTurns } from './room-state.js'
-import { SPEAKER, SPEAKER_METHOD } from '@/lib/labels.js'
+import { SPEAKER, SPEAKER_METHOD, labelOf, toneOf } from '@/lib/labels.js'
 import { clock } from '@/lib/format.js'
 
 const props = defineProps({
@@ -59,12 +59,12 @@ const other = (s) => (s === 'CANDIDATE' ? 'INTERVIEWER' : 'CANDIDATE')
           <button
             type="button"
             class="badge h-[22px] px-2 text-[0.76rem]"
-            :class="t.speaker === 'CANDIDATE' ? 'tone-brand' : t.speaker === 'INTERVIEWER' ? '' : 'tone-warn'"
+            :class="`tone-${toneOf(SPEAKER, SPEAKER[t.speaker] ? t.speaker : 'UNKNOWN')}`"
             :disabled="readonly"
             :title="readonly ? '' : `눌러서 ${SPEAKER[other(t.speaker)].label}(으)로 바꾸기 · ${SPEAKER_METHOD[t.items[0].speakerMethod] || ''}`"
             @click="t.items.forEach((u) => emit('fix-speaker', u, other(t.speaker)))"
           >
-            {{ SPEAKER[t.speaker]?.label || '미확인' }}
+            {{ labelOf(SPEAKER, t.speaker, labelOf(SPEAKER, 'UNKNOWN')) }}
           </button>
           <span class="text-[0.76rem] tabular-nums text-faint">{{ clock(t.items[0].startMs) }}</span>
           <span v-if="t.items[0].matchedQuestionId" class="flex min-w-0 items-center gap-1 text-[0.78rem] font-semibold text-ok" :title="questionText(t.items[0].matchedQuestionId)">

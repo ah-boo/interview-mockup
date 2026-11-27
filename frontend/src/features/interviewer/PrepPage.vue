@@ -97,7 +97,7 @@ async function resetQuestions() {
           </CardHead>
           <RegenBand v-if="regen" :regen="regen" :can-reset="!it.regenLocked" :busy="regenBusy" @reset="resetQuestions" />
           <p v-if="it.agent" class="border-b border-line px-4 py-2 text-[0.82rem] text-faint">{{ agentLabel(it.agent) }} 에이전트의 질문 유형으로 {{ regen ? '다시 만든 질문입니다. 같은 면접의 다른 면접위원에게는 처음 질문이 보입니다' : '미리 만든 질문입니다' }}<template v-if="!regen && it.defaultPersona"> · 에이전트의 기본 페르소나 ‘{{ it.defaultPersona.name }}’의 말투입니다</template></p>
-          <EmptyState v-if="it.kindMissing" title="맞는 면접 종류가 없습니다" :hint="`이 면접의 면접 종류(코드 ${it.interviewType})와 맞는 면접 종류가 없습니다. 관리자에게 알려 주세요.`">
+          <EmptyState v-if="it.kindMissing" title="맞는 면접 종류가 없습니다" hint="이 면접에 맞는 면접 종류가 없습니다. 관리자에게 알려 주세요.">
             <template #icon><ListChecks :size="22" /></template>
           </EmptyState>
           <EmptyState v-else-if="!it.agent.enabled && !it.questions.length" title="이 면접 종류는 사용하지 않습니다" hint="면접 종류의 사용 여부가 N이라 질문을 만들지 않았습니다.">

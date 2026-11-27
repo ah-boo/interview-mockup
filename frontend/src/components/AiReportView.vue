@@ -7,22 +7,19 @@
 import { computed } from 'vue'
 import { Info, RefreshCw, TriangleAlert } from 'lucide-vue-next'
 import { hm, mdhm } from '@/lib/format.js'
+import { REPORT_SKIP, labelOf } from '@/lib/labels.js'
+import { useAuth } from '@/stores/auth.js'
 
 const props = defineProps({ report: { type: Object, required: true }, agentName: { type: String, default: '' } })
 const r = computed(() => props.report)
 const c = computed(() => props.report.content)
-// 만들지 않는 이유(서버의 skipReason)
-const SKIP = {
-  LIVE_OFF: '이 면접의 에이전트는 면접 AI 사용 여부가 N이라 녹음을 하지 않습니다.',
-  AGENT_OFF: '이 면접의 에이전트는 사용 여부가 N입니다.',
-  NO_AGENT: '이 지원자의 유형과 면접 종류에 맞는 에이전트가 없습니다.',
-}
+const auth = useAuth()
 const failText = computed(() => `${r.value.attempts}번 시도했지만 리포트를 만들지 못했습니다: ${r.value.error}`)
 </script>
 
 <template>
   <div class="space-y-3">
-    <p v-if="r.status === 'SKIPPED'" class="rounded-md bg-sunken p-3 text-[0.9rem] leading-snug text-sub">이 면접은 AI 리포트를 만들지 않습니다. {{ SKIP[r.skipReason] || '' }}</p>
+    <p v-if="r.status === 'SKIPPED'" class="rounded-md bg-sunken p-3 text-[0.9rem] leading-snug text-sub">이 면접은 AI 리포트를 만들지 않습니다. {{ labelOf(REPORT_SKIP, r.skipReason, '') }}</p>
     <p v-else-if="r.status === 'PENDING'" class="text-[0.9rem] text-sub">아직 만들기 시작하지 않았습니다.</p>
     <p v-else-if="r.status === 'RUNNING'" class="flex items-center gap-2 text-[0.93rem]"><RefreshCw :size="16" class="animate-spin text-brand" />리포트를 만드는 중입니다{{ r.attempts > 1 ? ` (${r.attempts}번째 시도)` : '' }}. 끝나면 이 화면이 저절로 바뀝니다.</p>
     <div v-else-if="r.status === 'RETRY'" class="flex items-start gap-2 rounded-md border border-warn bg-warn-soft p-3 text-[0.88rem] text-warn">
@@ -31,11 +28,11 @@ const failText = computed(() => `${r.value.attempts}번 시도했지만 리포�
     </div>
     <div v-else-if="r.status === 'FAILED'" class="flex items-start gap-2 rounded-md border border-bad bg-bad-soft p-3 text-[0.88rem] text-bad">
       <TriangleAlert :size="16" class="mt-0.5 shrink-0" />
-      <span>{{ failText }} 더 시도하지 않습니다. 시스템 담당자에게 알려 주세요.</span>
+      <span>{{ failText }} 더 시도하지 않습니다. 관리자에게 알려 주세요.</span>
     </div>
 
     <template v-if="c">
-      <p class="text-[0.82rem] tabular-nums text-faint">{{ mdhm(r.doneAt) }}에 만듦 · {{ r.model }}<template v-if="r.attempts > 1"> · {{ r.attempts }}번째 시도에 만들어짐</template></p>
+      <p class="text-[0.82rem] tabular-nums text-faint">{{ mdhm(r.doneAt) }}에 만듦<template v-if="auth.isAdmin"> · {{ r.model }}</template><template v-if="r.attempts > 1"> · {{ r.attempts }}번째 시도에 만들어짐</template></p>
       <p class="text-[1.02rem] font-bold leading-snug">{{ c.headline }}</p>
       <div>
         <p class="label mb-1">전체 의견</p>

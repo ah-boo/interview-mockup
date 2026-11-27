@@ -28,7 +28,7 @@ import { APPLICANT_TYPE, labelOf } from '@/lib/labels.js'
 
 
 const ui = useUi()
-const sync = ref(null) // { items[{ table, name, rows }], lastSync, applicantCount, departments }
+const sync = ref(null) // { items[{ table, name, rows }], lastSync, applicantCount }
 const list = ref({ items: [], total: 0 })
 const loaded = ref(false)
 const syncing = ref(false)
@@ -209,7 +209,7 @@ const infoSummary = (a) => {
             <template v-else-if="sync.lastSync"><CircleCheckBig :size="17" class="text-ok" />지원자 {{ sync.applicantCount }}명의 정보를 가져왔습니다</template>
             <template v-else><CircleOff :size="17" class="text-faint" />아직 가져온 적이 없습니다</template>
           </p>
-          <p class="text-[0.86rem] leading-relaxed text-sub">경력 지원자 정보는 엑셀로 올리지 않고 채용 시스템에서 가져옵니다. 면접 일정도 함께 들어옵니다. 가져온 정보는 정보마다 저장소에 들어가고, 모든 정보는 지원자ID로 이어집니다.</p>
+          <p class="text-[0.86rem] leading-relaxed text-sub">경력 지원자 정보는 엑셀로 올리지 않고 채용 시스템에서 가져옵니다. 면접 일정도 함께 들어옵니다. 지원자는 지원자ID로 찾습니다.</p>
           <ul class="divide-y divide-line rounded-md bg-sunken text-[0.88rem]">
             <li v-for="t in sync.items" :key="t.table" class="flex items-center justify-between gap-3 px-3 py-2">
               <span class="font-semibold" :class="sync.lastSync ? '' : 'text-faint'">{{ t.name }}</span>

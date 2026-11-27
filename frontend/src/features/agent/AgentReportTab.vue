@@ -13,6 +13,7 @@ import CardHead from '@/components/CardHead.vue'
 import { agentApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
 import { agentLabel } from '@/lib/labels.js'
+import { ymd } from '@/lib/format.js'
 
 const props = defineProps({ agent: { type: Object, default: null } })
 const emit = defineEmits(['changed'])
@@ -46,7 +47,7 @@ const ok = computed(() => {
   return !!v && v.items.length > 0 && v.items.every((x) => x.name.trim()) && INCLUDE.some((c) => v.include[c.key]) && !!v.prompt.trim()
 })
 const first = computed(() => form.value?.items[0] || { name: '', description: '' })
-const stamp = computed(() => (form.value?.updatedAt ? `${String(form.value.updatedAt).slice(0, 10)} · ${form.value.updatedBy}` : ''))
+const stamp = computed(() => (form.value?.updatedAt ? `${ymd(form.value.updatedAt)} · ${form.value.updatedBy}` : ''))
 
 const reset = () => (form.value = JSON.parse(saved.value))
 async function save() {
@@ -144,9 +145,9 @@ async function copyFrom(other) {
             <div class="space-y-3 p-4">
               <p class="text-[0.95rem] font-semibold">{{ first.name.trim() || '리포트 항목' }}</p>
               <p v-if="first.description" class="text-[0.82rem] text-faint">{{ first.description }}</p>
-              <p v-if="form.include.good" class="text-[0.88rem] leading-relaxed"><span class="badge tone-ok mr-2">잘 드러남</span>경험을 설명할 때 상황, 본인의 행동, 결과를 순서대로 말했고 맡은 역할이 분명했습니다.</p>
-              <p v-if="form.include.bad" class="text-[0.88rem] leading-relaxed"><span class="badge tone-warn mr-2">미흡</span>성과를 뒷받침하는 수치나 비교 기준은 말하지 않았습니다.</p>
-              <p v-if="form.include.unknown" class="text-[0.88rem] leading-relaxed"><span class="badge mr-2">확인되지 않음</span>다른 사람과 협의한 과정은 답변에서 확인되지 않았습니다.</p>
+              <p v-if="form.include.good" class="flex gap-2 text-[0.88rem] leading-relaxed"><span class="w-[76px] shrink-0 font-semibold text-ok">잘 드러남</span><span>경험을 설명할 때 상황, 본인의 행동, 결과를 순서대로 말했고 맡은 역할이 분명했습니다.</span></p>
+              <p v-if="form.include.bad" class="flex gap-2 text-[0.88rem] leading-relaxed"><span class="w-[76px] shrink-0 font-semibold text-warn">미흡</span><span>성과를 뒷받침하는 수치나 비교 기준은 말하지 않았습니다.</span></p>
+              <p v-if="form.include.unknown" class="flex gap-2 text-[0.88rem] leading-relaxed"><span class="w-[76px] shrink-0 font-semibold text-faint">확인 안 됨</span><span>다른 사람과 협의한 과정은 답변에서 확인되지 않았습니다.</span></p>
               <p v-if="form.include.quote" class="border-l-2 border-line pl-3 text-[0.86rem] leading-relaxed text-sub">근거 · “맡은 일이 중단될 때마다 제가 더 성장할 수 있는 곳을 기준으로 옮겼습니다.”</p>
               <p class="text-[0.78rem] leading-snug text-faint">지금 설정으로 만들어질 리포트의 모습을 첫 번째 리포트 항목으로 보여 줍니다. 점수와 등급은 쓰지 않습니다.</p>
             </div>

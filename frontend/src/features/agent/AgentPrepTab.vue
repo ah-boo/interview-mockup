@@ -15,7 +15,8 @@ import NumberStepper from '@/components/NumberStepper.vue'
 import { sourceName } from './applicant-sources.js'
 import { agentApi, personaApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
-import { agentLabel } from '@/lib/labels.js'
+import { CONDITION_MODE, agentLabel, labelOf } from '@/lib/labels.js'
+import { ymd } from '@/lib/format.js'
 
 const props = defineProps({ agent: { type: Object, default: null } })
 const emit = defineEmits(['changed'])
@@ -147,7 +148,7 @@ function saved() {
                   <span v-if="it.ban" class="badge tone-warn">금지 질문 있음</span>
                 </span>
                 <span class="mt-0.5 block truncate text-[0.84rem] text-sub" :title="it.description">{{ it.description }}</span>
-                <span class="mt-0.5 block text-[0.82rem] text-faint">대상 조건: {{ sourcesOf(it) }} · {{ it.conditionMode === 'OR' ? '하나라도 만족' : '모두 만족' }}</span>
+                <span class="mt-0.5 block text-[0.82rem] text-faint">대상 조건: {{ sourcesOf(it) }} · {{ labelOf(CONDITION_MODE, it.conditionMode) }}</span>
               </span>
               <span class="flex shrink-0 items-center gap-1">
                 <button type="button" class="btn btn-ghost btn-icon btn-sm" title="위로" :aria-label="`${it.name} 위로`" :disabled="i === 0" @click.stop="move(i, -1)"><ChevronUp :size="16" /></button>
@@ -182,14 +183,14 @@ function saved() {
               <div>
                 <label class="label mb-1 block" for="prep-persona">기본 페르소나</label>
                 <select id="prep-persona" v-model="form.personaId" class="input" :disabled="settingBusy">
-                  <option :value="null">페르소나 없음 (기본 질문)</option>
+                  <option :value="null">페르소나 없음 (말투를 바꾸지 않음)</option>
                   <option v-for="p in personas" :key="p.id" :value="p.id">{{ p.name }}</option>
                 </select>
                 <p class="mt-1 text-[0.82rem] leading-snug text-faint">면접위원이 자기 화면에서 따로 고르지 않으면 이 페르소나의 말투로 질문이 보입니다. 면접위원이 고르면 그 사람 화면에서만 바뀝니다.</p>
                 <p v-if="setting.personaOff" class="mt-1 flex items-start gap-1.5 text-[0.82rem] leading-snug text-warn"><TriangleAlert :size="14" class="mt-0.5 shrink-0" />정해 둔 페르소나를 지금 쓸 수 없어 ‘페르소나 없음’으로 쓰이고 있습니다. 다시 골라 저장해 주세요.</p>
               </div>
               <div class="flex items-center justify-between gap-2">
-                <p class="text-[0.78rem] leading-snug text-faint">{{ setting.savedAt ? `마지막 저장 ${String(setting.savedAt).slice(0, 10)} · ${setting.savedBy}` : '처음 값 그대로입니다.' }}</p>
+                <p class="text-[0.78rem] leading-snug text-faint">{{ setting.savedAt ? `마지막 저장 ${ymd(setting.savedAt)} · ${setting.savedBy}` : '처음 값 그대로입니다.' }}</p>
                 <span class="flex shrink-0 items-center gap-2">
                   <button v-if="settingDirty" type="button" class="btn btn-sm" :disabled="settingBusy" @click="fill">되돌리기</button>
                   <button type="button" class="btn btn-sm btn-primary" :disabled="!settingDirty || settingBusy" @click="saveSetting">{{ settingBusy ? '저장하는 중…' : '저장' }}</button>
@@ -204,7 +205,7 @@ function saved() {
               <p class="text-[0.86rem] leading-relaxed text-sub">이 에이전트의 모든 질문 유형에 적용됩니다. 질문 유형마다 따로 둘 금지 질문은 그 질문 유형의 수정 팝업에 적습니다.</p>
               <textarea v-model="ban" class="input" rows="5" aria-label="공통 금지 질문" placeholder="예: 출신 지역, 가족 관계, 혼인 여부를 묻는 질문은 하지 않는다" />
               <div class="flex items-center justify-between gap-2">
-                <p class="text-[0.78rem] leading-snug text-faint">{{ data.banAt ? `마지막 저장 ${String(data.banAt).slice(0, 10)} · ${data.banBy}` : '(선택) 비워 둬도 됩니다.' }}</p>
+                <p class="text-[0.78rem] leading-snug text-faint">{{ data.banAt ? `마지막 저장 ${ymd(data.banAt)} · ${data.banBy}` : '(선택) 비워 둬도 됩니다.' }}</p>
                 <button type="button" class="btn btn-sm btn-primary" :disabled="!banDirty || busy" @click="saveBan">{{ busy ? '저장하는 중…' : '저장' }}</button>
               </div>
             </div>

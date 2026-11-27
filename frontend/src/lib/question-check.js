@@ -64,7 +64,7 @@ export function useQuestionCheck({ list, loadList, idOf, api }) {
   const regenerateOne = (interviewType) => run(async () => {
     detail.value = await api.regenerate(openId.value, interviewType)
   })
-  /** 제목 줄의 "확인 필요 n명 다시 만들기" */
+  /** 제목 줄의 "질문 n명 다시 만들기"(확인이 필요한 지원자 모두) */
   const regenerateCheck = () => run(async () => {
     const r = await api.regenerateCheck()
     ui.toast(`확인이 필요한 지원자 ${r.applicants}명의 질문 ${r.sets}건과 사전 리포트를 다시 만들기 시작했습니다.`)

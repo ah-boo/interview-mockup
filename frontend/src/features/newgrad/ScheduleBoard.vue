@@ -6,7 +6,7 @@
 import { computed } from 'vue'
 import { Lock, TriangleAlert, UserX } from 'lucide-vue-next'
 import StatStrip from '@/components/StatStrip.vue'
-import { md } from '@/lib/format.js'
+import { md, todayYmd } from '@/lib/format.js'
 
 const props = defineProps({
   days: { type: Array, required: true }, // [{ date, groups, letters }]
@@ -16,9 +16,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['open', 'unassigned'])
 
-const pad = (n) => String(n).padStart(2, '0')
-const now = new Date()
-const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+const today = todayYmd()
 const numOf = (g) => Number(g.groupCode.replace(/^[^0-9]+/, '')) || 0
 const rows = computed(() => [...new Set(props.days.flatMap((d) => d.groups.map(numOf)))].sort((a, b) => a - b))
 const cell = (d, n) => d.groups.find((g) => numOf(g) === n) || null
@@ -73,7 +71,7 @@ const DOT = { ok: 'bg-ok', warn: 'bg-warn', bad: 'bg-bad' }
                   <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="DOT[check(cell(d, n)).tone]" />
                   <span class="font-bold tabular-nums">{{ cell(d, n).groupCode }}</span>
                 </span>
-                <span class="block whitespace-nowrap text-[0.76rem] tabular-nums text-faint">지원자 {{ cell(d, n).applicants.length }} · 면접위원 {{ cell(d, n).interviewers.length }}</span>
+                <span class="block whitespace-nowrap text-[0.74rem] tabular-nums tracking-[-0.02em] text-faint">지원자 {{ cell(d, n).applicants.length }} · 면접위원 {{ cell(d, n).interviewers.length }}</span>
               </button>
             </td>
           </tr>

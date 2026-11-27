@@ -16,7 +16,7 @@ import TrackBadge from '@/components/TrackBadge.vue'
 import { myApi } from '@/api/index.js'
 import { useAuth } from '@/stores/auth.js'
 import { useUi } from '@/stores/ui.js'
-import { md } from '@/lib/format.js'
+import { md, todayYmd } from '@/lib/format.js'
 
 const auth = useAuth()
 const ui = useUi()
@@ -25,9 +25,7 @@ const groups = ref([])
 const loading = ref(true)
 const picked = ref(null) // 보고 있는 조의 평가위원조 코드
 
-const pad = (n) => String(n).padStart(2, '0')
-const now = new Date()
-const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+const today = todayYmd()
 const dayLabel = (d) => (d ? md(`${d}T00:00:00`) : '날짜 없음')
 const isPast = (g) => !!g.date && g.date < today
 const isToday = (g) => g.date === today

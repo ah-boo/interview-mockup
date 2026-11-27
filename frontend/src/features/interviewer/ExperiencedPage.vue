@@ -5,7 +5,7 @@
 //   - 신입 · 경력을 합쳐 보여 주던 것을 경력만 보여 준다(신입은 옆 메뉴).
 //   - 평가를 뺐다(4차 미팅): "평가 대기" · "평가를 기다리는 면접" · "평가 제출함"이 없다. 지난 면접에는 AI 리포트가 만들어졌는지를 보여 준다.
 //   - 면접은 관리자가 채용 시스템에서 가져온 경력 면접 일정에서 온다(면접 종류, 장소, 면접위원). 대면 / 화상과 사전 리포트 상태는 그 값이 없어 뺐다.
-// 줄을 누르면 그 면접의 사전 리포트(PrepPage.vue)나 면접 후(ReviewPage.vue)로 간다. 면접 방은 아직 없다(자리 화면).
+// 줄을 누르면 그 면접의 사전 리포트(PrepPage.vue)나 면접 후(ReviewPage.vue)로 간다. 진행 중인 면접은 면접 방(features/room)으로 간다.
 // API는 명세에 없는 제안이다(api/index.js 의 myApi.experiencedInterviews).
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -85,7 +85,7 @@ const go = (it) => router.push({ name: ended(it) ? 'review' : it.status === 'IN_
       <section v-if="next" class="card p-5">
         <div class="flex flex-wrap items-center gap-5">
           <div class="min-w-[150px] border-r border-line pr-5">
-            <p class="label">{{ next.status === 'IN_PROGRESS' ? '진행 중' : '다음 면접' }}</p>
+            <p class="label">{{ next.status === 'IN_PROGRESS' ? labelOf(INTERVIEW_STATUS, 'IN_PROGRESS') : '다음 면접' }}</p>
             <p class="text-[2.1rem] font-bold leading-tight tabular-nums tracking-[-0.03em]" :class="next.status === 'IN_PROGRESS' ? 'text-live' : ''">{{ hm(next.scheduledAt) }}</p>
             <p class="text-[0.84rem] tabular-nums text-sub">{{ isToday(next.scheduledAt) ? '오늘' : md(next.scheduledAt) }} · {{ minutes(next) }}분</p>
           </div>
@@ -99,7 +99,7 @@ const go = (it) => router.push({ name: ended(it) ? 'review' : it.status === 'IN_
             <p class="mt-0.5 text-[0.9rem] text-sub">면접위원 {{ others(next) }}</p>
           </div>
           <div class="flex gap-2">
-            <button class="btn btn-lg" @click="router.push({ name: 'prep', params: { id: next.interviewId } })"><FileText :size="18" />사전 리포트</button>
+            <button class="btn btn-lg" @click="router.push({ name: 'prep', params: { id: next.interviewId } })"><FileText :size="18" />사전 리포트 보기</button>
             <button class="btn btn-primary btn-lg" @click="router.push({ name: 'room', params: { id: next.interviewId } })"><Mic :size="18" />면접 방 입장</button>
           </div>
         </div>

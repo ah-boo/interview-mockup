@@ -108,9 +108,9 @@ export const REGEN_REASON = {
 
 // 면접 방: 말한 사람(API 명세의 Speaker). 개발팀 표의 "면접관"을 "면접위원"으로 바꿨다
 export const SPEAKER = {
-  INTERVIEWER: { label: '면접위원' },
-  CANDIDATE: { label: '지원자' },
-  UNKNOWN: { label: '미확인' },
+  INTERVIEWER: { label: '면접위원', tone: 'neutral' },
+  CANDIDATE: { label: '지원자', tone: 'brand' },
+  UNKNOWN: { label: '미확인', tone: 'warn' },
 }
 // 말한 사람을 어떻게 알아냈는가
 export const SPEAKER_METHOD = {
@@ -146,6 +146,28 @@ export const GRANT_STATE = {
 export const GRANT_SOURCE = {
   NEW_GRAD: { label: '신입 일정' },
   EXPERIENCED: { label: '경력 일정' },
+}
+
+// AI 모델의 종류와, 모델을 쓰는 작업의 묶음(시스템 관리 > AI 모델)
+export const MODEL_KIND = {
+  LLM: { label: 'LLM' },
+  STT: { label: '음성 인식' },
+}
+export const MODEL_TASK_GROUP = {
+  REALTIME: { label: '면접 중(빠른 응답이 필요한 작업)' },
+  QUALITY: { label: '면접 전 · 후(품질이 중요한 작업)' },
+  STT: { label: '음성 인식' },
+}
+// AI 리포트를 만들지 않는 까닭(서버의 skipReason). short 는 목록에 쓰는 짧은 글
+export const REPORT_SKIP = {
+  LIVE_OFF: { label: '이 면접의 에이전트는 면접 AI 사용 여부가 N이라 녹음을 하지 않습니다.', short: '면접 AI 사용 여부 N' },
+  AGENT_OFF: { label: '이 면접의 에이전트는 사용 여부가 N입니다.', short: '에이전트 사용 여부 N' },
+  NO_AGENT: { label: '이 지원자의 유형과 면접 종류에 맞는 에이전트가 없습니다.', short: '맞는 에이전트 없음' },
+}
+// 질문 유형의 대상 조건을 잇는 방식. join 은 조건 사이에 적는 말
+export const CONDITION_MODE = {
+  AND: { label: '모두 만족', join: '그리고' },
+  OR: { label: '하나라도 만족', join: '또는' },
 }
 
 // 사용자 역할

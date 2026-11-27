@@ -7,9 +7,9 @@ import { GraduationCap, Briefcase, Bot, Drama, LayoutGrid, Moon, Sun, LogOut, Fl
 import SystemStatusChip from './SystemStatusChip.vue'
 import { useAuth } from '@/stores/auth.js'
 import { useUi } from '@/stores/ui.js'
-import { isMock } from '@/api/http.js'
+import { isMock } from '@/api/index.js'
 import { ROLE, labelOf } from '@/lib/labels.js'
-import { initials } from '@/lib/format.js'
+import { initials, mdOf } from '@/lib/format.js'
 
 const auth = useAuth()
 const ui = useUi()
@@ -30,12 +30,7 @@ const allNav = [
   { to: { name: 'iv-experienced' }, label: '경력', icon: Briefcase, match: ['iv-experienced', 'prep', 'room', 'review'], interviewer: true },
 ]
 // 면접위원의 권한 만료일(로그인할 때 받은 값). 관리자는 없다
-const grantUntil = computed(() => {
-  const e = auth.user?.grant?.expiresOn
-  if (!e) return ''
-  const d = new Date(`${e}T00:00:00`)
-  return `${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')} (${'일월화수목금토'[d.getDay()]})`
-})
+const grantUntil = computed(() => mdOf(auth.user?.grant?.expiresOn))
 const grantTip = computed(() => (grantUntil.value ? `면접위원 권한은 맡은 마지막 면접일 3일 뒤인 ${grantUntil.value}까지입니다. 그다음 날 0시에 회수됩니다.` : ''))
 const nav = computed(() => allNav.filter((item) => (!item.admin || auth.isAdmin) && (!item.interviewer || !auth.isAdmin)))
 const active = (item) => item.match.includes(route.name)

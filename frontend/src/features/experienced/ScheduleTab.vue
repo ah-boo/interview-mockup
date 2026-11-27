@@ -20,16 +20,14 @@ import StatStrip from '@/components/StatStrip.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { experiencedApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
-import { md, mdhm } from '@/lib/format.js'
+import { md, mdhm, todayYmd } from '@/lib/format.js'
 import { APPLICANT_TYPE, INTERVIEW_STATUS, kindName, labelOf } from '@/lib/labels.js'
 
 
 const ui = useUi()
 const router = useRouter()
-const data = ref(null) // { items, days[{ date, count }], total, byType, unscheduled, applicantCount, lastSync, interviewerCount }
-const pad = (n) => String(n).padStart(2, '0')
-const now = new Date()
-const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+const data = ref(null) // { items, days[{ date, count }], total, byType, unscheduled, applicantCount, lastSync, interviewerCount, dayCount(전체 면접일 수) }
+const today = todayYmd()
 const q = ref('')
 const date = ref(today) // 처음에는 오늘. 오늘 면접이 없으면 아래 load 가 전체로 돌린다
 
@@ -61,7 +59,7 @@ const groups = computed(() => {
 })
 const stats = computed(() => [
   { label: '면접 일정', value: data.value?.total ?? 0, unit: '건' },
-  { label: '면접일', value: data.value?.days.length ?? 0, unit: '일' },
+  { label: '면접일', value: data.value?.dayCount ?? 0, unit: '일' },
   { label: '일정이 없는 지원자', value: data.value?.unscheduled.length ?? 0, unit: '명', tone: data.value?.unscheduled.length ? 'text-warn' : '' },
 ])
 </script>
@@ -111,7 +109,7 @@ const stats = computed(() => [
                   <span class="block whitespace-nowrap text-[0.84rem] text-faint">{{ labelOf(APPLICANT_TYPE, x.applicant.applicantType) }}</span>
                 </td>
                 <td class="td whitespace-nowrap">{{ x.room }}</td>
-                <td class="td"><NameChips :names="x.interviewers.map((v) => v.name)" :max="3" /></td>
+                <td class="td"><NameChips :names="x.interviewers.map((v) => v.name)" :max="3" empty="면접위원 없음" /></td>
                 <td class="td whitespace-nowrap"><StatusBadge :map="INTERVIEW_STATUS" :value="x.status" /></td>
               </tr>
             </tbody>
@@ -121,7 +119,7 @@ const stats = computed(() => [
         <template v-else-if="data">
           <EmptyState v-if="!synced" title="가져온 면접 일정이 없습니다" hint="지원자 · 질문 탭에서 지원자 정보를 가져오면 면접 일정이 함께 들어옵니다.">
             <template #icon><CalendarDays :size="22" /></template>
-            <button type="button" class="btn btn-primary" @click="router.push({ name: 'experienced' })">지원자 · 질문 탭으로</button>
+            <button type="button" class="btn btn-primary" @click="router.push({ name: 'experienced' })">지원자 정보 가져오러 가기</button>
           </EmptyState>
           <EmptyState v-else-if="filtered" title="찾는 면접 일정이 없습니다" hint="이름이나 지원자ID, 면접일을 다시 확인해 주세요.">
             <template #icon><CalendarDays :size="22" /></template>

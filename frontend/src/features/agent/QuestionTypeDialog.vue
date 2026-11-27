@@ -9,7 +9,8 @@ import ToggleSwitch from '@/components/ToggleSwitch.vue'
 import { fieldName, sourceFields, sourceName, sourcesFor } from './applicant-sources.js'
 import { agentApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
-import { agentLabel } from '@/lib/labels.js'
+import { CONDITION_MODE, agentLabel, labelOf } from '@/lib/labels.js'
+import { ymd } from '@/lib/format.js'
 
 const props = defineProps({
   agent: { type: Object, required: true },
@@ -51,10 +52,7 @@ const form = ref(
     : { name: '', description: '', criteria: '', conditionMode: 'AND', conditions: [emptyCondition()], examples: '', fallback: '', ban: '', enabled: true },
 )
 
-const MODES = [
-  { value: 'AND', label: '모두 만족' },
-  { value: 'OR', label: '하나라도 만족' },
-]
+const MODES = Object.keys(CONDITION_MODE).map((value) => ({ value, label: labelOf(CONDITION_MODE, value) }))
 const conditionOk = (c) => !!c.source && c.fields.length > 0 && !!c.condition.trim()
 const ok = computed(() => ['name', 'description', 'criteria'].every((k) => form.value[k].trim()) && form.value.conditions.length > 0 && form.value.conditions.every(conditionOk))
 
@@ -99,7 +97,7 @@ async function remove() {
 
 <template>
   <Modal :title="`${editId ? '질문 유형 수정' : '질문 유형 추가'} · ${agentLabel(agent)}`" max-width="1080px" @close="emit('close')">
-    <p class="mb-3 text-[0.86rem] text-sub">조건을 만족하는 지원자에게 이 기준으로 질문을 만듭니다.</p>
+    <p class="mb-3 text-[0.86rem] text-sub">조건을 만족하는 지원자에게 이 질문 유형으로 질문을 만듭니다.</p>
     <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
       <section class="card">
         <CardHead :icon="ListChecks" title="질문 유형 정보" />
@@ -130,7 +128,7 @@ async function remove() {
             <div class="space-y-2">
               <div v-for="(c, i) in form.conditions" :key="i" class="space-y-2">
                 <div v-if="i > 0" class="flex items-center gap-2">
-                  <span class="h-px flex-1 bg-line" /><span class="badge tone-brand">{{ form.conditionMode === 'OR' ? '또는' : '그리고' }}</span><span class="h-px flex-1 bg-line" />
+                  <span class="h-px flex-1 bg-line" /><span class="badge tone-brand">{{ CONDITION_MODE[form.conditionMode]?.join }}</span><span class="h-px flex-1 bg-line" />
                 </div>
                 <div class="rounded-md border border-line p-3">
                   <div class="flex items-center justify-between gap-2">
@@ -206,7 +204,7 @@ async function remove() {
             </p>
           </div>
           <p class="text-[0.86rem] text-sub">우선순위: {{ order }}번째{{ editId ? '' : ' (추가하면 맨 아래)' }}</p>
-          <p v-if="original" class="text-[0.78rem] leading-snug text-faint">마지막 저장 {{ String(original.updatedAt || '').slice(0, 10) }} · {{ original.updatedBy }}</p>
+          <p v-if="original" class="text-[0.78rem] leading-snug text-faint">마지막 저장 {{ ymd(original.updatedAt) }} · {{ original.updatedBy }}</p>
           <p v-else class="text-[0.78rem] leading-snug text-faint">질문 유형 이름, 설명, 질문 생성 기준과 대상 조건(지원자 정보, 항목, 조건)을 채우면 추가할 수 있습니다.</p>
         </div>
       </section>
@@ -224,7 +222,7 @@ async function remove() {
     <p class="mt-2 text-[0.86rem] leading-relaxed text-sub">{{ agentLabel(agent) }}의 질문 유형 목록에서 빠지고 되돌릴 수 없습니다.</p>
     <template #footer>
       <button type="button" class="btn" @click="confirmDelete = false">취소</button>
-      <button type="button" class="btn btn-primary" :disabled="busy" @click="remove">지우기</button>
+      <button type="button" class="btn btn-danger" :disabled="busy" @click="remove">지우기</button>
     </template>
   </Modal>
 </template>

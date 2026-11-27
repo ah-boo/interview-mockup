@@ -6,7 +6,7 @@
 //   - 시스템 관리의 탭으로 옮김(기존 목업과 같다). 머리를 AdminHead 로, 도구 줄을 SearchBox · FilterTabs 로 바꿈.
 //   - 에이전트(구분 · 유형 · 면접 종류)에서 고른다. 사용 여부와 면접 AI 사용 여부가 모두 Y인 것만 고를 수 있다(면접 중 AI가 쓰는 질문이라서). 원본의 "면접 유형" 단추와 직무 탭은 에이전트가 대신한다.
 //   - 줄 목록을 표로 바꿈(분야 · 분류 / 에이전트 / 질문). 지우기 단추를 늘 보이게 하고 지우면 알림을 띄움.
-//   - 면접 후 화면의 "은행에 담기"(POST /question-bank/from-question/:id)는 가져오지 않았다(그 화면이 아직 없다).
+//   - 면접 후 화면의 "은행에 담기"(POST /question-bank/from-question/:id)는 가져오지 않았다(4차 미팅: 좋은 질문 체크는 필수가 아니다. 면접 후 화면에는 리포트만 둔다).
 // agentId 는 명세에 없는 제안 값이다(api/index.js 의 miscApi).
 import { computed, onMounted, ref, watch } from 'vue'
 import { Library, Plus, Trash2 } from 'lucide-vue-next'

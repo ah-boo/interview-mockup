@@ -24,11 +24,11 @@ import { useRoom } from './use-room.js'
 import { statusNotice } from './room-state.js'
 import { useMicrophone } from './use-microphone.js'
 import { interviewApi, myApi, roomApi } from '@/api/index.js'
-import { isMock } from '@/api/http.js'
+import { isMock } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
 import { usePolling } from '@/lib/poll.js'
 import { openFloatWindow } from '@/lib/floatWindow.js'
-import { APPLICANT_TYPE, SPEAKER, kindName, labelOf } from '@/lib/labels.js'
+import { APPLICANT_TYPE, SPEAKER, kindName, labelOf, toneOf } from '@/lib/labels.js'
 import { clock, isToday, md } from '@/lib/format.js'
 
 const props = defineProps({ id: { type: String, required: true } })
@@ -69,8 +69,8 @@ const overtime = computed(() => planned.value && elapsed.value > planned.value)
 const live = computed(() => phase.value === 'live')
 const roles = [
   { key: 'AUTO', label: '자동', hint: '말하는 사람을 자동으로 구분' },
-  { key: 'INTERVIEWER', label: '면접위원', hint: '지금부터 면접위원의 말로 기록' },
-  { key: 'CANDIDATE', label: '지원자', hint: '지금부터 지원자의 말로 기록' },
+  { key: 'INTERVIEWER', label: labelOf(SPEAKER, 'INTERVIEWER'), hint: '지금부터 면접위원의 말로 기록' },
+  { key: 'CANDIDATE', label: labelOf(SPEAKER, 'CANDIDATE'), hint: '지금부터 지원자의 말로 기록' },
 ]
 const sub = computed(() => (it.value ? [kindName(it.value.interviewType, it.value.interviewTypeName), it.value.room, it.value.myPersona ? `${it.value.regen ? '내 페르소나' : '기본 페르소나'} ${it.value.myPersona.name}` : ''].filter(Boolean).join(' · ') : ''))
 
@@ -163,7 +163,7 @@ usePolling(async () => {
   const r = await roomApi.get(room.value.id)
   if (r.status !== 'ENDED' || phase.value !== 'live') return
   phase.value = 'ending'
-  ui.toast(`${r.endedBy ? `${r.endedBy} 면접위원이` : '다른 면접위원이'} 면접을 종료했습니다. 면접 후 화면으로 넘어갑니다.`)
+  ui.toast(r.endedBy ? `${r.endedBy} 면접위원이 면접을 종료했습니다. 면접 후 화면으로 넘어갑니다.` : '면접 시간이 끝나 면접이 종료됐습니다. 면접 후 화면으로 넘어갑니다.')
   mic.stop()
   await closeFloat()
   await flushMemo()
@@ -310,7 +310,7 @@ async function closeFloat() {
             <button type="button" class="btn btn-sm" :aria-pressed="talkOpen" @click="talkOpen = !talkOpen">
               <PanelRightClose v-if="talkOpen" :size="15" /><PanelRightOpen v-else :size="15" />{{ talkOpen ? '대화 접기' : '대화 펼치기' }}
             </button>
-            <span class="flex items-center gap-1 text-[0.8rem] font-medium" :class="connection === 'open' ? 'text-ok' : 'text-warn'" :title="`STT ${state.models.stt || '-'} · LLM ${state.models.llm || '-'}`">
+            <span class="flex items-center gap-1 text-[0.8rem] font-medium" :class="connection === 'open' ? 'text-ok' : 'text-warn'">
               <Wifi v-if="connection === 'open'" :size="15" /><WifiOff v-else :size="15" />{{ connection === 'open' ? '연결됨' : '연결 중' }}
             </span>
             <button
@@ -336,7 +336,7 @@ async function closeFloat() {
     <p v-if="notice" class="flex shrink-0 items-center gap-2 bg-warn-soft px-4 py-1.5 text-[0.88rem] font-medium text-warn" role="status"><TriangleAlert :size="15" />{{ notice }}</p>
     <!-- 마이크를 맡은 면접위원의 연결이 끊겼을 때: 듣기 전용 단말 가운데 한 사람이 이어 받는다 -->
     <p v-if="live && !locked && audioFree" class="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-warn-soft px-4 py-1.5 text-[0.88rem] font-medium text-warn" role="status">
-      <MicOff :size="15" />마이크를 맡은 면접위원의 연결이 끊겼습니다. 대화를 계속 받아 적으려면 한 사람이 마이크를 이어 받아 주세요.
+      <MicOff :size="15" />지금 마이크를 맡은 면접위원이 없습니다. 대화를 받아 적으려면 한 사람이 마이크를 이어 받아 주세요.
       <button type="button" class="btn btn-sm ml-2" @click="takeOver"><Mic :size="14" />이 노트북의 마이크로 이어 받기</button>
     </p>
     <!-- 진행 중인 방에 늦게 들어왔을 때 -->
@@ -420,7 +420,7 @@ async function closeFloat() {
               :max="it.followUp.max"
               :audio-owner="audioOwner"
               :empty-title="it.kindMissing ? '맞는 면접 종류가 없습니다' : undefined"
-              :empty-hint="it.kindMissing ? `이 면접의 면접 종류(코드 ${it.interviewType})와 맞는 면접 종류가 없습니다. 관리자에게 알려 주세요.` : ''"
+              :empty-hint="it.kindMissing ? '이 면접에 맞는 면접 종류가 없습니다. 관리자에게 알려 주세요.' : ''"
               @toggle="(q) => toggleAsked(q).catch((e) => ui.fail(e))"
               @adopt="adopt"
               @request="requestFollowUp"
@@ -437,7 +437,7 @@ async function closeFloat() {
           <AudioLines :size="15" class="shrink-0 text-faint" />
           <template v-if="lastHeard">
             <span v-if="lastHeard.partial" class="flex shrink-0 gap-0.5"><span v-for="n in 3" :key="n" class="h-1.5 w-1.5 animate-dot rounded-full bg-brand" :style="{ animationDelay: `${n * 0.18}s` }" /></span>
-            <span v-else class="badge h-[20px] shrink-0 px-2 text-[0.74rem]" :class="lastHeard.speaker === 'CANDIDATE' ? 'tone-brand' : ''">{{ SPEAKER[lastHeard.speaker]?.label || '미확인' }}</span>
+            <span v-else class="badge h-[20px] shrink-0 px-2 text-[0.74rem]" :class="`tone-${toneOf(SPEAKER, lastHeard.speaker || 'UNKNOWN')}`">{{ labelOf(SPEAKER, lastHeard.speaker, labelOf(SPEAKER, 'UNKNOWN')) }}</span>
             <span class="min-w-0 flex-1 truncate text-[0.9rem]" :class="lastHeard.partial ? 'text-faint' : 'text-sub'">{{ lastHeard.text }}</span>
           </template>
           <span v-else class="min-w-0 flex-1 truncate text-[0.88rem] text-faint">말을 시작하면 여기에 방금 들은 말이 한 줄로 나옵니다</span>

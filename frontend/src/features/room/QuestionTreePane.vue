@@ -13,7 +13,8 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { Check, CornerDownRight, ListTree, Sparkles } from 'lucide-vue-next'
 import { flattenBranches, questionTree } from './room-state.js'
-import { FOLLOW_UP_ORIGIN, labelOf, toneOf } from '@/lib/labels.js'
+import StatusBadge from '@/components/StatusBadge.vue'
+import { FOLLOW_UP_ORIGIN } from '@/lib/labels.js'
 
 const props = defineProps({
   questions: { type: Array, required: true },
@@ -122,7 +123,7 @@ watch(
               <span class="min-w-0">
                 <span class="block text-[0.97rem] font-semibold leading-snug text-brand">{{ c.f.text }}</span>
                 <span class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.78rem] leading-snug text-sub">
-                  <span v-if="c.f.origin" class="badge h-[20px] text-[0.74rem]" :class="`tone-${toneOf(FOLLOW_UP_ORIGIN, c.f.origin)}`">{{ labelOf(FOLLOW_UP_ORIGIN, c.f.origin) }}</span>
+                  <StatusBadge v-if="c.f.origin" :map="FOLLOW_UP_ORIGIN" :value="c.f.origin" class="h-[20px] text-[0.74rem]" />
                   <span v-if="c.f.rationale" class="min-w-0">{{ c.f.rationale }}</span>
                 </span>
               </span>

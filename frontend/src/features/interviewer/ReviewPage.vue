@@ -19,7 +19,7 @@ import { myApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
 import { usePolling } from '@/lib/poll.js'
 import { hm, mdhm } from '@/lib/format.js'
-import { MAIL_JOB, REPORT_JOB, agentLabel } from '@/lib/labels.js'
+import { MAIL_JOB, REPORT_JOB, agentLabel, labelOf } from '@/lib/labels.js'
 
 const props = defineProps({ id: { type: String, required: true } })
 const router = useRouter()
@@ -80,8 +80,8 @@ usePolling(load, { interval: 3000, when: () => done.value && (!settled(it.value.
             <p class="text-[0.86rem] leading-relaxed text-sub">면접이 끝나면 시스템이 AI 리포트를 만들고, 만들어지면 그 면접의 면접위원에게 메일로 보냅니다.</p>
             <ul class="divide-y divide-line rounded-md bg-sunken text-[0.88rem]">
               <li class="flex items-center justify-between gap-3 px-3 py-2"><span class="font-semibold">면접 종료</span><span class="tabular-nums text-sub">{{ mdhm(it.endedAt) }}</span></li>
-              <li class="flex items-center justify-between gap-3 px-3 py-2"><span class="font-semibold">리포트 만든 때</span><span class="tabular-nums" :class="it.report.doneAt ? 'text-sub' : 'text-faint'">{{ it.report.doneAt ? mdhm(it.report.doneAt) : it.report.status === 'SKIPPED' ? '만들지 않음' : '아직 만들지 않음' }}</span></li>
-              <li class="flex items-center justify-between gap-3 px-3 py-2"><span class="font-semibold">메일 보낸 때</span><span class="tabular-nums" :class="m.doneAt ? 'text-sub' : 'text-faint'">{{ m.doneAt ? mdhm(m.doneAt) : m.status === 'SKIPPED' ? '보내지 않음' : '아직 보내지 않음' }}</span></li>
+              <li class="flex items-center justify-between gap-3 px-3 py-2"><span class="font-semibold">리포트 만든 때</span><span class="tabular-nums" :class="it.report.doneAt ? 'text-sub' : 'text-faint'">{{ it.report.doneAt ? mdhm(it.report.doneAt) : it.report.status === 'SKIPPED' ? labelOf(REPORT_JOB, 'SKIPPED') : '아직 만들지 않음' }}</span></li>
+              <li class="flex items-center justify-between gap-3 px-3 py-2"><span class="font-semibold">메일 보낸 때</span><span class="tabular-nums" :class="m.doneAt ? 'text-sub' : 'text-faint'">{{ m.doneAt ? mdhm(m.doneAt) : m.status === 'SKIPPED' ? labelOf(MAIL_JOB, 'SKIPPED') : '아직 보내지 않음' }}</span></li>
             </ul>
             <p v-if="m.status === 'RETRY'" class="text-[0.84rem] leading-snug text-warn">{{ m.attempts }}번 시도했지만 보내지 못했습니다: {{ m.error }} {{ hm(m.nextRetryAt) }}에 다시 시도합니다.</p>
             <p v-else-if="m.status === 'FAILED'" class="text-[0.84rem] leading-snug text-bad">{{ m.attempts }}번 시도했지만 보내지 못했습니다: {{ m.error }} 리포트는 이 화면에서 볼 수 있습니다.</p>

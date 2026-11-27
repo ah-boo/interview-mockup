@@ -70,7 +70,7 @@ const retryText = (j) => `${hm(j.nextRetryAt)}에 다시 시도합니다(${j.att
         </li>
         <li class="bg-surface px-3 py-2.5">
           <p class="label">3 · 메일 발송</p>
-          <p v-if="d.state === 'SKIPPED'" class="text-[0.93rem] font-semibold text-faint">보내지 않음</p>
+          <p v-if="d.state === 'SKIPPED'" class="text-[0.93rem] font-semibold text-faint">{{ labelOf(MAIL_JOB, 'SKIPPED') }}</p>
           <p v-else class="text-[0.93rem] font-semibold tabular-nums">{{ d.mail.sent }} / {{ d.mail.total }}명 발송<span v-if="d.mail.failed" class="ml-2 text-bad">실패 {{ d.mail.failed }}</span></p>
           <p class="text-[0.82rem] text-faint">{{ d.state === 'SKIPPED' ? '리포트가 없어 보낼 것이 없습니다' : '리포트가 만들어지면 보냅니다' }}</p>
         </li>

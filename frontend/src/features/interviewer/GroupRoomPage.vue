@@ -4,7 +4,7 @@
 //            질문을 누르면 "물었음", "남은 것만". 개발팀 원본의 면접 방(features/room)은 면접 한 건 · 녹음 기준이라 모양만 참고해 새로 썼다.
 // 바꾼 것(4차 미팅):
 //   - 면접 한 건이 아니라 조 단위다. 위쪽에서 조의 지원자를 고르고 "다음 지원자"로 바로 넘어간다. 평가를 적는 곳이 없다.
-//   - 신입은 상태를 관리하지 않는다. "물었음" 표시는 이 화면을 열어 둔 동안만 남고 저장하지 않는다. 면접 시작 · 종료도 없다.
+//   - 신입은 상태를 관리하지 않는다. "물었음" 표시는 이 화면을 열어 둔 동안만 남고 저장하지 않는다. 면접의 시작 · 종료를 기록하지 않는다("면접 진행"은 질문 창을 띄우는 단추다).
 //   - 질문을 누른 뒤에는 그 아래 예상 꼬리 질문도 하나씩 눌러 표시할 수 있다(2026-11-27 사용자 결정). 질문의 표시를 풀면 꼬리 질문의 표시도 풀린다.
 //   - 면접위원마다 질문을 다시 만들 수 있다: 페르소나를 고르고, 이유를 고르거나 적는다(RegenerateDialog.vue. 2026-11-27 사용자 결정).
 //     다시 만든 질문은 내 화면에만 적용되고, "처음 질문으로" 되돌릴 수 있다. 사전 리포트 접기 단추는 같은 날 지웠다.
@@ -18,7 +18,7 @@
 // API는 명세에 없는 제안이다(api/index.js 의 myApi.newGradGroup · newGradGroupApplicant · regenerateNewGradQuestions · resetNewGradQuestions).
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, ArrowRight, Check, CornerDownRight, FileText, Flag, Info, ListChecks, Lock, PictureInPicture2, Play, RefreshCw, Square, Users } from 'lucide-vue-next'
+import { ArrowLeft, ArrowRight, Check, CornerDownRight, FileText, Flag, Info, ListChecks, Lock, PictureInPicture2, Play, RefreshCw, Users } from 'lucide-vue-next'
 import BriefCard from '@/components/BriefCard.vue'
 import RegenerateDialog from './RegenerateDialog.vue'
 import RegenBand from './RegenBand.vue'
@@ -166,8 +166,6 @@ const prev = () => index.value > 0 && pick(applicants.value[index.value - 1].app
 const next = () => applicants.value.length > 1 && pick(applicants.value[(index.value + 1) % applicants.value.length].applicantNo)
 const last = computed(() => index.value === applicants.value.length - 1)
 // ---- 면접 진행 · 종료와 질문 창(항상 위 창) ----
-// started 는 이 화면 안의 표시일 뿐이다. 저장하지 않는다(신입은 "면접 완료" 같은 상태를 관리하지 않는다)
-const started = ref(false)
 const float = shallowRef(null) // 떠 있는 질문 창 { win, root, alwaysOnTop }. 없으면 질문을 본문에 그린다
 // 창 안의 탭: 질문 / 사전 리포트. 창을 띄우면 질문부터, 다른 지원자로 넘어가면 사전 리포트부터 보인다(위의 watch)
 const floatTab = ref('questions')
@@ -175,7 +173,7 @@ const FLOAT_TABS = [{ key: 'questions', label: '질문', icon: ListChecks }, { k
 async function openFloat() {
   const f = await openFloatWindow({ title: `${props.code} 조 면접 질문` })
   if (!f) {
-    ui.toast('질문 창을 띄우지 못했습니다. 주소창에서 팝업 차단을 풀고 ‘질문 창 띄우기’를 눌러 주세요.', 'bad')
+    ui.toast('질문 창을 띄우지 못했습니다. 주소창에서 팝업 차단을 풀고 ‘면접 진행’을 다시 눌러 주세요.', 'bad')
     return
   }
   floatTab.value = 'questions'
@@ -193,20 +191,10 @@ async function closeFloat() {
   await nextTick() // 질문을 본문으로 옮긴 뒤에 창을 닫는다
   f.win.close()
 }
-async function start() {
-  started.value = true
-  await openFloat()
-}
-async function end() {
-  await closeFloat()
-  started.value = false
-  ui.toast(`${props.code} 조의 면접을 종료했습니다.`, 'ok')
-}
 onBeforeUnmount(() => float.value?.win.close())
 
 async function finish() {
   await closeFloat()
-  started.value = false
   // 면접위원 각자의 화면이라 마칠 때 알리지 않고 목록으로 돌아간다(2026-11-27 사용자 결정)
   router.push({ name: 'iv-newgrad' })
 }
@@ -224,13 +212,9 @@ async function finish() {
           <p class="text-[0.9rem] text-sub">{{ dayLabel(group.date) }} · 면접위원 {{ group.interviewers.map((x) => x.name).join(', ') }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <template v-if="started">
-            <span class="badge tone-live">면접 중</span>
-            <button type="button" class="btn" @click="float ? closeFloat() : openFloat()"><PictureInPicture2 :size="16" />{{ float ? '질문 창 되돌리기' : '질문 창 띄우기' }}</button>
-            <button type="button" class="btn" @click="end"><Square :size="15" />면접 종료</button>
-          </template>
-          <span v-else-if="closed" class="flex items-center gap-1.5 text-[0.9rem] font-semibold text-faint"><Lock :size="15" />면접일이 지나 볼 수만 있습니다</span>
-          <button v-else type="button" class="btn btn-primary" :disabled="!applicants.length" title="누르면 질문과 꼬리 질문이 다른 화면 위에 늘 떠 있는 작은 창으로 뜹니다" @click="start"><Play :size="16" />면접 진행</button>
+          <span v-if="closed" class="flex items-center gap-1.5 text-[0.9rem] font-semibold text-faint"><Lock :size="15" />면접일이 지나 볼 수만 있습니다</span>
+          <button v-else-if="float" type="button" class="btn" title="질문 창을 닫고 질문을 이 화면에서 봅니다" @click="closeFloat"><PictureInPicture2 :size="16" />질문 창 닫기</button>
+          <button v-else type="button" class="btn btn-primary" :disabled="!applicants.length" title="누르면 질문과 꼬리 질문이 다른 화면 위에 늘 떠 있는 작은 창으로 뜹니다" @click="openFloat"><Play :size="16" />면접 진행</button>
           <!-- 조 면접 마치기: 늘 보인다(2026-11-27 사용자 지시). 질문 창을 닫고 목록으로 돌아간다 -->
           <button type="button" class="btn" title="질문 창을 닫고 신입 면접 목록으로 돌아갑니다" @click="finish"><Flag :size="15" />조 면접 마치기</button>
         </div>
@@ -346,7 +330,7 @@ async function finish() {
               </ol>
               <p class="flex gap-2 border-t border-line px-4 py-2.5 text-[0.8rem] leading-snug text-faint">
                 <Info :size="14" class="mt-0.5 shrink-0" />
-                <span>질문을 누르면 ‘물었음’으로 표시합니다(다시 누르면 풀립니다). 질문을 누른 뒤에는 그 아래 예상 꼬리 질문도 눌러 표시할 수 있습니다. {{ interview?.agent?.liveEnabled ? '이 에이전트는 면접 AI 사용 여부가 Y이지만, 조 면접 화면에는 녹음과 실시간 꼬리 질문 추천이 없습니다.' : '이 에이전트는 면접 AI 사용 여부가 N이라 녹음과 실시간 꼬리 질문 추천을 쓰지 않습니다.' }} 표시와 평가는 저장하지 않습니다.</span>
+                <span>질문을 누르면 ‘물었음’으로 표시합니다(다시 누르면 풀립니다). 질문을 누른 뒤에는 그 아래 예상 꼬리 질문도 눌러 표시할 수 있습니다. {{ interview?.agent?.liveEnabled ? '이 에이전트는 면접 AI 사용 여부가 Y이지만, 조 면접 화면에는 녹음과 실시간 꼬리 질문 추천이 없습니다.' : '이 에이전트는 면접 AI 사용 여부가 N이라 녹음과 실시간 꼬리 질문 추천을 쓰지 않습니다.' }} 표시는 저장하지 않습니다.</span>
               </p>
             </template>
           </section>
