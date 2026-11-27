@@ -8,7 +8,8 @@ import { useAuth } from '@/stores/auth.js'
 // 남아 있는 화면 파일(주소에 이어져 있지 않다. 2026-11-26 메뉴를 지울 때 뺌):
 //   오늘:            () => import('@/features/today/TodayPage.vue')
 //   채용 시즌 목록:  () => import('@/features/seasons/SeasonListPage.vue')
-const NotYet = () => import('@/features/notyet/NotYetPage.vue')
+// 지금은 자리 화면을 쓰는 주소가 없다. 다시 쓸 때 아래 줄을 푼다
+// const NotYet = () => import('@/features/notyet/NotYetPage.vue')
 
 const routes = [
   { path: '/login', name: 'login', component: () => import('@/features/auth/LoginPage.vue'), meta: { public: true, bare: true } },
@@ -27,9 +28,10 @@ const routes = [
   { path: '/interviewer/experienced', name: 'iv-experienced', component: () => import('@/features/interviewer/ExperiencedPage.vue'), meta: { interviewer: true } },
   // 신입 조 면접: 조의 지원자를 순번대로 넘기며 사전 리포트와 질문을 본다. 보고 있는 지원자는 ?applicant= 에 남긴다
   { path: '/interviewer/new-grad/groups/:code', name: 'group-room', component: () => import('@/features/interviewer/GroupRoomPage.vue'), props: true, meta: { interviewer: true } },
-  // 경력 면접 하나: 사전 리포트(면접 전) → 면접 방(면접 중) → 면접 후. 주소와 이름은 개발팀 원본과 같다. 면접 방은 아직 자리 화면이다
+  // 경력 면접 하나: 사전 리포트(면접 전) → 면접 방(면접 중) → 면접 후. 주소와 이름은 개발팀 원본과 같다.
+  // 면접 방은 왼쪽 메뉴 없이 화면 전체를 쓴다(bare. 개발팀 원본과 같다)
   { path: '/interviews/:id', name: 'prep', component: () => import('@/features/interviewer/PrepPage.vue'), props: true, meta: { interviewer: true } },
-  { path: '/interviews/:id/room', name: 'room', component: NotYet, meta: { interviewer: true, title: '면접 방' } },
+  { path: '/interviews/:id/room', name: 'room', component: () => import('@/features/room/RoomPage.vue'), props: true, meta: { interviewer: true, bare: true } },
   { path: '/interviews/:id/review', name: 'review', component: () => import('@/features/interviewer/ReviewPage.vue'), props: true, meta: { interviewer: true } },
 
   // 주소 없이 열면 자기 역할의 처음 화면으로 간다(관리자: 신입, 면접위원: 신입)

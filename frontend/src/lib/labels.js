@@ -87,6 +87,27 @@ export const REGEN_REASON = {
   TONE: { label: '말투를 바꾸고 싶음' },
 }
 
+// 면접 방: 말한 사람(API 명세의 Speaker). 개발팀 표의 "면접관"을 "면접위원"으로 바꿨다
+export const SPEAKER = {
+  INTERVIEWER: { label: '면접위원', short: '위' },
+  CANDIDATE: { label: '지원자', short: '지' },
+  UNKNOWN: { label: '미확인', short: '?' },
+}
+// 말한 사람을 어떻게 알아냈는가
+export const SPEAKER_METHOD = {
+  MANUAL: '사람이 지정',
+  QUESTION_MATCH: '질문과 일치',
+  RULE: '말투 규칙',
+  LLM: 'AI 문맥 판정',
+  CHANNEL: '마이크 분리',
+  NONE: '',
+}
+// 면접 방에서 추천한 꼬리 질문의 출처(명세에 없는 제안 값). PREPARED 는 회색 점, ANSWER 는 파란 점
+export const FOLLOW_UP_ORIGIN = {
+  PREPARED: { label: '미리 만든 질문', tone: 'idle' },
+  ANSWER: { label: '답변에서 만듦', tone: 'brand' },
+}
+
 // 서비스 상태(API 명세의 ServiceStatus)
 export const SYSTEM_STATUS = {
   OK: { label: '정상', tone: 'ok' },

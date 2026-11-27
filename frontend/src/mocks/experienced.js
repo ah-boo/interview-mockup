@@ -178,12 +178,32 @@ const DEMO_SEATS = [
   { seat: 0, slots: [0, 2, 4], who: ['E1003', '이하린', 'HW설계팀', 'harin.lee'] },
   { seat: 1, slots: [1, 4, 6], who: ['E1004', '최민재', 'AI연구소', 'minjae.choi'] },
 ]
+// 목업 전용 "시연 면접": 견본 면접위원 셋이 함께 들어가는 직무 면접 한 건을 오늘, 지원자 정보를 가져온 때의 조금 뒤(30 ~ 40분 뒤, 10분 단위)에 둔다.
+// 면접은 면접일에만 시작할 수 있으므로, 언제 열어도 면접 방을 시작해 볼 면접이 하나는 있게 하려는 것이다. 지원자는 일정이 없던 지원자 넷 가운데 첫 사람이다.
+const DEMO_APPLICANT = 14
+const hmOf = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
+const minOf = (hm) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5))
+function demoSlot() {
+  const d = new Date()
+  // 밤 늦게 열어도 끝 시각이 자정을 넘지 않게 22:50 을 넘기지 않는다
+  const start = Math.min(22 * 60 + 50, Math.ceil((d.getHours() * 60 + d.getMinutes() + 30) / 10) * 10)
+  return { date: ymd(d.getFullYear(), d.getMonth() + 1, d.getDate()), start, end: start + 60 }
+}
 const plusHour = (hm) => `${String(Number(hm.slice(0, 2)) + 1).padStart(2, '0')}${hm.slice(2)}`
 const interviewer = (name, no, dept) => ({ employee_no: no, name, dept_name: dept, knox_id: `iv${no.slice(1)}` })
 
 function interviewRows() {
   const scheduled = PEOPLE.filter((p) => p.i % 15 !== 14)
-  return scheduled.flatMap((p, idx) => {
+  const demoAt = demoSlot()
+  // 시연 면접과 시간이 겹치는 오늘의 면접에는 견본 면접위원을 넣지 않는다(한 사람이 같은 시간에 두 곳에 들어가지 않게)
+  const hitsDemo = (date, slot) => date === demoAt.date && minOf(SLOTS[slot]) < demoAt.end && minOf(SLOTS[slot]) + 60 > demoAt.start
+  const dp = PEOPLE[DEMO_APPLICANT]
+  const demoRow = {
+    interview_id: `IV-${String(dp.i + 1).padStart(4, '0')}-J`, applicant_id: dp.id, interview_type: 'JOB',
+    interview_date: demoAt.date, start_time: hmOf(demoAt.start), end_time: hmOf(demoAt.end), room_name: 'A동 304호',
+    interviewers: DEMO_SEATS.map((x) => ({ employee_no: x.who[0], name: x.who[1], dept_name: x.who[2], knox_id: x.who[3] })),
+  }
+  return [demoRow, ...scheduled.flatMap((p, idx) => {
     const di = idx % DAY_OFFSETS.length
     const si = Math.floor(idx / DAY_OFFSETS.length) % SLOTS.length
     const date = bizDay(DAY_OFFSETS[di])
@@ -195,7 +215,7 @@ function interviewRows() {
     return [
       row('JOB', si, `A동 30${(di % 3) + 1}호`, [0, 1, 2].map((k) => {
         // 다음 평일은 신입 견본에서 이 셋이 A1 조에 들어가는 날이다. 같은 날 두 곳에 들어가지 않게 그날은 넣지 않는다
-        const demo = DAY_OFFSETS[di] === 1 ? null : DEMO_SEATS.find((x) => x.seat === k && x.slots.includes(si))
+        const demo = DAY_OFFSETS[di] === 1 || hitsDemo(date, si) ? null : DEMO_SEATS.find((x) => x.seat === k && x.slots.includes(si))
         if (demo) return { employee_no: demo.who[0], name: demo.who[1], dept_name: demo.who[2], knox_id: demo.who[3] }
         const n = (deptIdx * 3 + k) % JOB_INTERVIEWERS.length
         return interviewer(JOB_INTERVIEWERS[n], `K${2001 + n}`, p.dept[1])
@@ -205,7 +225,13 @@ function interviewRows() {
         return interviewer(EXEC_INTERVIEWERS[n][0], `K${1001 + n}`, EXEC_INTERVIEWERS[n][1])
       })),
     ]
-  })
+  })]
+}
+
+/** 면접 방의 시연 대본을 만들 때 쓰는 그 지원자의 견본 값: 직무와 연구 주제 */
+export function expSampleField(applicantId) {
+  const p = PEOPLE.find((x) => x.id === applicantId)
+  return p ? { duty: p.field[2], topic: p.field[3] } : { duty: '', topic: '' }
 }
 
 // ---- AI 리포트의 견본 글 ----

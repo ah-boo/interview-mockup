@@ -30,6 +30,25 @@ export const recruitmentApi = {
 
 export const interviewApi = {
   list: (params) => http.get('/interviews', params),
+  // 경력 면접 방의 질문(API 명세의 Question). 준비된 질문 · 예상 꼬리 질문 · 채택한 꼬리 질문이 한 목록이다
+  questions: (id) => http.get(`/interviews/${id}/questions`),
+  addQuestion: (id, body) => http.post(`/interviews/${id}/questions`, body), // { text, category }
+  patchQuestion: (questionId, body) => http.patch(`/questions/${encodeURIComponent(questionId)}`, body), // { asked }
+  // 면접 방의 내 메모(명세에 없는 제안. 개발팀 원본은 내 평가(my-evaluation)에 함께 저장했다)
+  myMemo: (id) => http.get(`/interviews/${id}/my-memo`), // { memo, savedAt }
+  saveMyMemo: (id, memo) => http.put(`/interviews/${id}/my-memo`, { memo }),
+}
+
+// 면접 방(API 명세 2.7 · 3장). 경로와 이름은 개발팀 원본과 같다
+export const roomApi = {
+  open: (interviewId) => http.post(`/interviews/${interviewId}/room`), // { id, interviewId, status(CREATED · LIVE · ENDED), startedAt, endedAt, endedBy }
+  get: (id) => http.get(`/rooms/${id}`),
+  start: (id) => http.post(`/rooms/${id}/start`), // 면접일이 아니면 409 INTERVIEW_NOT_TODAY
+  end: (id) => http.post(`/rooms/${id}/end`),
+  ticket: (id, audio) => http.post(`/rooms/${id}/ticket`, { audio }), // 면접 AI를 쓰지 않는 면접이면 409 LIVE_DISABLED
+  utterances: (id, afterSeq) => http.get(`/rooms/${id}/utterances`, { afterSeq }),
+  followUps: (id) => http.get(`/rooms/${id}/follow-ups`),
+  useFollowUp: (followUpId) => http.post(`/follow-ups/${followUpId}/use`),
 }
 
 // 에이전트(구분 · 유형 · 면접 종류마다 하나). API 명세에 아직 없는 제안이다(docs/dev-reference-v2.md 8절).

@@ -3,12 +3,13 @@
 // 가져온 곳: 기존 목업(interview-mockup-2026-w53.html)의 면접 후 화면 가운데 "보고서" 탭. 개발팀 원본 features/review/ReviewPage.vue 의 구성.
 // 바꾼 것(4차 미팅: 시스템 안의 평가 기능 제외):
 //   - 오른쪽 "내 평가"(항목별 점수, 종합 등급, 제출)를 뺐다. 그 자리에 메일 발송 상태를 둔다.
-//   - "준비된 질문은 도움이 됐나요?", 대화 기록 · 물은 질문 탭, 리포트 다시 만들기를 넣지 않았다(면접 방이 아직 없고, 리포트는 서버의 자동 작업이다).
+//   - "준비된 질문은 도움이 됐나요?", 대화 기록 · 물은 질문 탭, 리포트 다시 만들기를 넣지 않았다(리포트는 서버의 자동 작업이다).
+//   - 면접 방에서 적은 내 메모를 오른쪽 아래에 보여 준다(기존에는 내 평가의 메모 칸으로 이어졌다). 보기만 한다.
 //   - "보고서" → "리포트". 리포트 본문은 관리자의 면접 평가 상세와 같은 공통 부품(AiReportView)이 그린다.
 // 리포트 만들기와 메일 보내기는 서버의 자동 작업이다. 진행 중이면 3초마다 다시 읽어 저절로 바뀐다.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { CircleCheckBig, Clock, FileText, Mail, RefreshCw, TriangleAlert } from 'lucide-vue-next'
+import { CircleCheckBig, Clock, FileText, Mail, NotebookPen, RefreshCw, TriangleAlert } from 'lucide-vue-next'
 import InterviewHead from './InterviewHead.vue'
 import AiReportView from '@/components/AiReportView.vue'
 import CardHead from '@/components/CardHead.vue'
@@ -64,6 +65,7 @@ usePolling(load, { interval: 3000, when: () => done.value && (!settled(it.value.
           <div class="p-4"><AiReportView :report="it.report" :agent-name="agentLabel(it.agent)" /></div>
         </section>
 
+        <div class="space-y-4">
         <section class="card">
           <CardHead :icon="Mail" title="메일"><StatusBadge :map="MAIL_JOB" :value="m.status" /></CardHead>
           <div class="space-y-3 p-4">
@@ -86,6 +88,16 @@ usePolling(load, { interval: 3000, when: () => done.value && (!settled(it.value.
             <p class="text-[0.78rem] leading-snug text-faint">평가는 이 시스템에 입력하지 않습니다. 평가는 채용 시스템에서 합니다.</p>
           </div>
         </section>
+
+        <!-- 면접 방에서 적은 내 메모(나만 본다) -->
+        <section class="card">
+          <CardHead :icon="NotebookPen" title="내 메모"><span class="text-[0.82rem] text-faint">나만 봅니다</span></CardHead>
+          <div class="p-4">
+            <p v-if="it.myMemo" class="whitespace-pre-wrap text-[0.9rem] leading-relaxed">{{ it.myMemo }}</p>
+            <p v-else class="text-[0.88rem] text-faint">면접 방에서 적은 메모가 없습니다.</p>
+          </div>
+        </section>
+        </div>
       </div>
     </template>
   </div>
