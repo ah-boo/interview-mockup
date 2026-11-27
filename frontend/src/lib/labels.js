@@ -134,6 +134,20 @@ export const SYSTEM_STATUS = {
   DOWN: { label: '멈춤', tone: 'bad' },
 }
 
+// 면접위원 권한의 상태(명세에 없는 제안 값. 2026-11-27 사용자 결정: 면접 일정에 들어오면 저절로 주고, 마지막 면접일 + 3일이 만료일)
+// ACTIVE: 쓰는 중 / SOON: 만료일까지 3일 안(마지막 면접일이 지났거나 오늘) / REVOKED: 만료일이 지나 거둠 / NONE: 맡은 면접이 없어 받은 적이 없다
+export const GRANT_STATE = {
+  ACTIVE: { label: '사용 중', tone: 'ok' },
+  SOON: { label: '곧 만료', tone: 'warn' },
+  REVOKED: { label: '회수됨', tone: 'idle' },
+  NONE: { label: '맡은 면접 없음', tone: 'idle' },
+}
+// 권한을 준 곳(면접위원이 들어온 일정)
+export const GRANT_SOURCE = {
+  NEW_GRAD: { label: '신입 일정' },
+  EXPERIENCED: { label: '경력 일정' },
+}
+
 // 사용자 역할
 // tone 은 시스템 관리 > 사용자와 권한의 역할 배지 색이다(한 표에서 두 배지 모두 점이 있게 둘 다 색을 준다)
 export const ROLE = {

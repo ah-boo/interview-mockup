@@ -9,11 +9,11 @@
 //   - 면접위원마다 질문을 다시 만들 수 있다: 페르소나를 고르고, 이유를 고르거나 적는다(RegenerateDialog.vue. 2026-11-27 사용자 결정).
 //     다시 만든 질문은 내 화면에만 적용되고, "처음 질문으로" 되돌릴 수 있다. 사전 리포트 접기 단추는 같은 날 지웠다.
 //   - 신입 일정 파일에 면접 종류를 가르는 칸이 없어, 그 지원자의 유형에 등록된 면접 종류의 질문을 탭으로 모두 보여 준다(2026-11-27: 면접 종류는 유형마다 수와 이름이 다르다)(정해지면 하나만 보여 준다).
-//   - "면접 시작"을 누르면 질문과 꼬리 질문이 다른 화면 위에 늘 떠 있는 작은 창으로 뜬다(2026-11-27 사용자 결정. 기존 목업의 "질문 창"과 같은 방식. lib/floatWindow.js).
+//   - "면접 진행"(2026-11-27 사용자 지시로 "면접 시작"에서 바꿈. 신입은 진행 상태를 관리하지 않아 "시작"이 맞지 않는다)을 누르면 질문과 꼬리 질문이 다른 화면 위에 늘 떠 있는 작은 창으로 뜬다(2026-11-27 사용자 결정. 기존 목업의 "질문 창"과 같은 방식. lib/floatWindow.js).
 //     Knox 화면을 보면서도 질문이 가려지지 않는다. 시작 · 종료는 저장하지 않는다(신입은 상태를 관리하지 않는다). 창 안에서도 지원자를 넘길 수 있다.
 //     창에는 탭이 둘이다: 질문 / 사전 리포트(2026-11-27 사용자 결정 "팝업 안에서도 사전 리포트를 함께", "탭 방식").
 //     창에서 다른 지원자로 넘어가면 사전 리포트 탭이 먼저 나온다(2026-11-27 사용자 결정 "먼저 리포트를 확인하고 질문을 확인할 수 있도록").
-//   - 면접일이 지난 조(group.locked. 면접일 다음 날부터)는 볼 수만 있다: "면접 시작"과 "질문 다시 만들기" · "처음 질문으로"가 없다(2026-11-27 사용자 결정 "면접일이 지나면 막아야").
+//   - 면접일이 지난 조(group.locked. 면접일 다음 날부터)는 볼 수만 있다: "면접 진행"과 "질문 다시 만들기" · "처음 질문으로"가 없다(2026-11-27 사용자 결정 "면접일이 지나면 막아야").
 // 가져오지 않은 것: 내 메모, 진행 시간, 면접일 전에 시작하지 못하게 막는 것.
 // API는 명세에 없는 제안이다(api/index.js 의 myApi.newGradGroup · newGradGroupApplicant · regenerateNewGradQuestions · resetNewGradQuestions).
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
@@ -161,10 +161,11 @@ async function resetQuestions() {
   }
 }
 
-const last = computed(() => index.value === applicants.value.length - 1)
 const prev = () => index.value > 0 && pick(applicants.value[index.value - 1].applicantNo)
-const next = () => !last.value && pick(applicants.value[index.value + 1].applicantNo)
-// ---- 면접 시작 · 종료와 질문 창(항상 위 창) ----
+// 마지막 지원자에서 누르면 첫 번째 지원자로 돌아간다(2026-11-27 사용자 지시. 예전에는 마지막에서 "조 면접 마치기"로 바뀌었다)
+const next = () => applicants.value.length > 1 && pick(applicants.value[(index.value + 1) % applicants.value.length].applicantNo)
+const last = computed(() => index.value === applicants.value.length - 1)
+// ---- 면접 진행 · 종료와 질문 창(항상 위 창) ----
 // started 는 이 화면 안의 표시일 뿐이다. 저장하지 않는다(신입은 "면접 완료" 같은 상태를 관리하지 않는다)
 const started = ref(false)
 const float = shallowRef(null) // 떠 있는 질문 창 { win, root, alwaysOnTop }. 없으면 질문을 본문에 그린다
@@ -229,7 +230,9 @@ async function finish() {
             <button type="button" class="btn" @click="end"><Square :size="15" />면접 종료</button>
           </template>
           <span v-else-if="closed" class="flex items-center gap-1.5 text-[0.9rem] font-semibold text-faint"><Lock :size="15" />면접일이 지나 볼 수만 있습니다</span>
-          <button v-else type="button" class="btn btn-primary" :disabled="!applicants.length" title="시작하면 질문과 꼬리 질문이 다른 화면 위에 늘 떠 있는 작은 창으로 뜹니다" @click="start"><Play :size="16" />면접 시작</button>
+          <button v-else type="button" class="btn btn-primary" :disabled="!applicants.length" title="누르면 질문과 꼬리 질문이 다른 화면 위에 늘 떠 있는 작은 창으로 뜹니다" @click="start"><Play :size="16" />면접 진행</button>
+          <!-- 조 면접 마치기: 늘 보인다(2026-11-27 사용자 지시). 질문 창을 닫고 목록으로 돌아간다 -->
+          <button type="button" class="btn" title="질문 창을 닫고 신입 면접 목록으로 돌아갑니다" @click="finish"><Flag :size="15" />조 면접 마치기</button>
         </div>
       </div>
 
@@ -250,8 +253,7 @@ async function finish() {
           </div>
           <span class="text-[0.86rem] tabular-nums text-faint">{{ index + 1 }} / {{ applicants.length }}</span>
           <button type="button" class="btn btn-sm" :disabled="index === 0" @click="prev"><ArrowLeft :size="15" />이전 지원자</button>
-          <button v-if="!last" type="button" class="btn btn-primary btn-sm" @click="next">다음 지원자<ArrowRight :size="15" /></button>
-          <button v-else type="button" class="btn btn-primary btn-sm" @click="finish"><Flag :size="15" />조 면접 마치기</button>
+          <button type="button" class="btn btn-primary btn-sm" :disabled="applicants.length < 2" :title="last ? '첫 번째 지원자로 돌아갑니다' : ''" @click="next">다음 지원자<ArrowRight :size="15" /></button>
         </section>
 
         <div class="grid items-start gap-4 lg:grid-cols-[380px_minmax(0,1fr)]">
@@ -280,8 +282,7 @@ async function finish() {
             </div>
             <div class="flex gap-2">
               <button type="button" class="btn btn-sm flex-1 justify-center" :disabled="index === 0" @click="prev"><ArrowLeft :size="15" />이전 지원자</button>
-              <button v-if="!last" type="button" class="btn btn-primary btn-sm flex-1 justify-center" @click="next">다음 지원자<ArrowRight :size="15" /></button>
-              <button v-else type="button" class="btn btn-primary btn-sm flex-1 justify-center" @click="finish"><Flag :size="15" />조 면접 마치기</button>
+              <button type="button" class="btn btn-primary btn-sm flex-1 justify-center" :disabled="applicants.length < 2" :title="last ? '첫 번째 지원자로 돌아갑니다' : ''" @click="next">다음 지원자<ArrowRight :size="15" /></button>
             </div>
             <!-- 창 안의 탭: 질문 / 사전 리포트 -->
             <div class="flex border-b border-line" role="tablist" aria-label="창에서 볼 것">

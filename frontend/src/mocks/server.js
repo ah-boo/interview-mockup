@@ -16,7 +16,11 @@ const clone = (x) => JSON.parse(JSON.stringify(x))
 const db = {
   me: null,
   // 사용자. roleAt · roleBy: 역할을 정한 날과 정한 사람(시스템 관리 > 사용자와 권한)
-  users: D.users.map((u) => ({ ...u, roleAt: '2026-11-02T09:00:00', roleBy: '김서연' })),
+  users: [
+    ...D.users.map((u) => ({ ...u, roleAt: '2026-11-02T09:00:00', roleBy: '김서연' })),
+    // 지난 채용의 면접위원(견본). 마지막 면접일이 12일 전이라 권한이 회수됐다. 로그인하면 막힌다
+    { id: 8009, employeeNo: 'E1009', name: '배성훈', department: '공정개발팀', role: 'INTERVIEWER', jobCodes: [], roleAt: '2026-11-02T09:00:00', roleBy: '면접 일정', grant: (() => { const last = ymdAdd(todayYmd(), -12); return { newGradLast: last, experiencedLast: null, lastDate: last, expiresOn: ymdAdd(last, 3) } })() },
+  ],
   personas: clone(D.personas),
   aiModels: { tasks: clone(D.aiModelTasks), history: [] },
   bank: clone(D.questionBank),
@@ -57,6 +61,54 @@ const db = {
 let seq = 9000
 const nextId = () => ++seq
 
+// ---- 면접위원 권한(2026-11-27 사용자 결정) ----
+// 면접위원은 신입 일정 파일(면접위원 파일)이나 경력 채용 시스템의 면접 일정에 들어오면 사용자로 저절로 추가되고 권한을 받는다.
+// 만료일 = 그 사람이 맡은 면접 가운데 마지막 면접일 + 3일(신입 · 경력을 합쳐 가장 늦은 날). 만료일 하루까지 쓰고 다음 날 0시에 거둔다.
+// 일정을 다시 올리거나 다시 가져오면 일정에 든 사람의 만료일을 새로 계산한다. 일정에서 빠진 사람은 앞서 받은 만료일을 그대로 둔다(임의).
+// 관리자는 이 규칙을 받지 않는다(기한 없음). 목업은 읽을 때마다 계산한다. 실제로는 일정을 받을 때 저장하고, 매일 0시에 만료된 권한을 거둔다.
+const GRANT_DAYS = 3
+function todayYmd() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+function ymdAdd(ymd, n) {
+  const d = new Date(`${ymd}T00:00:00`)
+  d.setDate(d.getDate() + n)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const ymdDot = (ymd) => { const d = new Date(`${ymd}T00:00:00`); return `${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')} (${'일월화수목금토'[d.getDay()]})` }
+const ymdDiff = (a, b) => Math.round((new Date(`${b}T00:00:00`) - new Date(`${a}T00:00:00`)) / 86400000)
+/** 지금 일정(신입 · 경력)에 든 면접위원에게 권한을 주고 만료일을 맞춘다. 사용자로 없으면 더한다 */
+function syncGrants() {
+  const found = new Map() // 사번 → { name, department, NEW_GRAD: 마지막 날, EXPERIENCED: 마지막 날 }
+  const put = (no, name, department, track, date) => {
+    if (!no || !date) return
+    const g = found.get(no) || { name, department }
+    if (!g[track] || g[track] < date) g[track] = date
+    found.set(no, g)
+  }
+  scheduleGroups().forEach((g) => g.interviewers.forEach((m) => put(m.employeeNo, m.name, m.department, 'NEW_GRAD', g.date)))
+  exRows('exp_interview').forEach((r) => r.interviewers.forEach((v) => put(v.employee_no, v.name, v.dept_name, 'EXPERIENCED', r.interview_date)))
+  found.forEach((g, no) => {
+    let u = db.users.find((x) => x.employeeNo === no)
+    if (!u) {
+      u = { id: nextId(), employeeNo: no, name: g.name, department: g.department, role: 'INTERVIEWER', jobCodes: [], roleAt: new Date().toISOString(), roleBy: '면접 일정' }
+      db.users.push(u)
+    }
+    const last = [g.NEW_GRAD, g.EXPERIENCED].filter(Boolean).sort().pop()
+    u.grant = { newGradLast: g.NEW_GRAD || null, experiencedLast: g.EXPERIENCED || null, lastDate: last, expiresOn: ymdAdd(last, GRANT_DAYS) }
+  })
+}
+/** 면접위원의 권한(관리자는 null). state: ACTIVE | SOON(만료일까지 3일 안) | REVOKED(만료일이 지남) | NONE(맡은 면접 없음) */
+function grantView(u) {
+  if (u.role !== 'INTERVIEWER') return null
+  const g = u.grant
+  if (!g) return { state: 'NONE', sources: [] }
+  const left = ymdDiff(todayYmd(), g.expiresOn)
+  const sources = [g.newGradLast && 'NEW_GRAD', g.experiencedLast && 'EXPERIENCED'].filter(Boolean)
+  return { ...g, sources, daysLeft: left, state: left < 0 ? 'REVOKED' : left <= GRANT_DAYS ? 'SOON' : 'ACTIVE' }
+}
+
 /** 관리자가 아니면 403(백엔드의 ADMIN 전용 경로와 같게) */
 function adminOnly() {
   if (me().role !== 'ADMIN') throw new ApiError(403, 'FORBIDDEN', '관리자만 할 수 있습니다.')
@@ -83,7 +135,7 @@ const personaFields = (b) => ({
   fit: (b.fit || '').trim(), guard: (b.guard || '').trim(), tone: ['brand', 'ok', 'warn', 'bad', 'neutral'].includes(b.tone) ? b.tone : 'neutral',
 })
 /** 사용자 목록의 한 줄. me: 지금 로그인한 본인인가 */
-const userView = (u) => ({ id: u.id, employeeNo: u.employeeNo, name: u.name, department: u.department, role: u.role, roleAt: u.roleAt, roleBy: u.roleBy, me: u.id === me().id })
+const userView = (u) => ({ id: u.id, employeeNo: u.employeeNo, name: u.name, department: u.department, role: u.role, roleAt: u.roleAt, roleBy: u.roleBy, grant: grantView(u), me: u.id === me().id })
 const userRef = (id, matchedBy = 'JD') => {
   const u = D.users.find((x) => x.id === id)
   return { id: u.id, name: u.name, matchedBy }
@@ -584,10 +636,6 @@ function myExpInterviewView(r) {
 
 // ---- 면접위원 > 경력 > 면접 방 ----
 const EXP_FOLLOWUP_MAX = 2 // 질문 하나에 실시간 꼬리 질문을 자동으로 추천하는 횟수(임의. 기존 목업은 면접마다 정했는데 새 목업에는 정하는 곳이 아직 없다)
-const todayYmd = () => {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
 /** 그 면접의 방. 없으면 만든다 */
 function expRoomOf(r) {
   if (!db.expRooms.has(r.interview_id)) {
@@ -1293,8 +1341,16 @@ const routes = [
   ['POST', '/auth/dev-login', (_, { body }) => {
     const user = db.users.find((u) => u.employeeNo === body.employeeNo)
     if (!user) throw new ApiError(401, 'UNAUTHORIZED', '등록되지 않은 사번입니다.')
+    if (user.role === 'INTERVIEWER') {
+      // 목업: 면접위원이 처음 로그인하면 견본 일정을 채운다(seedForInterviewer). 그 일정으로 권한을 계산한다
+      seedForInterviewer()
+      syncGrants()
+      const g = grantView(user)
+      if (g.state === 'REVOKED') throw new ApiError(403, 'GRANT_EXPIRED', `면접위원 권한이 ${ymdDot(g.expiresOn)}에 끝났습니다. 관리자에게 문의해 주세요.`)
+      if (g.state === 'NONE') throw new ApiError(403, 'GRANT_NONE', '맡은 면접이 없어 면접위원 권한이 없습니다. 면접 일정에 들어가면 권한이 생깁니다.')
+    }
     db.me = user
-    return { accessToken: `mock.${user.id}`, refreshToken: `mock-r.${user.id}`, expiresIn: 1800, user }
+    return { accessToken: `mock.${user.id}`, refreshToken: `mock-r.${user.id}`, expiresIn: 1800, user: { ...user, grant: grantView(user) } }
   }],
   ['POST', '/auth/logout', () => null],
   ['GET', '/me', () => me()],
@@ -1557,7 +1613,6 @@ const routes = [
     const k = txt(params?.q).toLowerCase()
     const all = exRows('exp_interview').map((r) => expInterviewRow(r, now))
     let rows = all
-    if (params?.deptCode) rows = rows.filter((x) => x.applicant.applyDeptCode === params.deptCode)
     if (k) rows = rows.filter((x) => x.applicant.name.toLowerCase().includes(k) || x.applicant.applicantId.toLowerCase().includes(k))
     const days = new Map()
     rows.forEach((x) => days.set(x.date, (days.get(x.date) || 0) + 1))
@@ -1575,7 +1630,7 @@ const routes = [
       unscheduled: exRows('exp_applicant').filter((a) => !has.has(a.applicant_id)).map((a) => expApplicantRef(a.applicant_id)),
       applicantCount: exRows('exp_applicant').length,
       lastSync: db.expApplicantSync,
-      departments: expSyncView().departments,
+      interviewerCount: new Set(all.flatMap((x) => x.interviewers.map((v) => v.employeeNo))).size, // 권한을 준 면접위원 수
     }
   }],
   // 경력 면접 평가: 끝난 면접마다 AI 리포트와 메일 발송 작업의 상태
@@ -1911,7 +1966,10 @@ const routes = [
   // ---- 시스템 관리 > 사용자와 권한(명세에 없는 제안) ----
   ['GET', '/admin/users', () => {
     adminOnly()
-    return { items: db.users.map(userView) }
+    syncGrants()
+    // 관리자 먼저, 면접위원은 이름 순
+    const order = (u) => (u.role === 'ADMIN' ? 0 : 1)
+    return { items: [...db.users].sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name, 'ko')).map(userView) }
   }],
   ['GET', '/admin/users/lookup', (_, { params }) => {
     adminOnly()
@@ -1927,7 +1985,7 @@ const routes = [
     if (db.users.some((u) => u.employeeNo === no)) throw new ApiError(409, 'USER_EXISTS', '이미 등록된 사용자입니다.')
     const p = D.hrDirectory.find((x) => x.employeeNo === no)
     if (!p) throw new ApiError(404, 'HR_NOT_FOUND', '인사 정보에서 찾을 수 없는 사번입니다.')
-    if (!['ADMIN', 'INTERVIEWER'].includes(body.role)) throw new ApiError(400, 'ROLE_INVALID', '역할을 골라 주세요.')
+    if (body.role !== 'ADMIN') throw new ApiError(400, 'ROLE_INVALID', '면접위원은 면접 일정이 들어오면 저절로 추가됩니다. 여기서는 관리자만 추가합니다.')
     const u = { id: nextId(), ...p, role: body.role, jobCodes: [], roleAt: new Date().toISOString(), roleBy: me().name }
     db.users.push(u)
     return userView(u)

@@ -4,11 +4,12 @@
 // 바꾼 것:
 //   - 따로 된 "일정 다시 가져오기"가 없다. 지원자 정보를 가져오면 일정이 함께 들어온다(2026-11-27 사용자 말).
 //   - 질문 상태 열과 "3일 안에 질문이 준비되지 않은 면접" 경고를 뺐다. 질문 확인은 지원자 · 질문 탭에서 한다.
-//   - 줄을 눌러도 열리는 것이 없다(지원자 팝업은 지원자 · 질문 탭에 있다). 지원부서 고르기를 넣었다(4차 미팅: 경력은 사업부 단위).
+//   - 줄을 눌러도 열리는 것이 없다(지원자 팝업은 지원자 · 질문 탭에 있다). 지원부서 고르기는 넣었다가 뺐다(2026-11-27 사용자 지시).
+//   - 들어오면 오늘 날짜 탭이 골라져 있다. 오늘 면접이 없으면 전체(2026-11-27 사용자 지시).
 // 면접 일정의 값(면접일, 시간, 장소, 면접위원)은 받은 경력 DB 구조에 없는 제안 값이다(api/index.js 의 experiencedApi.schedule).
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { CalendarCheck, CalendarDays, CircleCheckBig, CircleOff, TriangleAlert, UserX } from 'lucide-vue-next'
+import { CalendarCheck, CalendarDays, CircleCheckBig, CircleOff, ShieldCheck, TriangleAlert, UserX } from 'lucide-vue-next'
 import ExperiencedHead from './ExperiencedHead.vue'
 import CardHead from '@/components/CardHead.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -25,28 +26,30 @@ import { APPLICANT_TYPE, INTERVIEW_STATUS, kindName, labelOf } from '@/lib/label
 
 const ui = useUi()
 const router = useRouter()
-const data = ref(null) // { items, days[{ date, count }], total, byType, unscheduled, applicantCount, lastSync, departments }
+const data = ref(null) // { items, days[{ date, count }], total, byType, unscheduled, applicantCount, lastSync, interviewerCount }
+const pad = (n) => String(n).padStart(2, '0')
+const now = new Date()
+const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 const q = ref('')
-const dept = ref('')
-const date = ref('')
+const date = ref(today) // 처음에는 오늘. 오늘 면접이 없으면 아래 load 가 전체로 돌린다
 
 async function load() {
-  data.value = await experiencedApi.schedule({ q: q.value.trim(), deptCode: dept.value, date: date.value })
+  data.value = await experiencedApi.schedule({ q: q.value.trim(), date: date.value })
   // 거른 뒤에 고른 날이 없어졌으면 전체로 돌아간다
   if (date.value && !data.value.days.some((d) => d.date === date.value)) date.value = ''
 }
 onMounted(() => load().catch((e) => ui.fail(e)))
-watch([q, dept, date], () => load().catch((e) => ui.fail(e)))
+watch([q, date], () => load().catch((e) => ui.fail(e)))
 
 const synced = computed(() => !!data.value?.lastSync)
-const filtered = computed(() => !!q.value.trim() || !!dept.value || !!date.value)
+const filtered = computed(() => !!q.value.trim() || !!date.value)
 // 날짜 글자("2026-11-30")를 그날의 시각으로 바꿔 요일을 얻는다
 const dayLabel = (d) => md(`${d}T00:00:00`)
 const longDay = (d) => {
   const x = new Date(`${d}T00:00:00`)
   return `${x.getMonth() + 1}월 ${x.getDate()}일 (${'일월화수목금토'[x.getDay()]})`
 }
-const dayTabs = computed(() => [{ value: '', label: '전체' }, ...(data.value?.days || []).map((d) => ({ value: d.date, label: dayLabel(d.date) }))])
+const dayTabs = computed(() => [{ value: '', label: '전체' }, ...(data.value?.days || []).map((d) => ({ value: d.date, label: d.date === today ? `${dayLabel(d.date)} 오늘` : dayLabel(d.date) }))])
 // 날짜마다 묶는다(서버가 날짜 · 시각 순으로 준다)
 const groups = computed(() => {
   const map = new Map()
@@ -73,10 +76,6 @@ const stats = computed(() => [
       <section class="card min-w-0">
         <div class="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
           <SearchBox v-model="q" placeholder="이름 또는 지원자ID" />
-          <select v-model="dept" class="input h-9 w-[170px] text-[0.9rem]" aria-label="지원부서" :title="data?.departments.find((d) => d.code === dept)?.name || ''" :disabled="!data?.departments.length">
-            <option value="">지원부서 전체</option>
-            <option v-for="d in data?.departments || []" :key="d.code" :value="d.code">{{ d.name }}</option>
-          </select>
           <span class="ml-auto pr-1 text-[0.88rem] tabular-nums text-faint">{{ data?.items.length ?? 0 }}건</span>
         </div>
         <!-- 면접일 탭은 날이 많아 도구 줄 아래 한 줄을 따로 쓴다. 넘치면 옆으로 민다 -->
@@ -124,7 +123,7 @@ const stats = computed(() => [
             <template #icon><CalendarDays :size="22" /></template>
             <button type="button" class="btn btn-primary" @click="router.push({ name: 'experienced' })">지원자 · 질문 탭으로</button>
           </EmptyState>
-          <EmptyState v-else-if="filtered" title="찾는 면접 일정이 없습니다" hint="이름이나 지원자ID, 지원부서, 면접일을 다시 확인해 주세요.">
+          <EmptyState v-else-if="filtered" title="찾는 면접 일정이 없습니다" hint="이름이나 지원자ID, 면접일을 다시 확인해 주세요.">
             <template #icon><CalendarDays :size="22" /></template>
           </EmptyState>
           <EmptyState v-else title="채용 시스템에 등록된 면접 일정이 없습니다" hint="채용 시스템에 일정을 등록한 뒤 지원자 정보를 다시 가져와 주세요.">
@@ -149,6 +148,7 @@ const stats = computed(() => [
               </li>
             </ul>
             <p v-if="synced && data.kindMissing" class="flex items-start gap-2 text-[0.84rem] leading-snug text-bad"><TriangleAlert :size="15" class="mt-0.5 shrink-0" />면접 종류 코드와 맞는 면접 종류가 없는 일정이 {{ data.kindMissing }}건 있습니다. 그 면접의 면접위원에게는 질문이 보이지 않습니다. 에이전트 관리에서 그 코드의 면접 종류를 더하거나 사용 여부를 켜 주세요.</p>
+            <p v-if="synced && data.interviewerCount" class="flex items-start gap-2 text-[0.86rem] leading-snug text-sub"><ShieldCheck :size="15" class="mt-0.5 shrink-0 text-ok" />면접위원 {{ data.interviewerCount }}명에게 권한을 주었습니다. 만료일은 각자 마지막 면접일 + 3일입니다.</p>
             <p v-if="synced" class="text-[0.86rem] tabular-nums text-sub">마지막으로 가져온 때 {{ mdhm(data.lastSync.at) }} · {{ data.lastSync.by }}</p>
             <p class="text-[0.78rem] leading-snug text-faint">면접의 상태(예정 · 진행 중 · 완료)는 면접 시간으로 정합니다.</p>
           </div>

@@ -29,6 +29,14 @@ const allNav = [
   { to: { name: 'iv-newgrad' }, label: '신입', icon: GraduationCap, match: ['iv-newgrad', 'group-room'], interviewer: true },
   { to: { name: 'iv-experienced' }, label: '경력', icon: Briefcase, match: ['iv-experienced', 'prep', 'room', 'review'], interviewer: true },
 ]
+// 면접위원의 권한 만료일(로그인할 때 받은 값). 관리자는 없다
+const grantUntil = computed(() => {
+  const e = auth.user?.grant?.expiresOn
+  if (!e) return ''
+  const d = new Date(`${e}T00:00:00`)
+  return `${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')} (${'일월화수목금토'[d.getDay()]})`
+})
+const grantTip = computed(() => (grantUntil.value ? `면접위원 권한은 맡은 마지막 면접일 3일 뒤인 ${grantUntil.value}까지입니다. 그다음 날 0시에 회수됩니다.` : ''))
 const nav = computed(() => allNav.filter((item) => (!item.admin || auth.isAdmin) && (!item.interviewer || !auth.isAdmin)))
 const active = (item) => item.match.includes(route.name)
 
@@ -75,7 +83,7 @@ async function logout() {
             <span class="flex h-8 w-8 items-center justify-center rounded-full bg-sunken text-[0.86rem] font-bold text-sub">{{ initials(auth.user?.name) }}</span>
             <div class="leading-tight">
               <p class="text-[0.9rem] font-semibold">{{ auth.user?.name }}</p>
-              <p class="text-[0.76rem] text-faint">{{ auth.user?.department }} · {{ labelOf(ROLE, auth.user?.role) }}</p>
+              <p class="text-[0.76rem] text-faint" :title="grantTip">{{ auth.user?.department }} · {{ labelOf(ROLE, auth.user?.role) }}<template v-if="grantUntil"> · {{ grantUntil }}까지</template></p>
             </div>
           </div>
         </div>

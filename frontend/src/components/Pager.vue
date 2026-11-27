@@ -1,5 +1,5 @@
 <script setup>
-// 목록 아래의 쪽 넘기기. 서버가 쪽 단위로 주는 목록에 쓴다. page 는 0부터. 한 쪽에 다 들어오면 건수만 보여 준다.
+// 목록 아래의 쪽 넘기기. 서버가 쪽 단위로 주는 목록에 쓴다(사용자와 권한은 화면에서 나눈다). page 는 0부터. 한 쪽에 다 들어오면 건수만 보여 준다.
 import { computed } from 'vue'
 import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
 

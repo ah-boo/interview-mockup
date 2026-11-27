@@ -220,6 +220,7 @@ function uploaded({ ok = 1, failed = 0 } = {}) {
           <span v-if="t.upload" class="ml-1.5 tabular-nums text-sub">{{ t.upload.rows }}행 · {{ mdhm(t.upload.uploadedAt) }}</span>
           <span v-else class="ml-1.5 text-faint">올리지 않음</span>
         </span>
+        <span v-if="data.summary?.interviewers" class="whitespace-nowrap" title="면접위원 파일에 든 사람은 저절로 면접위원으로 추가되고 권한을 받습니다. 만료일은 각자 마지막 면접일 + 3일이고, 그다음 날 0시에 회수됩니다"><span class="font-semibold">면접위원 권한</span> <span class="tabular-nums text-sub">{{ data.summary.interviewers }}명 · 각자 마지막 면접일 + 3일까지</span></span>
         <span v-if="uploadedCount === 1" class="flex items-center gap-1.5 text-warn"><TriangleAlert :size="15" />파일 1개를 아직 올리지 않았습니다</span>
         <span v-if="data.summary?.unknownApplicants" class="flex items-center gap-1.5 text-warn"><TriangleAlert :size="15" />지원자 목록에 없는 접수번호 {{ data.summary.unknownApplicants }}명</span>
         <span v-if="edited" class="whitespace-nowrap text-sub" title="일정 파일을 올린 뒤 이 화면에서 고친 횟수입니다"><span class="font-semibold">화면에서 고침</span> <span class="tabular-nums">{{ edited.edits }}번 · {{ mdhm(edited.editedAt) }} · {{ edited.editedBy }}</span></span>
