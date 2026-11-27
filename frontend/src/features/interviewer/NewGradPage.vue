@@ -85,12 +85,10 @@ const open = (applicantNo) => router.push({ name: 'group-room', params: { code: 
           <div class="min-w-[150px] border-r border-line pr-5">
             <p class="label">{{ when(g) }}</p>
             <p class="text-[1.7rem] font-bold leading-tight tabular-nums tracking-[-0.03em]" :class="isPast(g) ? 'text-faint' : ''">{{ dayLabel(g.date) }}</p>
-            <p class="text-[0.84rem] text-sub">{{ g.half || '시간 없음' }}</p>
           </div>
           <div class="min-w-0 flex-1">
             <div class="mb-1 flex flex-wrap items-center gap-2">
               <TrackBadge track="NEW_GRAD" />
-              <span class="badge" :class="g.myCategory === '위원장' ? 'tone-brand' : ''">내 구분 · {{ g.myCategory || '위원' }}</span>
             </div>
             <p class="truncate text-[1.3rem] font-bold tracking-tight">{{ g.groupCode }} 조 <span class="text-[1rem] font-medium text-sub">지원자 {{ g.applicants.length }}명</span></p>
             <p class="mt-0.5 flex items-center gap-1.5 text-[0.9rem] text-sub"><Users :size="15" />면접위원 {{ g.interviewers.map((x) => x.name).join(', ') }}</p>
@@ -136,7 +134,7 @@ const open = (applicantNo) => router.push({ name: 'group-room', params: { code: 
                 <CalendarDays :size="16" class="shrink-0 text-faint" />
                 <span class="min-w-0 flex-1">
                   <span class="block truncate font-semibold tabular-nums">{{ dayLabel(x.date) }}<span v-if="isToday(x)" class="ml-1.5 text-[0.78rem] font-semibold text-brand">오늘</span></span>
-                  <span class="text-[0.82rem] text-faint">{{ x.half || '시간 없음' }} · 지원자 {{ x.applicants.length }}명</span>
+                  <span class="text-[0.82rem] text-faint">지원자 {{ x.applicants.length }}명</span>
                 </span>
                 <span class="text-[0.9rem] font-semibold tabular-nums" :class="x.groupCode === picked ? 'text-brand' : 'text-sub'">{{ x.groupCode }} 조</span>
               </button>

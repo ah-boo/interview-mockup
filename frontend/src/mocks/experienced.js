@@ -189,6 +189,8 @@ function demoSlot() {
   const start = Math.min(22 * 60 + 50, Math.ceil((d.getHours() * 60 + d.getMinutes() + 30) / 10) * 10)
   return { date: ymd(d.getFullYear(), d.getMonth() + 1, d.getDate()), start, end: start + 60 }
 }
+// 견본 면접위원 셋이 신입 평가위원조에 들어가는 날(오늘에서 평일로 며칠인가): 지난 평일(A1 조)과 나흘 뒤(F9 조). 그날은 경력 면접에 넣지 않는다
+const NG_DEMO_OFFSETS = [-1, 4]
 const plusHour = (hm) => `${String(Number(hm.slice(0, 2)) + 1).padStart(2, '0')}${hm.slice(2)}`
 const interviewer = (name, no, dept) => ({ employee_no: no, name, dept_name: dept, knox_id: `iv${no.slice(1)}` })
 
@@ -215,7 +217,7 @@ function interviewRows() {
     return [
       row('JOB', si, `A동 30${(di % 3) + 1}호`, [0, 1, 2].map((k) => {
         // 다음 평일은 신입 견본에서 이 셋이 A1 조에 들어가는 날이다. 같은 날 두 곳에 들어가지 않게 그날은 넣지 않는다
-        const demo = DAY_OFFSETS[di] === 1 || hitsDemo(date, si) ? null : DEMO_SEATS.find((x) => x.seat === k && x.slots.includes(si))
+        const demo = NG_DEMO_OFFSETS.includes(DAY_OFFSETS[di]) || hitsDemo(date, si) ? null : DEMO_SEATS.find((x) => x.seat === k && x.slots.includes(si))
         if (demo) return { employee_no: demo.who[0], name: demo.who[1], dept_name: demo.who[2], knox_id: demo.who[3] }
         const n = (deptIdx * 3 + k) % JOB_INTERVIEWERS.length
         return interviewer(JOB_INTERVIEWERS[n], `K${2001 + n}`, p.dept[1])

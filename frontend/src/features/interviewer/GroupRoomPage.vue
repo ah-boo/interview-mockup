@@ -206,7 +206,7 @@ async function finish() {
       <div class="flex flex-wrap items-end justify-between gap-3">
         <div class="min-w-0">
           <h1 class="h-page flex flex-wrap items-center gap-2">{{ group.groupCode }} 조 면접 <TrackBadge track="NEW_GRAD" /></h1>
-          <p class="text-[0.9rem] text-sub">{{ dayLabel(group.date) }} · {{ group.half || '시간 없음' }} · 면접위원 {{ group.interviewers.map((x) => x.name).join(', ') }}</p>
+          <p class="text-[0.9rem] text-sub">{{ dayLabel(group.date) }} · 면접위원 {{ group.interviewers.map((x) => x.name).join(', ') }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <template v-if="started">

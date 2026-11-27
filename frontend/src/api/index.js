@@ -106,7 +106,13 @@ export const newGradApi = {
   regenerateCheckQuestions: () => http.post('/new-grad/questions/regenerate-check'), // 확인이 필요한 지원자 모두 → { applicants, sets }
   scheduleFiles: () => http.get('/new-grad/schedule-files'),
   uploadScheduleFile: (kind, file) => http.upload('/new-grad/schedule-files', fileForm({ kind }, file)),
-  schedule: () => http.get('/new-grad/schedule'),
+  schedule: () => http.get('/new-grad/schedule'), // { items[조: groupCode, date, locked(면접일이 지나 고칠 수 없는가), applicants, interviewers], summary }
+  // 면접 일정을 화면에서 고치기(면접일이 지난 조는 409 SCHEDULE_LOCKED)
+  scheduleMembers: (q, groupCode) => http.get('/new-grad/schedule/members', { q, groupCode }), // 넣을 면접위원 찾기 → { items[{ employeeNo, name, department, knoxId, sameDay[같은 날 들어 있는 다른 조] }] }
+  scheduleApplicants: (q, groupCode) => http.get('/new-grad/schedule/applicants', { q, groupCode }), // 넣을 지원자 찾기 → { items[{ applicantNo, name, jobCategory, …, groupCode(지금 조 | null), order, locked }] }
+  saveScheduleGroup: (groupCode, body) => http.put(`/new-grad/schedule/groups/${encodeURIComponent(groupCode)}`, body), // { interviewers[{ employeeNo }], applicants[접수번호] } → 고친 조
+  // 엑셀 내려받기: 올리는 양식과 같은 열. date 가 없으면 전체. 목업은 줄({ files[{ kind, fileName, columns, rows }] })을 받아 화면에서 엑셀 파일로 만든다(실제로는 서버가 파일을 준다)
+  scheduleExport: (date) => http.get('/new-grad/schedule/export', date ? { date } : {}),
 }
 
 // 시스템 상태(API 명세 2.13)
@@ -141,7 +147,7 @@ export const miscApi = {
 
 // 면접위원 화면: 내가 들어가는 면접(명세에 없는 제안). 서버가 로그인한 사람으로 거른다
 export const myApi = {
-  newGradGroups: () => http.get('/me/new-grad/groups'), // { items[{ groupCode, date, half, myCategory, interviewers, applicants }] }
+  newGradGroups: () => http.get('/me/new-grad/groups'), // { items[{ groupCode, date, interviewers, applicants }] }
   newGradGroup: (code) => http.get(`/me/new-grad/groups/${encodeURIComponent(code)}`), // 조 하나(조 면접 화면)
   newGradGroupApplicant: (code, applicantNo) => http.get(`/me/new-grad/groups/${encodeURIComponent(code)}/applicants/${applicantNo}`), // { applicant, brief, interviews[{ interviewType, agent, questions }] }
   // 조 면접에서 그 지원자의 질문을 나만 다시 만든다. body: { interviewType, personaId(null 이면 페르소나 없이), reasons[이유 키], note(직접 쓴 글) }. 답은 위와 같은 모양

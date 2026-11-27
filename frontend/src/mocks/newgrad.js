@@ -170,19 +170,23 @@ const BUILDERS = {
 export const sampleRows = (table) => (BUILDERS[table] ? BUILDERS[table]() : [])
 
 // ---- 면접 일정 ----
-/** 오늘에서 n번째 평일(1 = 다음 평일)의 날짜 "YYYY-MM-DD" */
+/** 오늘에서 평일로 n일 떨어진 날의 날짜 "YYYY-MM-DD"(1 = 다음 평일, 0 = 오늘, -1 = 지난 평일) */
 function bizDay(n) {
   const d = new Date()
-  let left = n
+  let left = Math.abs(n)
   while (left > 0) {
-    d.setDate(d.getDate() + 1)
+    d.setDate(d.getDate() + Math.sign(n))
     if (d.getDay() !== 0 && d.getDay() !== 6) left -= 1
   }
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 // 평가위원조: 면접일마다 글자가 다르다(첫날 A1~A9, 다음 날 B1~B9 … 열흘째 J1~J9). 면접일 10일, 하루 9조(2026-11-26 사용자 결정).
-// 지원자 450명을 하루 45명씩 나눈다. 조마다 5명이다(사람 수가 딱 나누어지지 않으면 앞쪽 조가 한 명씩 더 받는다). 1~5조는 오전, 6~9조는 오후
+// 첫날(A)은 지난 평일, 둘째 날(B)은 오늘, 나머지는 앞으로 여드레다. 면접 일정 탭에서 "지난 조는 고칠 수 없고 오늘의 조는 고칠 수 있다"를 볼 수 있게
+// 2026-11-27에 옮겼다(그 전에는 열흘이 모두 다음 평일부터였다).
+const FIRST_DAY_OFFSET = -1
+// 지원자 450명을 하루 45명씩 나눈다. 조마다 5명이다(사람 수가 딱 나누어지지 않으면 앞쪽 조가 한 명씩 더 받는다).
+// 시간(오전 · 오후)은 조가 아니라 지원자마다의 값이다(2026-11-27 사용자 설명): 한 조 안에서 순번 1~3은 오전, 4번부터는 오후로 둔다. 화면에는 내지 않고 엑셀에만 나온다
 const DAYS = 10
 const GROUPS_PER_DAY = 9
 const LETTERS = 'ABCDEFGHIJ'
@@ -196,14 +200,14 @@ function slotOf(i) {
   const big = EXTRA * (BASE + 1) // 한 명 더 받는 조들에 들어가는 인원
   const g = r < big ? Math.floor(r / (BASE + 1)) : EXTRA + Math.floor((r - big) / BASE)
   const order = r < big ? (r % (BASE + 1)) + 1 : ((r - big) % BASE) + 1
-  return [`${LETTERS[day]}${g + 1}`, order, day + 1, g < 5 ? '오전' : '오후']
+  return [`${LETTERS[day]}${g + 1}`, order, day + 1, order <= 3 ? '오전' : '오후']
 }
 
 /** 지원자 일정 파일의 행: 번호, 이름, 접수번호, 부문, 직군, 전공계열, 평가위원조, 평가조(순번), 면접일자, 시간 */
 export function scheduleApplicantRows() {
   return PEOPLE.map((p, i) => {
     const [group, order, day, half] = slotOf(i)
-    return { no: i + 1, name: p[1], applicant_no: p[0], division: p[3], job_category: p[5], major_field: p[6], group_code: group, order_no: order, interview_date: bizDay(day), half }
+    return { no: i + 1, name: p[1], applicant_no: p[0], division: p[3], job_category: p[5], major_field: p[6], group_code: group, order_no: order, interview_date: bizDay(day - 1 + FIRST_DAY_OFFSET), half }
   })
 }
 
@@ -223,6 +227,14 @@ const MEMBERS = Array.from({ length: MEMBER_COUNT }, (_, i) => {
 })
 const MEMBERS_PER_GROUP = 3
 
+// 엑셀 파일의 열(올리는 양식과 내려받는 양식이 같다). [열 이름, 값의 키]. 면접위원 파일의 직급명 칸은 양식에만 있고 값은 비워 둔다.
+// 면접위원 파일의 구분 칸: 위원장 · 위원 구분은 없다(2026-11-27 사용자 지시). 칸은 고객 양식에 있으므로 읽은 값을 그대로 두었다가 내려받을 때 돌려주기만 하고,
+// 화면에 내지 않고 고치지도 않는다. 견본은 빈칸이다
+export const SCHEDULE_COLUMNS = {
+  APPLICANT: [['번호', 'no'], ['이름', 'name'], ['접수번호', 'applicant_no'], ['부문', 'division'], ['직군', 'job_category'], ['전공계열', 'major_field'], ['평가위원조', 'group_code'], ['평가조', 'order_no'], ['면접일자', 'interview_date'], ['시간', 'half']],
+  INTERVIEWER: [['번호', 'no'], ['평가위원조', 'group_code'], ['평가위원번호', 'member_no'], ['평가위원아이디', 'member_id'], ['구분', 'category'], ['사번', 'employee_no'], ['이름', 'name'], ['생년월일', 'birth_date'], ['회사명', 'company'], ['부서명', 'department'], ['직급명', ''], ['최종로그아웃', 'last_logout'], ['마감여부', 'closed'], ['녹스아이디', 'knox_id']],
+}
+
 /** 면접위원 파일의 행: 번호, 평가위원조, 평가위원번호, 평가위원아이디, 구분, 사번, 이름, 생년월일, 회사명, 부서명, 최종로그아웃, 마감여부, 녹스아이디(파일의 직급명 칸은 읽지 않는다) */
 export function scheduleInterviewerRows() {
   let no = 0
@@ -233,7 +245,7 @@ export function scheduleInterviewerRows() {
       for (let k = 0; k < MEMBERS_PER_GROUP; k += 1) {
         // 하루에 한 사람은 한 조에만 든다. 날이 바뀌면 조가 달라진다
         const x = MEMBERS[(g * MEMBERS_PER_GROUP + k + day * 7) % MEMBER_COUNT]
-        rows.push({ no: ++no, group_code: group, member_no: k + 1, member_id: `${group}-${k + 1}`, category: k === 0 ? '위원장' : '위원', employee_no: x[0], name: x[1], birth_date: '', company: '삼성전자', department: x[2], last_logout: '', closed: 'N', knox_id: x[3] })
+        rows.push({ no: ++no, group_code: group, member_no: k + 1, member_id: `${group}-${k + 1}`, category: '', employee_no: x[0], name: x[1], birth_date: '', company: '삼성전자', department: x[2], last_logout: '', closed: 'N', knox_id: x[3] })
       }
     }
   }
