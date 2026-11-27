@@ -19,9 +19,22 @@ export const APPLICANT_TYPE = {
   CAREER_MASTER: { label: '기업경력+석사' },
 }
 
+// short: 좁은 칸(목록의 질문 배지)에 쓰는 줄인 이름
 export const INTERVIEW_TYPE = {
-  PERSONALITY: { label: '인성 면접' },
-  JOB: { label: '직무 면접' },
+  PERSONALITY: { label: '인성 면접', short: '인성' },
+  JOB: { label: '직무 면접', short: '직무' },
+}
+
+// 질문 생성 결과(지원자 × 면접 종류. 명세에 없는 제안 값). 정상이 아닌 넷(개수 부족 · 대체 질문 · 실패 · 만들기 전)을 묶어 "확인 필요"라고 부른다.
+// NONE · SKIPPED 의 tone 'idle' 은 main.css 에 없는 이름이라 회색 점이 나온다(한 칸에서 점 있는 배지와 없는 배지를 섞지 않는다)
+export const QUESTION_RESULT = {
+  OK: { label: '정상', tone: 'ok' },
+  SHORT: { label: '개수 부족', tone: 'warn' },
+  FALLBACK: { label: '대체 질문', tone: 'warn' },
+  FAILED: { label: '실패', tone: 'bad' },
+  NONE: { label: '만들기 전', tone: 'idle' },
+  RUNNING: { label: '만드는 중', tone: 'brand' },
+  SKIPPED: { label: '만들지 않음', tone: 'idle' },
 }
 
 export const INTERVIEW_MODE = {

@@ -44,6 +44,8 @@ const db = {
   expRooms: new Map(),
   // 경력 면접 방의 내 메모: "면접 id:사번" → { memo, savedAt }
   expMemo: new Map(),
+  // 질문 다시 만들기 작업: "구분:지원자 번호:면접 종류" → { round(몇 번째 다시 만들기), startedAt, runMs, by }. 끝나는 때(startedAt + runMs)가 지나면 다시 만든 질문이 나온다
+  questionJobs: new Map(),
 }
 let seq = 9000
 const nextId = () => ++seq
@@ -334,6 +336,7 @@ function myExpInterviewView(r) {
   const persona = db.personas.find((p) => p.id === personaId && p.enabled) || null
   const rewrite = (persona && PERSONA_REWRITE[persona.id]) || null
   const mine = r.interviewers.findIndex((v) => v.employee_no === me().employeeNo)
+  const qset = questionSet('EXPERIENCED', r.applicant_id, expApplicantRef(r.applicant_id).applicantType, r.interview_type)
   return {
     ...row, agent: body.agent,
     brief: expBrief(r.applicant_id),
@@ -345,7 +348,9 @@ function myExpInterviewView(r) {
     myMemo: db.expMemo.get(myPersonaKey(r))?.memo || '',
     // 면접이 시작되면(진행 중 · 완료) 페르소나를 바꿀 수 없다
     personaLocked: row.status !== 'SCHEDULED',
-    questions: a && a.enabled ? sampleQuestions(a, Number(r.applicant_id.slice(-4))).map((q) => ({ ...q, baseText: q.text, text: rewrite ? rewrite(q.text) : q.text, rewritten: !!rewrite })) : [],
+    // 준비된 질문: 관리자 화면(경력 > 지원자 · 질문)의 생성 결과와 같은 것이다. 만들지 못했으면 비어 있고 questionNote 에 까닭이 온다
+    questions: qset.questions.map((q) => ({ ...q, baseText: q.text, text: rewrite ? rewrite(q.text) : q.text, rewritten: !!rewrite })),
+    questionNote: questionNote(qset),
     // 끝난 면접에만: AI 리포트와 내게 보내는 메일
     report: row.status === 'DONE' ? body.report : null,
     myMail: row.status === 'DONE' ? jobView(s.mails[mine]) : null,
@@ -478,15 +483,18 @@ function ngApplicantView(code, no) {
     interviews: ['PERSONALITY', 'JOB'].map((interviewType) => {
       const a = db.agents.find((x) => x.track === 'NEW_GRAD' && x.applicantType === applicantType && x.interviewType === interviewType)
       const agent = a ? { id: a.id, track: a.track, applicantType: a.applicantType, interviewType: a.interviewType, enabled: a.enabled, liveEnabled: a.liveEnabled } : null
-      if (!a || !a.enabled) return { interviewType, agent, questions: [], regen: null }
+      if (!a || !a.enabled) return { interviewType, agent, questions: [], regen: null, note: '' }
       const mine = db.ngMyQuestions.get(ngMyQuestionKey(code, no, interviewType))
-      if (!mine) return { interviewType, agent, questions: sampleQuestions(a, row.order), regen: null }
+      // 처음 질문: 관리자 화면(신입 > 지원자 · 질문)의 생성 결과와 같은 것이다
+      const qset = questionSet('NEW_GRAD', no, applicantType, interviewType)
+      if (!mine) return { interviewType, agent, questions: qset.questions, regen: null, note: questionNote(qset) }
       // 다시 만든 질문: 견본은 질문 유형을 고르는 자리를 옮겨 다른 묶음이 나오게 하고, 페르소나의 표현을 입힌다
       const persona = db.personas.find((p) => p.id === mine.personaId && p.enabled) || null
       const rewrite = (persona && PERSONA_REWRITE[persona.id]) || null
       return {
         interviewType, agent,
-        questions: sampleQuestions(a, row.order + mine.round * 2 + 1).map((q) => ({ ...q, text: rewrite ? rewrite(q.text) : q.text })),
+        note: '',
+        questions: sampleQuestions(a, Number(no.slice(-4)) + 7 + mine.round * 2).map((q) => ({ ...q, text: rewrite ? rewrite(q.text) : q.text })),
         regen: { personaId: persona ? persona.id : null, personaName: persona ? persona.name : '', personaTone: persona ? persona.tone : 'neutral', reasons: mine.reasons, note: mine.note, at: mine.at, round: mine.round },
       }
     }),
@@ -543,18 +551,170 @@ function ngBrief(applicantNo) {
   }
 }
 /** 그 에이전트의 질문 유형으로 만든 질문 견본. 우선순위 순으로 보되, 지원자에 따라 몇 개를 건너뛰어(조건에 맞지 않는 것처럼) 사람마다 조금씩 다르게 한다 */
-function sampleQuestions(a, seed) {
+function sampleQuestions(a, seed, onlyFallback = false) {
   const names = Object.fromEntries([...NG.APPLICANT_TABLES, ...EX.EXP_TABLES].map((t) => [t.key, t.name]))
   const types = prepOf(a).items.map((t, i) => ({ ...t, priority: i + 1 })).filter((t) => t.enabled).filter((t) => (seed + t.priority) % 4 !== 3)
   return types.slice(0, NG_QUESTION_COUNT).map((t, i) => {
     const lines = t.examples.split('\n').map((s) => s.trim()).filter(Boolean)
-    const fallback = !lines.length
+    const fallback = onlyFallback || !lines.length
     return {
-      id: `${a.id}-${t.id}`, order: i + 1, text: fallback ? t.fallback : lines[0], followUps: lines.slice(1, 3),
+      id: `${a.id}-${t.id}`, order: i + 1, text: fallback ? t.fallback : lines[0], followUps: fallback ? [] : lines.slice(1, 3),
       typeName: t.name, priority: t.priority, basis: [...new Set(t.conditions.map((c) => names[c.source] || c.source))], fallback,
     }
   }).filter((q) => q.text)
 }
+
+// ---- 질문 생성 결과(지원자 × 면접 종류). 신입 · 경력이 같이 쓴다 ----
+// 질문은 화면에서 누르는 일이 아니라 정해진 때에 도는 자동 작업이 한꺼번에 만든다(2026-11-27 사용자 결정). 화면에서는 결과를 보고, 필요한 지원자만 다시 만든다.
+// 목업은 지원자 번호로 몇 명에게 문제(실패 · 대체 질문 · 개수 부족 · 만들기 전)를 정해 두고, 다시 만들면 몇 초 뒤에 정상으로 바뀐다.
+const QUESTION_RUN_MS = 4000 // 다시 만드는 데 걸리는 시간(견본)
+/** 지난 자동 생성: 오늘 02:00(지금이 그 전이면 어제 02:00). 다음은 그 하루 뒤 */
+function lastBatchAt() {
+  const d = new Date()
+  d.setHours(2, 0, 0, 0)
+  if (d.getTime() > Date.now()) d.setDate(d.getDate() - 1)
+  return d.getTime()
+}
+// 견본의 문제: i = 지원자 번호의 끝 네 자리 - 1
+const QUESTION_ISSUES = {
+  NEW_GRAD: (i, type) => (i % 97 === 30 ? 'NONE' : type === 'PERSONALITY' && i % 37 === 5 ? 'FAILED' : type === 'JOB' && i % 41 === 9 ? 'FALLBACK' : type === 'PERSONALITY' && i % 53 === 17 ? 'SHORT' : ''),
+  EXPERIENCED: (i, type) => (i === 50 ? 'NONE' : type === 'JOB' && i % 13 === 4 ? 'FAILED' : type === 'PERSONALITY' && i % 17 === 8 ? 'FALLBACK' : type === 'JOB' && i % 23 === 11 ? 'SHORT' : ''),
+}
+// 신입 지원자의 면접일(일정 파일의 지원자 줄). 파일이 바뀌면 다시 만든다
+let ngDateCache = { rows: null, map: new Map() }
+function ngInterviewDate(applicantNo) {
+  const rows = db.newGradSchedule.APPLICANT?.rows || null
+  if (ngDateCache.rows !== rows) ngDateCache = { rows, map: new Map((rows || []).map((r) => [r.applicant_no, r.interview_date])) }
+  return ngDateCache.map.get(applicantNo) || null
+}
+/**
+ * 질문 잠금: 면접일이 오늘이거나 지났으면(경력은 면접 방에서 시작했어도) 그 면접 종류의 질문을 다시 만들 수 없다. 면접에 쓴 질문을 기록으로 그대로 둔다.
+ * 일정이 없는 지원자는 잠기지 않는다.
+ */
+function questionLock(track, id, interviewType) {
+  const today = todayYmd()
+  if (track === 'EXPERIENCED') {
+    const r = exRows('exp_interview').find((x) => x.applicant_id === id && x.interview_type === interviewType)
+    if (!r) return { locked: false, date: null }
+    return { locked: r.interview_date <= today || expRoomState(r, Date.now()).status !== 'CREATED', date: r.interview_date }
+  }
+  const date = ngInterviewDate(id)
+  return { locked: !!date && date <= today, date }
+}
+const questionKey = (track, id, interviewType) => `${track}:${id}:${interviewType}`
+/**
+ * 지원자 한 명 × 면접 종류 하나의 질문과 생성 결과.
+ * status: OK(정상) · SHORT(개수 부족) · FALLBACK(대체 질문) · FAILED(실패) · NONE(만들기 전) · RUNNING(만드는 중) · SKIPPED(만들지 않음: 에이전트의 사용 여부가 N)
+ */
+function questionSet(track, id, applicantType, interviewType) {
+  const a = db.agents.find((x) => x.track === track && x.applicantType === applicantType && x.interviewType === interviewType) || null
+  const lock = questionLock(track, id, interviewType)
+  const job = db.questionJobs.get(questionKey(track, id, interviewType)) || null
+  const base = {
+    interviewType, agent: a ? { id: a.id, track: a.track, applicantType: a.applicantType, interviewType: a.interviewType, enabled: a.enabled, liveEnabled: a.liveEnabled } : null,
+    target: NG_QUESTION_COUNT, locked: lock.locked, interviewDate: lock.date, round: job ? job.round : 0, regeneratedBy: job ? job.by : '', generatedAt: null, reason: '', questions: [],
+  }
+  if (!a) return { ...base, status: 'FAILED', reason: '맞는 에이전트가 없습니다.' }
+  if (!a.enabled) return { ...base, status: 'SKIPPED', reason: '에이전트의 사용 여부가 N이라 질문을 만들지 않습니다.' }
+  const now = Date.now()
+  if (job && now < job.startedAt + job.runMs) return { ...base, status: 'RUNNING' }
+  const seed = Number(String(id).slice(-4))
+  // 다시 만든 것과 잠긴 것(이미 면접에 쓴 질문)에는 견본의 문제를 넣지 않는다
+  const issue = job || lock.locked ? '' : QUESTION_ISSUES[track](seed - 1, interviewType)
+  if (issue === 'NONE') return { ...base, status: 'NONE', reason: '지난 자동 생성 뒤에 들어온 지원자입니다. 다음 자동 생성 때 만들어집니다.' }
+  if (issue === 'FAILED') return { ...base, status: 'FAILED', reason: 'AI 응답 형식이 맞지 않아 질문을 만들지 못했습니다.' }
+  // 다시 만들면 질문 유형을 고르는 자리를 옮겨 다른 묶음이 나오게 한다(견본)
+  let questions = sampleQuestions(a, seed + (job ? job.round * 2 + 1 : 0), issue === 'FALLBACK')
+  if (issue === 'SHORT') questions = questions.slice(0, 3)
+  // 만든 때: 다시 만들었으면 그때, 아니면 지난 자동 생성. 면접일이 있으면 면접일 이틀 전의 자동 생성보다 늦지 않게 한다(지난 면접의 질문이 면접 뒤에 만들어진 것으로 보이지 않게)
+  const beforeInterview = lock.date ? new Date(`${lock.date}T02:00:00`).getTime() - 2 * 86400000 : Infinity
+  const generatedAt = iso(job ? job.startedAt + job.runMs : Math.min(lastBatchAt(), beforeInterview))
+  if (!questions.length) return { ...base, status: 'FAILED', reason: prepOf(a).items.some((x) => x.enabled) ? '조건을 만족하는 질문 유형이 없습니다.' : '사용 중인 질문 유형이 없습니다.' }
+  if (issue === 'FALLBACK') return { ...base, status: 'FALLBACK', reason: 'AI 응답 시간이 초과되어 대체 질문을 넣었습니다.', generatedAt, questions }
+  if (questions.length < base.target) return { ...base, status: 'SHORT', reason: issue === 'SHORT' ? `AI가 질문 ${base.target}개 가운데 ${questions.length}개만 만들었습니다.` : `조건을 만족하는 질문 유형이 ${questions.length}개뿐입니다.`, generatedAt, questions }
+  return { ...base, status: 'OK', generatedAt, questions }
+}
+const QUESTION_TYPES_ALL = ['PERSONALITY', 'JOB']
+/** 확인이 필요한가: 정상이 아니고(개수 부족 · 대체 질문 · 실패 · 만들기 전) 잠기지 않았다 */
+const needsCheck = (s) => !s.locked && ['SHORT', 'FALLBACK', 'FAILED', 'NONE'].includes(s.status)
+/** 목록 한 줄에 붙이는 요약(질문 문장은 뺀다) */
+const questionBrief = (s) => ({ interviewType: s.interviewType, status: s.status, count: s.questions.length, target: s.target, reason: s.reason, locked: s.locked, interviewDate: s.interviewDate, generatedAt: s.generatedAt, round: s.round, check: needsCheck(s) })
+/** 지원자 한 명의 상태: RUNNING(만드는 중인 것이 있다) · CHECK(확인이 필요한 것이 있다) · OK */
+const questionStateOf = (sets) => (sets.some((s) => s.status === 'RUNNING') ? 'RUNNING' : sets.some(needsCheck) ? 'CHECK' : 'OK')
+/** 지원자 전체의 요약. people: [{ id, applicantType }] */
+function questionSummary(track, people) {
+  const sum = { total: people.length, ok: 0, check: 0, running: 0, byStatus: { OK: 0, SHORT: 0, FALLBACK: 0, FAILED: 0, NONE: 0, RUNNING: 0, SKIPPED: 0 }, locked: 0, lastBatchAt: iso(lastBatchAt()), nextBatchAt: iso(lastBatchAt() + 86400000) }
+  people.forEach((p) => {
+    const sets = QUESTION_TYPES_ALL.map((type) => questionSet(track, p.id, p.applicantType, type))
+    sets.forEach((s) => { sum.byStatus[s.status] += 1 })
+    if (sets.some((s) => s.locked)) sum.locked += 1
+    sum[{ OK: 'ok', CHECK: 'check', RUNNING: 'running' }[questionStateOf(sets)]] += 1
+  })
+  return sum
+}
+/** 다시 만들기 작업을 건다. delay: 여러 명을 한꺼번에 걸 때 조금씩 늦게 끝나게 */
+function startQuestionJob(track, id, interviewType, delay = 0) {
+  const key = questionKey(track, id, interviewType)
+  db.questionJobs.set(key, { round: (db.questionJobs.get(key)?.round || 0) + 1, startedAt: Date.now(), runMs: QUESTION_RUN_MS + delay, by: me().name })
+}
+/**
+ * 지원자 한 명의 질문을 다시 만든다. interviewType 을 주면 그 면접 종류(정상이어도), 안 주면 확인이 필요한 면접 종류 모두.
+ * 잠겼거나 만들지 않는 면접 종류는 409.
+ */
+function regenerateQuestions(track, id, applicantType, interviewType) {
+  const sets = QUESTION_TYPES_ALL.map((type) => questionSet(track, id, applicantType, type))
+  if (interviewType) {
+    const s = sets.find((x) => x.interviewType === interviewType)
+    if (!s) throw new ApiError(400, 'VALIDATION', '면접 종류를 확인해 주세요.')
+    if (s.locked) throw new ApiError(409, 'QUESTION_LOCKED', '면접일부터는 질문을 다시 만들 수 없습니다.')
+    if (s.status === 'SKIPPED' || !s.agent) throw new ApiError(409, 'QUESTION_NO_AGENT', '이 면접 종류는 질문을 만드는 에이전트가 없거나 사용하지 않습니다.')
+    if (s.status === 'RUNNING') throw new ApiError(409, 'QUESTION_RUNNING', '이미 질문을 만드는 중입니다.')
+    startQuestionJob(track, id, interviewType)
+    return 1
+  }
+  const targets = sets.filter((s) => needsCheck(s) && s.agent)
+  if (!targets.length) throw new ApiError(409, 'QUESTION_NOTHING', '다시 만들 질문이 없습니다.')
+  targets.forEach((s) => startQuestionJob(track, id, s.interviewType))
+  return targets.length
+}
+/** 확인이 필요한 지원자 모두의 질문을 다시 만든다. 돌려주는 값 { applicants, sets } */
+function regenerateCheckQuestions(track, people) {
+  let applicants = 0
+  let count = 0
+  people.forEach((p) => {
+    const targets = QUESTION_TYPES_ALL.map((type) => questionSet(track, p.id, p.applicantType, type)).filter((s) => needsCheck(s) && s.agent)
+    if (!targets.length) return
+    targets.forEach((s) => startQuestionJob(track, p.id, s.interviewType, Math.min(applicants, 20) * 350))
+    applicants += 1
+    count += targets.length
+  })
+  if (!applicants) throw new ApiError(409, 'QUESTION_NOTHING', '다시 만들 질문이 없습니다.')
+  return { applicants, sets: count }
+}
+const ngPeople = () => ngRows('applicant').map((r) => ({ id: r.applicant_no, applicantType: r.applicant_type || 'OPEN' }))
+const exPeople = () => exRows('exp_applicant').map((r) => ({ id: r.applicant_id, applicantType: r.career_type }))
+/** 목록 응답에 질문 요약을 붙이고, questionState=CHECK 면 확인이 필요한 지원자만 남긴다 */
+function applicantsWithQuestions(track, rows, idOf, typeOf, toRow, params, people) {
+  const withSets = rows.map((r) => ({ r, sets: QUESTION_TYPES_ALL.map((type) => questionSet(track, idOf(r), typeOf(r), type)) }))
+  const kept = params?.questionState === 'CHECK' ? withSets.filter((x) => questionStateOf(x.sets) === 'CHECK') : withSets
+  const res = paged(kept, params)
+  return { ...res, items: res.items.map((x) => ({ ...toRow(x.r), questions: x.sets.map(questionBrief), questionState: questionStateOf(x.sets) })), questionSummary: questionSummary(track, people) }
+}
+/** 지원자 팝업: 지원자 한 줄 + 사전 리포트 + 면접 종류마다 질문 */
+function applicantDetail(track, id) {
+  if (track === 'NEW_GRAD') {
+    const r = ngRows('applicant').find((x) => x.applicant_no === id)
+    if (!r) throw new ApiError(404, 'APPLICANT_NOT_FOUND', '지원자를 찾을 수 없습니다.')
+    const sets = QUESTION_TYPES_ALL.map((type) => questionSet(track, id, r.applicant_type || 'OPEN', type))
+    return { applicant: applicantRow(r), brief: ngBrief(id), interviews: sets.map((s) => ({ ...s, check: needsCheck(s) })), questionState: questionStateOf(sets) }
+  }
+  const r = exRows('exp_applicant').find((x) => x.applicant_id === id)
+  if (!r) throw new ApiError(404, 'APPLICANT_NOT_FOUND', '지원자를 찾을 수 없습니다.')
+  const sets = QUESTION_TYPES_ALL.map((type) => questionSet(track, id, r.career_type, type))
+  return { applicant: expApplicantRow(r), brief: expBrief(id), interviews: sets.map((s) => ({ ...s, check: needsCheck(s) })), questionState: questionStateOf(sets) }
+}
+/** 면접위원 화면에서 질문이 비어 있을 때 보여 줄 까닭 */
+const questionNote = (s) => (s.questions.length ? '' : s.status === 'RUNNING' ? '관리자가 질문을 다시 만드는 중입니다. 잠시 뒤에 다시 열어 주세요.' : s.status === 'NONE' ? '아직 이 지원자의 질문을 만들지 않았습니다. 다음 자동 생성 때 만들어집니다.' : s.reason ? `${s.reason} 관리자가 질문을 다시 만들면 여기에 나옵니다.` : '')
 
 // ---- 에이전트 ----
 const txt = (v) => String(v ?? '').trim()
@@ -763,7 +923,24 @@ const routes = [
     let rows = ngRows('applicant')
     if (params?.applicantType) rows = rows.filter((r) => r.applicant_type === params.applicantType)
     if (k) rows = rows.filter((r) => r.name.toLowerCase().includes(k) || r.applicant_no.toLowerCase().includes(k))
-    return paged(rows.map(applicantRow), params)
+    return applicantsWithQuestions('NEW_GRAD', rows, (r) => r.applicant_no, (r) => r.applicant_type || 'OPEN', applicantRow, params, ngPeople())
+  }],
+  // 지원자 한 명: 사전 리포트와 면접 종류마다 만들어진 질문(팝업)
+  ['GET', '/new-grad/applicants/:no', ([no]) => {
+    adminOnly()
+    return applicantDetail('NEW_GRAD', no)
+  }],
+  // 그 지원자의 질문을 다시 만든다. { interviewType } 을 주면 그 면접 종류(정상이어도), 안 주면 확인이 필요한 면접 종류 모두
+  ['POST', '/new-grad/applicants/:no/questions/regenerate', ([no], { body }) => {
+    adminOnly()
+    const d = applicantDetail('NEW_GRAD', no)
+    regenerateQuestions('NEW_GRAD', no, d.applicant.applicantType || 'OPEN', body?.interviewType || '')
+    return applicantDetail('NEW_GRAD', no)
+  }],
+  // 확인이 필요한 지원자 모두의 질문을 다시 만든다
+  ['POST', '/new-grad/questions/regenerate-check', () => {
+    adminOnly()
+    return regenerateCheckQuestions('NEW_GRAD', ngPeople())
   }],
   ['GET', '/new-grad/schedule-files', () => {
     adminOnly()
@@ -850,7 +1027,21 @@ const routes = [
     if (params?.applicantType) rows = rows.filter((r) => r.career_type === params.applicantType)
     if (params?.deptCode) rows = rows.filter((r) => r.apply_dept_code === params.deptCode)
     if (k) rows = rows.filter((r) => r.name.toLowerCase().includes(k) || r.applicant_id.toLowerCase().includes(k))
-    return paged(rows.map(expApplicantRow), params)
+    return applicantsWithQuestions('EXPERIENCED', rows, (r) => r.applicant_id, (r) => r.career_type, expApplicantRow, params, exPeople())
+  }],
+  ['GET', '/experienced/applicants/:id', ([id]) => {
+    adminOnly()
+    return applicantDetail('EXPERIENCED', id)
+  }],
+  ['POST', '/experienced/applicants/:id/questions/regenerate', ([id], { body }) => {
+    adminOnly()
+    const d = applicantDetail('EXPERIENCED', id)
+    regenerateQuestions('EXPERIENCED', id, d.applicant.applicantType, body?.interviewType || '')
+    return applicantDetail('EXPERIENCED', id)
+  }],
+  ['POST', '/experienced/questions/regenerate-check', () => {
+    adminOnly()
+    return regenerateCheckQuestions('EXPERIENCED', exPeople())
   }],
   ['GET', '/new-grad/schedule', () => {
     adminOnly()

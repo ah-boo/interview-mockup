@@ -9,11 +9,12 @@
 // API는 명세에 없는 제안이다(api/index.js 의 myApi.experiencedInterview · setMyPersona).
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { CornerDownRight, Drama, FileText, Info, ListChecks, Lock, Mic } from 'lucide-vue-next'
+import { Drama, FileText, Info, ListChecks, Lock, Mic } from 'lucide-vue-next'
 import InterviewHead from './InterviewHead.vue'
-import BriefCard from './BriefCard.vue'
+import BriefCard from '@/components/BriefCard.vue'
 import CardHead from '@/components/CardHead.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import PreparedQuestionList from '@/components/PreparedQuestionList.vue'
 import { myApi, personaApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
 import { APPLICANT_TYPE, agentLabel, labelOf } from '@/lib/labels.js'
@@ -99,24 +100,10 @@ async function choose(o) {
             <EmptyState v-else-if="!it.agent.enabled" title="이 에이전트는 사용하지 않습니다" hint="에이전트의 사용 여부가 N이라 질문을 만들지 않았습니다.">
               <template #icon><ListChecks :size="22" /></template>
             </EmptyState>
-            <EmptyState v-else-if="!it.questions.length" title="미리 만든 질문이 없습니다" hint="에이전트에 사용 중인 질문 유형이 없어 질문을 만들지 못했습니다.">
+            <EmptyState v-else-if="!it.questions.length" title="미리 만든 질문이 없습니다" :hint="it.questionNote || '에이전트에 사용 중인 질문 유형이 없어 질문을 만들지 못했습니다.'">
               <template #icon><ListChecks :size="22" /></template>
             </EmptyState>
-            <ol v-else>
-              <li v-for="q in it.questions" :key="q.id" class="row-line flex items-start gap-3 px-4 py-3">
-                <span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sunken text-[0.86rem] font-bold tabular-nums text-sub">{{ q.order }}</span>
-                <span class="min-w-0 flex-1">
-                  <span class="block text-[1rem] font-semibold leading-snug">{{ q.text }}</span>
-                  <span class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.82rem] text-faint">
-                    <span class="badge tone-neutral">{{ q.typeName }}</span>
-                    <span>우선순위 {{ q.priority }}</span>
-                    <span v-if="q.basis.length">· 참고한 지원자 정보: {{ q.basis.join(', ') }}</span>
-                    <span v-if="q.fallback" class="badge tone-warn">대체 질문</span>
-                  </span>
-                  <span v-for="(f, i) in q.followUps" :key="i" class="mt-1.5 flex items-start gap-1.5 text-[0.9rem] leading-snug text-sub"><CornerDownRight :size="15" class="mt-0.5 shrink-0 text-faint" /><span><span class="mr-1.5 text-[0.8rem] font-semibold text-faint">예상 꼬리 {{ i + 1 }}</span>{{ f }}</span></span>
-                </span>
-              </li>
-            </ol>
+            <PreparedQuestionList v-else :questions="it.questions" />
             <p v-if="it.questions.length" class="flex gap-2 border-t border-line px-4 py-2.5 text-[0.8rem] leading-snug text-faint">
               <Info :size="14" class="mt-0.5 shrink-0" />
               <span v-if="it.agent?.liveEnabled">가지는 질문을 만들 때 미리 붙인 예상 꼬리 질문입니다. 면접 중에는 답변을 듣고 실시간 꼬리 질문을 따로 추천합니다(면접 방).</span>

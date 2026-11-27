@@ -86,7 +86,11 @@ const fileForm = (fields, file) => {
 export const experiencedApi = {
   applicantSync: () => http.get('/experienced/applicant-sync'), // { items[{ table, name, rows }], lastSync, applicantCount, departments }
   runApplicantSync: () => http.post('/experienced/applicant-sync'), // 지금 가져온다. 끝나면 위와 같은 모양
-  applicants: (params) => http.get('/experienced/applicants', params), // { q, applicantType, deptCode, page, size }
+  applicants: (params) => http.get('/experienced/applicants', params), // { q, applicantType, deptCode, questionState(CHECK 면 확인이 필요한 지원자만), page, size } → 줄마다 questions[] · questionState, 응답에 questionSummary
+  applicant: (applicantId) => http.get(`/experienced/applicants/${applicantId}`), // 지원자 팝업: { applicant, brief, interviews[면접 종류마다 생성 결과와 질문], questionState }
+  // 그 지원자의 질문을 다시 만든다. interviewType 을 주면 그 면접 종류(정상이어도), 안 주면 확인이 필요한 면접 종류 모두. 답은 applicant 와 같은 모양
+  regenerateQuestions: (applicantId, interviewType) => http.post(`/experienced/applicants/${applicantId}/questions/regenerate`, interviewType ? { interviewType } : {}),
+  regenerateCheckQuestions: () => http.post('/experienced/questions/regenerate-check'), // 확인이 필요한 지원자 모두 → { applicants, sets }
   schedule: (params) => http.get('/experienced/schedule', params), // { q, deptCode, date } → 가져온 면접 일정(보기만)
   reports: (params) => http.get('/experienced/reports', params), // { q, state, page, size } → 끝난 면접마다 AI 리포트 · 메일 작업의 상태
   report: (interviewId) => http.get(`/experienced/reports/${interviewId}`), // 리포트 내용과 면접위원별 메일 발송
@@ -95,7 +99,11 @@ export const experiencedApi = {
 export const newGradApi = {
   applicantFiles: () => http.get('/new-grad/applicant-files'),
   uploadApplicantFile: (table, file) => http.upload('/new-grad/applicant-files', fileForm({ table }, file)),
-  applicants: (params) => http.get('/new-grad/applicants', params), // { q, applicantType, page, size }
+  applicants: (params) => http.get('/new-grad/applicants', params), // { q, applicantType, questionState(CHECK 면 확인이 필요한 지원자만), page, size } → 줄마다 questions[] · questionState, 응답에 questionSummary
+  applicant: (applicantNo) => http.get(`/new-grad/applicants/${applicantNo}`), // 지원자 팝업: { applicant, brief, interviews[면접 종류마다 생성 결과와 질문], questionState }
+  // 그 지원자의 질문을 다시 만든다. interviewType 을 주면 그 면접 종류(정상이어도), 안 주면 확인이 필요한 면접 종류 모두. 답은 applicant 와 같은 모양
+  regenerateQuestions: (applicantNo, interviewType) => http.post(`/new-grad/applicants/${applicantNo}/questions/regenerate`, interviewType ? { interviewType } : {}),
+  regenerateCheckQuestions: () => http.post('/new-grad/questions/regenerate-check'), // 확인이 필요한 지원자 모두 → { applicants, sets }
   scheduleFiles: () => http.get('/new-grad/schedule-files'),
   uploadScheduleFile: (kind, file) => http.upload('/new-grad/schedule-files', fileForm({ kind }, file)),
   schedule: () => http.get('/new-grad/schedule'),

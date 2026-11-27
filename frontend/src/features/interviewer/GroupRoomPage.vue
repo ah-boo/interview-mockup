@@ -17,7 +17,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, ArrowRight, Check, CornerDownRight, FileText, Flag, Info, ListChecks, PictureInPicture2, Play, RefreshCw, Sparkles, Square, Users } from 'lucide-vue-next'
-import BriefCard from './BriefCard.vue'
+import BriefCard from '@/components/BriefCard.vue'
 import RegenerateDialog from './RegenerateDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
@@ -301,7 +301,7 @@ async function finish() {
               <EmptyState v-else-if="!interview.agent.enabled" title="이 에이전트는 사용하지 않습니다" hint="에이전트의 사용 여부가 N이라 질문을 만들지 않았습니다.">
                 <template #icon><ListChecks :size="22" /></template>
               </EmptyState>
-              <EmptyState v-else-if="!questions.length" title="미리 만든 질문이 없습니다" hint="에이전트에 사용 중인 질문 유형이 없어 질문을 만들지 못했습니다.">
+              <EmptyState v-else-if="!questions.length" title="미리 만든 질문이 없습니다" :hint="interview.note || '에이전트에 사용 중인 질문 유형이 없어 질문을 만들지 못했습니다.'">
                 <template #icon><ListChecks :size="22" /></template>
               </EmptyState>
               <EmptyState v-else-if="!shown.length" title="남은 질문이 없습니다" hint="준비한 질문을 모두 물었습니다.">
