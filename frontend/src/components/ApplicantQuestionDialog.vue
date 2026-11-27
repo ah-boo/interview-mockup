@@ -1,7 +1,8 @@
 <script setup>
 // 지원자 팝업: 지원자 한 명의 사전 리포트와 만들어진 면접 질문을 나란히 본다. 관리자의 신입 · 경력 지원자 · 질문 탭이 같이 쓴다.
 // 가져온 곳: 기존 목업의 "면접자 팝업" 가운데 질문 탭(면접 고르기, 생성 결과 안내, 질문 목록, 다시 만들기)과 넘기기(이전 / 다음).
-// 모양은 면접위원의 경력 사전 리포트 화면과 같게 했다(왼쪽 사전 리포트 카드 380px + 오른쪽 질문).
+// 모양은 면접위원의 경력 사전 리포트 화면과 같게 했다(왼쪽 사전 리포트 카드 + 오른쪽 질문).
+// 사전 리포트와 질문의 폭은 4 : 6 이다(2026-11-27 사용자 결정 "4대 6으로 가자". 처음에는 사전 리포트가 380px 고정이었고 "비율이 작아"라는 지적을 받았다). 팝업의 폭도 1120px 에서 1240px 로 넓혔다.
 // 바꾼 것: 지원서 · 일정 · 평가 탭이 없다(요청이 사전 리포트와 질문이다. 평가는 4차 미팅에서 뺐다). 질문 하나만 다시 만들기, 페르소나 고르기가 없다.
 // 이 부품은 서버를 부르지 않는다. 읽기와 다시 만들기는 부모(탭)가 하고 결과를 detail 로 내려 준다.
 import { computed, ref, watch } from 'vue'
@@ -53,7 +54,7 @@ function regenerate() {
 </script>
 
 <template>
-  <Modal title="지원자" max-width="1120px" @close="emit('close')">
+  <Modal title="지원자" max-width="1240px" @close="emit('close')">
     <div class="mb-3 flex items-center gap-2">
       <button type="button" class="btn btn-sm" :disabled="!canPrev" @click="emit('prev')"><ArrowLeft :size="15" />이전 지원자</button>
       <span class="text-[0.86rem] tabular-nums text-faint">{{ index + 1 }} / {{ total }}</span>
@@ -61,7 +62,7 @@ function regenerate() {
     </div>
 
     <div v-if="!detail" class="space-y-2"><div v-for="n in 5" :key="n" class="h-14 animate-pulse rounded-md bg-sunken" /></div>
-    <div v-else class="grid items-start gap-4 lg:grid-cols-[380px_minmax(0,1fr)]">
+    <div v-else class="grid items-start gap-4 lg:grid-cols-[minmax(0,4fr)_minmax(0,6fr)]">
       <BriefCard :name="detail.applicant.name" :badge="labelOf(APPLICANT_TYPE, detail.applicant.applicantType)" :sub="sub" :brief="detail.brief" ready />
 
       <section class="card min-w-0">
