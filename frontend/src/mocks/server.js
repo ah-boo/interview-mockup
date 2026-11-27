@@ -46,6 +46,8 @@ const db = {
   expMemo: new Map(),
   // 질문 다시 만들기 작업: "구분:지원자 번호:면접 종류" → { round(몇 번째 다시 만들기), startedAt, runMs, by }. 끝나는 때(startedAt + runMs)가 지나면 다시 만든 질문이 나온다
   questionJobs: new Map(),
+  // 경력 첨부파일 다시 추출 작업: "지원자ID:순번" → { round, startedAt, runMs, by }. 끝나는 때가 지나면 다시 추출된 것으로 본다. 지원자 정보를 다시 가져오면 비운다
+  extractJobs: new Map(),
   // 신입 평가위원조의 면접일: 조 → { date }. 화면에서 조를 고칠 때 적어 둔다(지원자를 모두 빼도 조의 날짜가 남게)
   ngGroupMeta: new Map(),
 }
@@ -158,6 +160,130 @@ function expApplicantRow(r) {
       attachment: exOf('exp_attachment', r.applicant_id).length,
     },
   }
+}
+
+// ---- 경력: 첨부파일의 글자 추출 ----
+// 채용 시스템은 첨부파일을 원본(워드 · PPT · 이미지)으로 넘겨준다. 우리 시스템이 글자를 뽑아(워드 · PPT는 텍스트 추출, 이미지는 OCR) 질문 생성과 사전 리포트에 쓴다(2026-11-27 사용자 요청).
+// 추출은 지원자 정보를 가져올 때 한다. 화면에서는 파일마다 결과를 보고, 잘못 뽑힌 파일만 다시 추출한다.
+// 목업은 지원자 번호로 몇 파일에 문제(글자 적음 · 실패)를 정해 두고, 다시 추출하면 몇 초 뒤에 정상으로 바뀐다. 암호가 걸린 파일은 다시 추출해도 실패로 남는다.
+const EXTRACT_RUN_MS = 3000 // 다시 추출하는 데 걸리는 시간(견본)
+const EXTRACT_LOW_CHARS = 50 // 뽑힌 글자(빈칸 빼고)가 이보다 적으면 "글자 적음"(임의)
+const FILE_KINDS = { docx: 'WORD', doc: 'WORD', pptx: 'PPT', ppt: 'PPT', jpg: 'IMAGE', jpeg: 'IMAGE', png: 'IMAGE' }
+const fileKind = (name) => FILE_KINDS[String(name).split('.').pop().toLowerCase()] || 'OTHER'
+// 견본의 문제: i = 지원자ID의 끝 네 자리 - 1. LOCKED(암호) · LOW(스캔한 이력서를 거의 읽지 못함) · TIMEOUT(PPT 경력기술서의 시간 초과)
+const extractIssue = (row, kind) => {
+  const i = Number(String(row.applicant_id).slice(-4)) - 1
+  return kind === 'OTHER' ? 'UNSUPPORTED' : i === 33 && row.seq === 1 ? 'LOCKED' : kind === 'IMAGE' && row.seq === 1 && i % 20 === 7 ? 'LOW' : kind === 'PPT' && row.seq === 2 && i % 30 === 12 ? 'TIMEOUT' : ''
+}
+const EXTRACT_REASON = {
+  LOW: '이미지에서 글자를 거의 읽지 못했습니다. 해상도가 낮거나 기울어진 스캔일 수 있습니다.',
+  SHORT: '뽑힌 글자가 너무 적습니다. 내용이 그림으로만 되어 있을 수 있습니다.',
+  TIMEOUT: '추출 시간이 초과되어 글자를 뽑지 못했습니다.',
+  LOCKED: '암호가 걸려 있어 열 수 없습니다. 채용 시스템에서 암호를 푼 파일로 바꾼 뒤 지원자 정보를 다시 가져와 주세요.',
+  UNSUPPORTED: '지원하지 않는 파일 형식입니다. 워드 · PPT · 이미지만 추출합니다.',
+}
+const extractKey = (id, seq) => `${id}:${seq}`
+/** 그 파일의 t 시각의 추출 상태. status: OK(정상) · LOW(글자 적음) · FAILED(실패) · RUNNING(추출 중) */
+function extractStateAt(row, t) {
+  const kind = fileKind(row.file_name)
+  const issue = extractIssue(row, kind)
+  const job = db.extractJobs.get(extractKey(row.applicant_id, row.seq)) || null
+  const doneAt = job ? job.startedAt + job.runMs : null
+  if (job && t >= job.startedAt && t < doneAt) return { kind, job, doneAt, status: 'RUNNING', why: '' }
+  const redone = !!job && t >= doneAt
+  if (issue === 'LOCKED' || issue === 'UNSUPPORTED') return { kind, job, doneAt, redone, status: 'FAILED', why: issue }
+  if (!redone && issue === 'TIMEOUT') return { kind, job, doneAt, redone, status: 'FAILED', why: issue }
+  if (!redone && issue === 'LOW') return { kind, job, doneAt, redone, status: 'LOW', why: issue }
+  return String(row.content || '').replace(/\s/g, '').length < EXTRACT_LOW_CHARS ? { kind, job, doneAt, redone, status: 'LOW', why: 'SHORT' } : { kind, job, doneAt, redone, status: 'OK', why: '' }
+}
+/** 첨부파일 하나(팝업의 첨부파일 탭). text: 뽑힌 글, chars: 글자 수, check: 확인이 필요한가(글자 적음 · 실패) */
+function attachmentView(row, now = Date.now()) {
+  const s = extractStateAt(row, now)
+  const full = String(row.content || '')
+  // 글자 적음의 견본: 앞의 두 줄만, 군데군데 읽지 못한 글자(□)로
+  const text = s.status === 'OK' ? full : s.status === 'LOW' ? (s.why === 'SHORT' ? full : full.split('\n').slice(0, 2).join('\n').replace(/[가-힣]/g, (c, k) => (k % 3 === 1 ? '□' : c))) : ''
+  return {
+    seq: row.seq, docType: row.doc_type, fileName: row.file_name, fileSize: row.file_size, kind: s.kind, method: s.kind === 'IMAGE' ? 'OCR' : 'TEXT',
+    status: s.status, reason: EXTRACT_REASON[s.why] || '', text, chars: text.replace(/\s/g, '').length, check: s.status === 'LOW' || s.status === 'FAILED',
+    round: s.job ? s.job.round : 0, reextractedBy: s.job ? s.job.by : '', extractedAt: s.redone ? iso(s.doneAt) : s.status === 'RUNNING' ? null : db.expApplicantSync?.at || null,
+  }
+}
+const attachmentsOf = (id, now = Date.now()) => exOf('exp_attachment', id).map((r) => attachmentView(r, now))
+/** 지원자 한 명의 첨부파일 요약(목록의 "첨부파일" 칸). state: NONE(첨부파일 없음) · RUNNING · CHECK · OK */
+function attachmentBrief(files) {
+  const n = (k) => files.filter((f) => f.status === k).length
+  const b = { total: files.length, ok: n('OK'), low: n('LOW'), failed: n('FAILED'), running: n('RUNNING') }
+  return { ...b, check: b.low + b.failed, state: !b.total ? 'NONE' : b.running ? 'RUNNING' : b.low + b.failed ? 'CHECK' : 'OK', reason: files.find((f) => f.check)?.reason || '' }
+}
+/** 첨부파일 전체의 요약(오른쪽 카드 "첨부파일 추출") */
+function attachmentSummary() {
+  const now = Date.now()
+  const sum = { total: 0, byStatus: { OK: 0, LOW: 0, FAILED: 0, RUNNING: 0 }, byMethod: { TEXT: 0, OCR: 0 }, check: 0, running: 0, noFile: 0, lastExtractAt: db.expApplicantSync?.at || null }
+  exRows('exp_applicant').forEach((a) => {
+    const files = attachmentsOf(a.applicant_id, now)
+    files.forEach((f) => {
+      sum.total += 1
+      sum.byStatus[f.status] += 1
+      sum.byMethod[f.method] += 1
+    })
+    const b = attachmentBrief(files)
+    if (b.state === 'CHECK') sum.check += 1
+    if (b.state === 'RUNNING') sum.running += 1
+    if (b.state === 'NONE') sum.noFile += 1
+  })
+  return sum
+}
+const startExtractJob = (id, seq, delay = 0) => {
+  const key = extractKey(id, seq)
+  db.extractJobs.set(key, { round: (db.extractJobs.get(key)?.round || 0) + 1, startedAt: Date.now(), runMs: EXTRACT_RUN_MS + delay, by: me().name })
+}
+/** 지원자 한 명의 첨부파일을 다시 추출한다. seq 를 주면 그 파일(정상이어도), 안 주면 확인이 필요한 파일 모두. 돌려주는 값: 다시 추출을 건 파일 수 */
+function reextractAttachments(id, seq) {
+  const files = attachmentsOf(id)
+  if (seq) {
+    const f = files.find((x) => x.seq === Number(seq))
+    if (!f) throw new ApiError(404, 'ATTACHMENT_NOT_FOUND', '첨부파일을 찾을 수 없습니다.')
+    if (f.status === 'RUNNING') throw new ApiError(409, 'EXTRACT_RUNNING', '이미 추출하는 중입니다.')
+    startExtractJob(id, f.seq)
+    return 1
+  }
+  const targets = files.filter((f) => f.check)
+  if (!targets.length) throw new ApiError(409, 'EXTRACT_NOTHING', '다시 추출할 첨부파일이 없습니다.')
+  targets.forEach((f) => startExtractJob(id, f.seq))
+  return targets.length
+}
+/** 확인이 필요한 첨부파일 모두를 다시 추출한다. 돌려주는 값 { applicants, files } */
+function reextractCheckAttachments() {
+  let applicants = 0
+  let count = 0
+  exRows('exp_applicant').forEach((a) => {
+    const targets = attachmentsOf(a.applicant_id).filter((f) => f.check)
+    if (!targets.length) return
+    targets.forEach((f) => startExtractJob(a.applicant_id, f.seq, Math.min(applicants, 20) * 300))
+    applicants += 1
+    count += targets.length
+  })
+  if (!applicants) throw new ApiError(409, 'EXTRACT_NOTHING', '다시 추출할 첨부파일이 없습니다.')
+  return { applicants, files: count }
+}
+/**
+ * 질문을 만든 때(generatedAt)를 기준으로 첨부파일이 질문에 쓰였는지를 본다(경력만).
+ * missing: 그때 추출에 실패해 쓰지 못했고 지금도 쓸 수 없는 문서 → "첨부파일 없이 만듦"
+ * changed: 질문을 만든 뒤에 다시 추출되어 지금은 쓸 수 있는 문서 → "첨부파일의 추출 내용이 바뀌었습니다. 질문을 다시 만들까요?"
+ */
+function attachmentUse(id, generatedAt) {
+  if (!generatedAt) return { missing: [], changed: [] }
+  const g = new Date(generatedAt).getTime()
+  const now = Date.now()
+  const missing = []
+  const changed = []
+  exOf('exp_attachment', id).forEach((row) => {
+    const then = extractStateAt(row, g)
+    const cur = extractStateAt(row, now)
+    if (cur.redone && cur.doneAt > g && cur.status !== 'FAILED') changed.push(row.doc_type)
+    else if (then.status === 'FAILED' || (then.status === 'RUNNING' && cur.status === 'FAILED')) missing.push(row.doc_type)
+  })
+  return { missing, changed }
 }
 
 // ---- 경력: 면접 일정, AI 리포트 · 메일 작업(job) ----
@@ -315,7 +441,7 @@ function expBrief(applicantId) {
       ...works.map((w) => ({ label: '근무경력', text: `${w.company_name} · ${w.job_duty} · ${ym(w.join_date)} ~ ${w.leave_date ? ym(w.leave_date) : '재직 중'} · ${w.responsibilities}` })),
       ...research.map((x) => ({ label: '연구경력', text: `${x.research_org} · ${x.research_title}(${ym(x.start_date)} ~ ${ym(x.end_date)})` })),
       ...acts.map((x) => ({ label: '활동', text: `${x.activity_name} · ${x.activity_detail}` })),
-      ...(docs.length ? [{ label: '첨부문서', text: docs.map((d) => d.doc_type).join(', ') }] : []),
+      ...(docs.length ? [{ label: '첨부문서', text: docs.map((d) => `${d.doc_type}${extractStateAt(d, Date.now()).status === 'FAILED' ? '(추출 실패)' : ''}`).join(', ') }] : []),
     ],
     excluded: ['성별', '국적', '병역'],
   }
@@ -532,6 +658,7 @@ function expSync(by) {
   const now = exRows('exp_applicant')
   db.expApplicantSync = { at: new Date().toISOString(), by, applicants: now.length, added: now.filter((r) => !before.has(r.applicant_id)).length, interviews: exRows('exp_interview').length }
   db.expRooms = new Map()
+  db.extractJobs = new Map() // 새 원본 파일이 들어오므로 다시 추출한 기록을 비운다
   db.expJobs = buildExpJobs(Date.now())
 }
 /**
@@ -693,6 +820,16 @@ const questionKey = (track, id, interviewType) => `${track}:${id}:${interviewTyp
  * status: OK(정상) · SHORT(개수 부족) · FALLBACK(대체 질문) · FAILED(실패) · NONE(만들기 전) · RUNNING(만드는 중) · SKIPPED(만들지 않음: 에이전트의 사용 여부가 N)
  */
 function questionSet(track, id, applicantType, interviewType) {
+  const s = questionSetBase(track, id, applicantType, interviewType)
+  // 경력: 질문을 만들 때 첨부파일을 쓰지 못했는지, 그 뒤에 첨부파일이 다시 추출됐는지(2026-11-27 사용자 결정: 실패한 첨부파일 없이 만들고 표시한다, 다시 추출해도 질문은 저절로 바꾸지 않는다)
+  if (track !== 'EXPERIENCED' || !s.questions.length) return { ...s, missingAttachments: [], changedAttachments: [] }
+  const use = attachmentUse(id, s.generatedAt)
+  const all = exOf('exp_attachment', id).length
+  // 첨부파일을 하나도 쓰지 못했으면 "참고한 지원자 정보"에서 첨부문서를 뺀다
+  const questions = use.missing.length && use.missing.length === all ? s.questions.map((q) => ({ ...q, basis: q.basis.filter((b) => b !== '첨부문서') })) : s.questions
+  return { ...s, questions, missingAttachments: use.missing, changedAttachments: use.changed }
+}
+function questionSetBase(track, id, applicantType, interviewType) {
   const a = db.agents.find((x) => x.track === track && x.applicantType === applicantType && x.interviewType === interviewType) || null
   const lock = questionLock(track, id, interviewType)
   const job = db.questionJobs.get(questionKey(track, id, interviewType)) || null
@@ -724,7 +861,7 @@ const QUESTION_TYPES_ALL = ['PERSONALITY', 'JOB']
 /** 확인이 필요한가: 정상이 아니고(개수 부족 · 대체 질문 · 실패 · 만들기 전) 잠기지 않았다 */
 const needsCheck = (s) => !s.locked && ['SHORT', 'FALLBACK', 'FAILED', 'NONE'].includes(s.status)
 /** 목록 한 줄에 붙이는 요약(질문 문장은 뺀다) */
-const questionBrief = (s) => ({ interviewType: s.interviewType, status: s.status, count: s.questions.length, target: s.target, reason: s.reason, locked: s.locked, interviewDate: s.interviewDate, generatedAt: s.generatedAt, round: s.round, check: needsCheck(s) })
+const questionBrief = (s) => ({ interviewType: s.interviewType, status: s.status, count: s.questions.length, target: s.target, reason: s.reason, locked: s.locked, interviewDate: s.interviewDate, generatedAt: s.generatedAt, round: s.round, check: needsCheck(s), missingAttachments: s.missingAttachments, changedAttachments: s.changedAttachments })
 /** 지원자 한 명의 상태: RUNNING(만드는 중인 것이 있다) · CHECK(확인이 필요한 것이 있다) · OK */
 const questionStateOf = (sets) => (sets.some((s) => s.status === 'RUNNING') ? 'RUNNING' : sets.some(needsCheck) ? 'CHECK' : 'OK')
 /** 지원자 전체의 요약. people: [{ id, applicantType }] */
@@ -797,7 +934,8 @@ function applicantDetail(track, id) {
   const r = exRows('exp_applicant').find((x) => x.applicant_id === id)
   if (!r) throw new ApiError(404, 'APPLICANT_NOT_FOUND', '지원자를 찾을 수 없습니다.')
   const sets = QUESTION_TYPES_ALL.map((type) => questionSet(track, id, r.career_type, type))
-  return { applicant: expApplicantRow(r), brief: expBrief(id), interviews: sets.map((s) => ({ ...s, check: needsCheck(s) })), questionState: questionStateOf(sets) }
+  const files = attachmentsOf(id)
+  return { applicant: expApplicantRow(r), brief: expBrief(id), interviews: sets.map((s) => ({ ...s, check: needsCheck(s) })), questionState: questionStateOf(sets), attachments: files, attachmentState: attachmentBrief(files).state }
 }
 /** 면접위원 화면에서 질문이 비어 있을 때 보여 줄 까닭 */
 const questionNote = (s) => (s.questions.length ? '' : s.status === 'RUNNING' ? '관리자가 질문을 다시 만드는 중입니다. 잠시 뒤에 다시 열어 주세요.' : s.status === 'NONE' ? '아직 이 지원자의 질문을 만들지 않았습니다. 다음 자동 생성 때 만들어집니다.' : s.reason ? `${s.reason} 관리자가 질문을 다시 만들면 여기에 나옵니다.` : '')
@@ -1115,7 +1253,14 @@ const routes = [
     if (params?.applicantType) rows = rows.filter((r) => r.career_type === params.applicantType)
     if (params?.deptCode) rows = rows.filter((r) => r.apply_dept_code === params.deptCode)
     if (k) rows = rows.filter((r) => r.name.toLowerCase().includes(k) || r.applicant_id.toLowerCase().includes(k))
-    return applicantsWithQuestions('EXPERIENCED', rows, (r) => r.applicant_id, (r) => r.career_type, expApplicantRow, params, exPeople())
+    const now = Date.now()
+    const brief = new Map(exRows('exp_applicant').map((r) => [r.applicant_id, attachmentBrief(attachmentsOf(r.applicant_id, now))]))
+    const qCheck = (r) => questionStateOf(QUESTION_TYPES_ALL.map((type) => questionSet('EXPERIENCED', r.applicant_id, r.career_type, type))) === 'CHECK'
+    const anyCheck = (r) => brief.get(r.applicant_id).state === 'CHECK' || qCheck(r)
+    // needsCheck=Y: 질문이나 첨부파일에 확인이 필요한 지원자만
+    if (params?.needsCheck === 'Y') rows = rows.filter(anyCheck)
+    const res = applicantsWithQuestions('EXPERIENCED', rows, (r) => r.applicant_id, (r) => r.career_type, (r) => ({ ...expApplicantRow(r), attachments: brief.get(r.applicant_id) }), params, exPeople())
+    return { ...res, attachmentSummary: attachmentSummary(), checkCount: exRows('exp_applicant').filter(anyCheck).length }
   }],
   ['GET', '/experienced/applicants/:id', ([id]) => {
     adminOnly()
@@ -1130,6 +1275,17 @@ const routes = [
   ['POST', '/experienced/questions/regenerate-check', () => {
     adminOnly()
     return regenerateCheckQuestions('EXPERIENCED', exPeople())
+  }],
+  // 첨부파일 다시 추출. seq 를 주면 그 파일(정상이어도), 안 주면 그 지원자의 확인이 필요한 파일 모두. 답은 지원자 팝업과 같은 모양
+  ['POST', '/experienced/applicants/:id/attachments/re-extract', ([id], { body }) => {
+    adminOnly()
+    applicantDetail('EXPERIENCED', id)
+    reextractAttachments(id, body?.seq || 0)
+    return applicantDetail('EXPERIENCED', id)
+  }],
+  ['POST', '/experienced/attachments/re-extract-check', () => {
+    adminOnly()
+    return reextractCheckAttachments()
   }],
   ['GET', '/new-grad/schedule', () => {
     adminOnly()

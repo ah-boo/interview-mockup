@@ -37,6 +37,26 @@ export const QUESTION_RESULT = {
   SKIPPED: { label: '만들지 않음', tone: 'idle' },
 }
 
+// 경력 첨부파일의 글자 추출 결과(지원자 · 질문 탭의 "첨부파일" 칸, 지원자 팝업의 첨부파일 탭)
+export const EXTRACT_RESULT = {
+  OK: { label: '정상', tone: 'ok' },
+  LOW: { label: '글자 적음', tone: 'warn' },
+  FAILED: { label: '실패', tone: 'bad' },
+  RUNNING: { label: '추출 중', tone: 'brand' },
+}
+// 글자를 뽑는 방법: 워드 · PPT는 텍스트 추출, 이미지는 OCR
+export const EXTRACT_METHOD = {
+  TEXT: { label: '텍스트 추출' },
+  OCR: { label: 'OCR' },
+}
+// 첨부파일의 원본 형식
+export const FILE_KIND = {
+  WORD: { label: '워드' },
+  PPT: { label: 'PPT' },
+  IMAGE: { label: '이미지' },
+  OTHER: { label: '기타' },
+}
+
 export const INTERVIEW_MODE = {
   OFFLINE: { label: '대면' },
   ONLINE: { label: '화상' },
