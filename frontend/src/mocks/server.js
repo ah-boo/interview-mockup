@@ -1136,6 +1136,8 @@ const routes = [
     const items = scheduleGroups()
     return {
       items,
+      // 조가 없는 지원자: 지원자 목록에는 있는데 어느 조에도 들어 있지 않다(2026-11-27 사용자 요청: 따로 보이게)
+      unassigned: ngUnassigned(items).map((r) => ({ applicantNo: r.applicant_no, name: r.name, applyDivision: r.apply_division, jobCategory: r.job_category, majorField: r.major_field })),
       summary: {
         days: new Set(items.map((g) => g.date).filter(Boolean)).size, groups: items.length,
         applicants: items.reduce((n, g) => n + g.applicants.length, 0),

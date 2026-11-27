@@ -106,7 +106,7 @@ export const newGradApi = {
   regenerateCheckQuestions: () => http.post('/new-grad/questions/regenerate-check'), // 확인이 필요한 지원자 모두 → { applicants, sets }
   scheduleFiles: () => http.get('/new-grad/schedule-files'),
   uploadScheduleFile: (kind, file) => http.upload('/new-grad/schedule-files', fileForm({ kind }, file)),
-  schedule: () => http.get('/new-grad/schedule'), // { items[조: groupCode, date, locked(면접일이 지나 고칠 수 없는가), applicants, interviewers], summary }
+  schedule: () => http.get('/new-grad/schedule'), // { items[조: groupCode, date, locked(면접일이 지나 고칠 수 없는가), applicants, interviewers], unassigned[조가 없는 지원자], summary }
   // 면접 일정을 화면에서 고치기(면접일이 지난 조는 409 SCHEDULE_LOCKED)
   scheduleMembers: (q, groupCode) => http.get('/new-grad/schedule/members', { q, groupCode }), // 넣을 면접위원 찾기 → { items[{ employeeNo, name, department, knoxId, sameDay[같은 날 들어 있는 다른 조] }] }
   scheduleApplicants: (q, groupCode) => http.get('/new-grad/schedule/applicants', { q, groupCode }), // 넣을 지원자 찾기 → { items[{ applicantNo, name, jobCategory, …, groupCode(지금 조 | null), order, locked }] }
