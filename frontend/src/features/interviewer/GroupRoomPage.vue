@@ -12,6 +12,7 @@
 //   - "면접 시작"을 누르면 질문과 꼬리 질문이 다른 화면 위에 늘 떠 있는 작은 창으로 뜬다(2026-11-27 사용자 결정. 기존 목업의 "질문 창"과 같은 방식. lib/floatWindow.js).
 //     Knox 화면을 보면서도 질문이 가려지지 않는다. 시작 · 종료는 저장하지 않는다(신입은 상태를 관리하지 않는다). 창 안에서도 지원자를 넘길 수 있다.
 //     창에는 탭이 둘이다: 질문 / 사전 리포트(2026-11-27 사용자 결정 "팝업 안에서도 사전 리포트를 함께", "탭 방식").
+//     창에서 다른 지원자로 넘어가면 사전 리포트 탭이 먼저 나온다(2026-11-27 사용자 결정 "먼저 리포트를 확인하고 질문을 확인할 수 있도록").
 // 가져오지 않은 것: 내 메모, 진행 시간, 면접일에만 시작할 수 있게 막는 것.
 // API는 명세에 없는 제안이다(api/index.js 의 myApi.newGradGroup · newGradGroupApplicant · regenerateNewGradQuestions · resetNewGradQuestions).
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
@@ -88,6 +89,11 @@ watch(() => props.code, init)
 watch(currentNo, (no, old) => {
   if (group.value && no && no !== old) {
     remainOnly.value = false
+    // 질문 창이 떠 있으면 다른 지원자로 넘어갈 때 사전 리포트부터 보여 준다(리포트를 먼저 보고 질문을 본다. 2026-11-27 사용자 결정)
+    if (float.value) {
+      floatTab.value = 'brief'
+      float.value.win.scrollTo?.(0, 0)
+    }
     loadDetail()
   }
 })
@@ -154,7 +160,7 @@ const next = () => !last.value && pick(applicants.value[index.value + 1].applica
 // started 는 이 화면 안의 표시일 뿐이다. 저장하지 않는다(신입은 "면접 완료" 같은 상태를 관리하지 않는다)
 const started = ref(false)
 const float = shallowRef(null) // 떠 있는 질문 창 { win, root, alwaysOnTop }. 없으면 질문을 본문에 그린다
-// 창 안의 탭: 질문 / 사전 리포트. 지원자를 넘겨도 보던 탭이 남는다
+// 창 안의 탭: 질문 / 사전 리포트. 창을 띄우면 질문부터, 다른 지원자로 넘어가면 사전 리포트부터 보인다(위의 watch)
 const floatTab = ref('questions')
 const FLOAT_TABS = [{ key: 'questions', label: '질문', icon: ListChecks }, { key: 'brief', label: '사전 리포트', icon: FileText }]
 async function openFloat() {
