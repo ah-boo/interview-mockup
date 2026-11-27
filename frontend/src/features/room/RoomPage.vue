@@ -1,6 +1,7 @@
 <script setup>
-// 면접위원 > 경력 > 면접 방(면접 중): 한 화면(스크롤 없음)에 지원자 요약 · 메모 · 질문과 꼬리 질문 · 대화. 1366×768 노트북을 기준으로 잡았다.
-// 가운데에 질문과 꼬리 질문 나무, 왼쪽에 지원자 요약과 메모, 대화는 접어 두고 필요할 때 펼친다.
+// 면접위원 > 경력 > 면접 방(면접 중): 한 화면(스크롤 없음)에 사전 리포트 · 메모 · 질문과 꼬리 질문 · 대화. 1366×768 노트북을 기준으로 잡았다.
+// 가운데에 질문과 꼬리 질문 나무, 왼쪽에 사전 리포트와 메모, 대화는 접어 두고 필요할 때 펼친다.
+// 왼쪽 위는 예전 "지원자 요약"(요약 · 확인할 점 · 이력 탭) 대신 면접 전 화면과 같은 사전 리포트(BriefCard)다(2026-11-27 사용자 요청). 메모는 그대로.
 // 그 면접의 에이전트가 면접 AI를 쓰지 않으면(면접 AI 사용 여부 N) 마이크와 Agent 연결 없이 "질문 화면"으로만 쓴다(locked).
 //
 // 가져온 곳: 개발팀 interview-frontend 의 features/room/RoomPage.vue(11/18 회의를 반영한 배치)와 기존 목업(interview-mockup-2026-w53.html)의 면접 방.
@@ -11,14 +12,14 @@
 //   - 페르소나는 면접위원마다 따로다. 머리에 내 페르소나를 보여 주고, 질문은 내 페르소나의 표현으로 나온다.
 //   - 대면 / 화상, "N차 면접 이름"이 없다(가져온 일정에 그 값이 없다). 장소를 보여 준다.
 //   - 예전 세 칸 배치(왼쪽 질문 · 가운데 대화 · 오른쪽 꼬리 질문과 메모)와 시연용 설명 띠(멈춤 · 배속), "질문 직접 추가"는 가져오지 않았다.
-//   - 질문 창 안에 탭(질문 / 지원자 요약)을 두었다(신입 조 면접의 질문 창과 같게).
+//   - 질문 창 안에 탭(질문 / 사전 리포트)을 두었다(신입 조 면접의 질문 창과 같게).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowLeft, AudioLines, FileText, ListChecks, ListTree, Lock, Mic, MicOff, NotebookPen, PanelRightClose, PanelRightOpen, PictureInPicture2, Play, Square, TriangleAlert, Wifi, WifiOff } from 'lucide-vue-next'
 import Modal from '@/components/Modal.vue'
 import TranscriptPane from './TranscriptPane.vue'
 import QuestionTreePane from './QuestionTreePane.vue'
-import ApplicantBrief from './ApplicantBrief.vue'
+import BriefCard from '@/components/BriefCard.vue'
 import { useRoom } from './use-room.js'
 import { statusNotice } from './room-state.js'
 import { useMicrophone } from './use-microphone.js'
@@ -52,7 +53,7 @@ const today = computed(() => isToday(it.value?.scheduledAt))
 const keepsAudio = import.meta.env.VITE_AUDIO_KEEP === 'true'
 const canPip = typeof window !== 'undefined' && 'documentPictureInPicture' in window
 
-const { state, room, connection, audioOwner, load, connect, disconnect, sendAudio, send, setRole, fixSpeaker, toggleAsked, adoptFollowUp } = useRoom(props.id)
+const { state, room, connection, audioOwner, audioFree, takeOverAudio, load, connect, disconnect, sendAudio, send, setRole, fixSpeaker, toggleAsked, adoptFollowUp } = useRoom(props.id)
 // 목업(가짜 데이터로 도는 빌드)은 마이크를 요청하지 않고 소리 막대만 움직인다
 const mic = useMicrophone((pcm) => sendAudio(pcm), { simulate: isMock })
 
@@ -71,7 +72,7 @@ const roles = [
   { key: 'INTERVIEWER', label: '면접위원', hint: '지금부터 면접위원의 말로 기록' },
   { key: 'CANDIDATE', label: '지원자', hint: '지금부터 지원자의 말로 기록' },
 ]
-const sub = computed(() => (it.value ? [kindName(it.value.interviewType, it.value.interviewTypeName), it.value.room, it.value.myPersona ? `내 페르소나 ${it.value.myPersona.name}` : ''].filter(Boolean).join(' · ') : ''))
+const sub = computed(() => (it.value ? [kindName(it.value.interviewType, it.value.interviewTypeName), it.value.room, it.value.myPersona ? `${it.value.regen ? '내 페르소나' : '기본 페르소나'} ${it.value.myPersona.name}` : ''].filter(Boolean).join(' · ') : ''))
 
 let ticker = null
 onMounted(async () => {
@@ -85,6 +86,8 @@ onMounted(async () => {
       // 진행 중인 방에 늦게 들어왔다: 질문 창은 저절로 띄우지 않고 물어본다(브라우저가 스스로 뜨는 창을 막는다)
       startedAt.value = room.value.startedAt || new Date().toISOString()
       lateHint.value = true
+      // 마이크는 한 사람만 쓴다. 늦게 들어온 사람은 듣기 전용이고, 마이크를 맡은 사람의 연결이 끊겼을 때만 이어 받을 수 있다(2026-11-27 사용자 결정)
+      audioOwner.value = false
       await goLive()
     } else {
       phase.value = 'ready'
@@ -112,6 +115,18 @@ async function goLive() {
     const ok = await mic.start()
     // 모의 모드에서 마이크가 없으면 대본만 흘려보낸다
     if (!ok && isMock) sendAudio(new ArrayBuffer(0))
+  }
+}
+
+/** 마이크를 맡은 면접위원의 연결이 끊겼을 때: 이 노트북의 마이크로 이어 받는다 */
+async function takeOver() {
+  try {
+    await takeOverAudio()
+    const ok = await mic.start()
+    if (!ok && isMock) sendAudio(new ArrayBuffer(0))
+    ui.toast('마이크를 이어 받았습니다. 이제 이 노트북으로 대화를 받아 적고, 말로 물은 질문은 내 목록에 표시됩니다.', 'ok')
+  } catch (e) {
+    ui.fail(e)
   }
 }
 
@@ -170,14 +185,6 @@ async function adopt(item) {
     ui.fail(e)
   }
 }
-/** 지원자 요약의 확인할 점에서 이어진 질문을 누르면 가운데 칸의 그 질문으로 가서 잠깐 표시한다 */
-function jumpToQuestion(id) {
-  const el = (float.value?.win.document || document).querySelector(`[data-qid="${id}"]`)
-  if (!el) return
-  el.scrollIntoView({ block: 'center', behavior: 'smooth' })
-  el.classList.add('ring-2', 'ring-warn')
-  setTimeout(() => el.classList.remove('ring-2', 'ring-warn'), 1600)
-}
 function requestFollowUp() {
   requesting.value = true
   send({ type: 'followup.request' })
@@ -231,7 +238,7 @@ const notice = computed(() => {
 // ---- 질문 창(항상 위 창): 질문과 꼬리 질문 칸만 다른 화면 위에 늘 떠 있는 작은 창으로 옮겨 그린다 ----
 const float = shallowRef(null) // { win, root, alwaysOnTop }. 없으면 질문을 본문에 그린다
 const floatTab = ref('questions')
-const FLOAT_TABS = [{ key: 'questions', label: '질문', icon: ListChecks }, { key: 'brief', label: '지원자 요약', icon: FileText }]
+const FLOAT_TABS = [{ key: 'questions', label: '질문', icon: ListChecks }, { key: 'brief', label: '사전 리포트', icon: FileText }]
 const lateHint = ref(false) // 진행 중인 방에 늦게 들어왔을 때의 안내 줄
 async function openFloat() {
   lateHint.value = false
@@ -319,7 +326,7 @@ async function closeFloat() {
                 <span v-for="n in 10" :key="n" class="w-1 rounded-sm transition-all" :class="mic.level.value * 10 >= n ? 'bg-ok' : 'bg-line'" :style="{ height: `${30 + n * 7}%` }" />
               </span>
             </button>
-            <span v-else class="badge tone-neutral" title="다른 단말이 마이크를 보내고 있습니다">듣기 전용</span>
+            <span v-else class="badge tone-neutral" :title="audioFree ? '마이크를 맡은 단말이 없습니다' : '다른 면접위원의 노트북이 마이크를 맡고 있습니다'">듣기 전용</span>
           </template>
           <button type="button" class="btn btn-danger btn-sm" @click="confirmEnd = true"><Square :size="13" fill="currentColor" />면접 종료</button>
         </template>
@@ -327,6 +334,11 @@ async function closeFloat() {
     </header>
 
     <p v-if="notice" class="flex shrink-0 items-center gap-2 bg-warn-soft px-4 py-1.5 text-[0.88rem] font-medium text-warn" role="status"><TriangleAlert :size="15" />{{ notice }}</p>
+    <!-- 마이크를 맡은 면접위원의 연결이 끊겼을 때: 듣기 전용 단말 가운데 한 사람이 이어 받는다 -->
+    <p v-if="live && !locked && audioFree" class="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-warn-soft px-4 py-1.5 text-[0.88rem] font-medium text-warn" role="status">
+      <MicOff :size="15" />마이크를 맡은 면접위원의 연결이 끊겼습니다. 대화를 계속 받아 적으려면 한 사람이 마이크를 이어 받아 주세요.
+      <button type="button" class="btn btn-sm ml-2" @click="takeOver"><Mic :size="14" />이 노트북의 마이크로 이어 받기</button>
+    </p>
     <!-- 진행 중인 방에 늦게 들어왔을 때 -->
     <p v-if="live && lateHint && !float" class="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-brand-soft/60 px-4 py-1.5 text-[0.88rem] font-medium text-brand-ink" role="status">
       <PictureInPicture2 :size="15" />면접이 진행 중입니다. 질문 창을 띄울까요?
@@ -334,15 +346,18 @@ async function closeFloat() {
       <button type="button" class="btn btn-ghost btn-sm" @click="lateHint = false">이 화면에서 보기</button>
     </p>
 
-    <!-- 왼쪽 지원자 요약 · 메모 / 가운데 질문과 꼬리 질문 / (펼쳤을 때) 오른쪽 대화 -->
+    <!-- 왼쪽 사전 리포트 · 메모 / 가운데 질문과 꼬리 질문 / (펼쳤을 때) 오른쪽 대화 -->
     <div
       v-if="phase !== 'loading'"
       class="grid min-h-0 flex-1 gap-px bg-line"
       :class="talkOpen && !locked ? 'grid-cols-[minmax(230px,20%)_minmax(0,1fr)_minmax(300px,30%)]' : 'grid-cols-[minmax(260px,24%)_minmax(0,1fr)]'"
     >
       <div class="flex min-h-0 flex-col bg-surface">
-        <ApplicantBrief v-if="it.brief" :brief="it.brief" :questions="state.questions" @jump="jumpToQuestion" />
-        <section class="flex min-h-0 flex-1 flex-col">
+        <!-- 사전 리포트(면접 전 화면과 같은 부품). 칸 높이의 60%까지 쓰고 넘치면 스크롤. 아래 40%는 메모 -->
+        <div class="min-h-0 flex-[3] overflow-y-auto border-b border-line">
+          <BriefCard flat person="none" :name="it.applicant.name" :brief="it.brief" ready />
+        </div>
+        <section class="flex min-h-0 flex-[2] flex-col">
           <header class="flex h-10 shrink-0 items-center justify-between px-3.5">
             <h2 class="flex items-center gap-2 text-[0.93rem] font-bold"><NotebookPen :size="16" class="text-faint" />내 메모</h2>
             <span class="text-[0.76rem]" :class="saveState === 'error' ? 'text-bad' : 'text-faint'">{{ { saving: '저장하는 중…', saved: '저장됨', error: '저장 실패' }[saveState] || '자동 저장' }}</span>
@@ -364,7 +379,7 @@ async function closeFloat() {
           <div class="flex w-full max-w-lg flex-col items-center gap-2 rounded-lg border border-dashed border-line px-6 py-10">
             <PictureInPicture2 :size="24" class="text-faint" />
             <p class="font-semibold">질문과 꼬리 질문이 {{ float.alwaysOnTop ? '항상 위 창' : '별도 창' }}에 떠 있습니다</p>
-            <p class="text-[0.9rem] leading-snug text-sub">{{ float.alwaysOnTop ? '다른 화면을 봐도 가려지지 않습니다.' : '이 브라우저는 항상 위 창을 지원하지 않아 일반 창으로 띄웠습니다(크롬, 엣지 권장).' }} 그 창에서 지원자 요약도 탭으로 볼 수 있습니다. 창을 닫으면 질문이 여기로 돌아옵니다.</p>
+            <p class="text-[0.9rem] leading-snug text-sub">{{ float.alwaysOnTop ? '다른 화면을 봐도 가려지지 않습니다.' : '이 브라우저는 항상 위 창을 지원하지 않아 일반 창으로 띄웠습니다(크롬, 엣지 권장).' }} 그 창에서 사전 리포트도 탭으로 볼 수 있습니다. 창을 닫으면 질문이 여기로 돌아옵니다.</p>
             <button type="button" class="btn mt-1" @click="closeFloat">이 화면으로 되돌리기</button>
           </div>
         </div>
@@ -387,8 +402,7 @@ async function closeFloat() {
                 <button v-for="x in FLOAT_TABS" :key="x.key" type="button" role="tab" class="tab flex-1 justify-center" :class="{ 'tab-on': floatTab === x.key }" :aria-selected="floatTab === x.key" @click="floatTab = x.key"><component :is="x.icon" :size="15" />{{ x.label }}</button>
               </div>
               <div v-if="floatTab === 'brief'" class="min-h-0 flex-1 overflow-y-auto">
-                <ApplicantBrief v-if="it.brief" :brief="it.brief" :questions="state.questions" full @jump="(qid) => { floatTab = 'questions'; nextTick(() => jumpToQuestion(qid)) }" />
-                <p v-else class="rounded-md bg-sunken p-3 text-[0.88rem] leading-snug text-sub">이 지원자의 지원자 정보가 없어 요약을 만들지 못했습니다.</p>
+                <BriefCard person="none" :name="it.applicant.name" :brief="it.brief" ready />
               </div>
             </template>
             <QuestionTreePane
@@ -405,6 +419,8 @@ async function closeFloat() {
               :pick="it.followUp.pick"
               :max="it.followUp.max"
               :audio-owner="audioOwner"
+              :empty-title="it.kindMissing ? '맞는 면접 종류가 없습니다' : undefined"
+              :empty-hint="it.kindMissing ? `이 면접의 면접 종류(코드 ${it.interviewType})와 맞는 면접 종류가 없습니다. 관리자에게 알려 주세요.` : ''"
               @toggle="(q) => toggleAsked(q).catch((e) => ui.fail(e))"
               @adopt="adopt"
               @request="requestFollowUp"
@@ -448,7 +464,7 @@ async function closeFloat() {
               <template v-else>시작하면 질문과 꼬리 질문이 별도 창으로 뜹니다. 이 브라우저는 항상 위 창을 지원하지 않습니다(크롬, 엣지 권장).</template>
             </p>
             <button type="button" class="btn btn-primary btn-lg mx-auto" :disabled="!today" @click="start"><Play :size="18" fill="currentColor" />면접 시작</button>
-            <p v-if="!today" class="text-[0.84rem] text-faint">면접일인 {{ md(it.scheduledAt) }}에만 시작할 수 있습니다. 그 전에는 요약과 질문만 볼 수 있습니다.</p>
+            <p v-if="!today" class="text-[0.84rem] text-faint">면접일인 {{ md(it.scheduledAt) }}에만 시작할 수 있습니다. 그 전에는 사전 리포트와 질문만 볼 수 있습니다.</p>
           </div>
         </div>
         <div v-if="phase === 'ending'" class="absolute inset-0 flex items-center justify-center bg-surface/85 backdrop-blur-sm">
@@ -457,7 +473,7 @@ async function closeFloat() {
       </div>
 
       <div v-if="talkOpen && !locked" class="flex min-h-0 flex-col bg-surface">
-        <TranscriptPane :utterances="state.utterances" :partial="state.partial" :questions="state.questions" :live="live" @fix-speaker="fixSpeaker" />
+        <TranscriptPane :utterances="state.utterances" :partial="state.partial" :questions="state.questions" :live="live" :readonly="phase === 'ending'" @fix-speaker="fixSpeaker" />
       </div>
     </div>
     <div v-else class="flex flex-1 items-center justify-center text-sub">면접 방을 여는 중입니다…</div>

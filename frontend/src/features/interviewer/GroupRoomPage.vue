@@ -18,17 +18,18 @@
 // API는 명세에 없는 제안이다(api/index.js 의 myApi.newGradGroup · newGradGroupApplicant · regenerateNewGradQuestions · resetNewGradQuestions).
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, ArrowRight, Check, CornerDownRight, FileText, Flag, Info, ListChecks, Lock, PictureInPicture2, Play, RefreshCw, Sparkles, Square, Users } from 'lucide-vue-next'
+import { ArrowLeft, ArrowRight, Check, CornerDownRight, FileText, Flag, Info, ListChecks, Lock, PictureInPicture2, Play, RefreshCw, Square, Users } from 'lucide-vue-next'
 import BriefCard from '@/components/BriefCard.vue'
 import RegenerateDialog from './RegenerateDialog.vue'
+import RegenBand from './RegenBand.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import TrackBadge from '@/components/TrackBadge.vue'
 import { myApi, personaApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
-import { md, mdhm } from '@/lib/format.js'
+import { md } from '@/lib/format.js'
 import { openFloatWindow } from '@/lib/floatWindow.js'
-import { APPLICANT_TYPE, REGEN_REASON, agentLabel, kindName, labelOf } from '@/lib/labels.js'
+import { APPLICANT_TYPE, agentLabel, kindName, labelOf } from '@/lib/labels.js'
 
 const props = defineProps({ code: { type: String, required: true } })
 const route = useRoute()
@@ -131,7 +132,6 @@ function clearAsked() {
   const head = `${currentNo.value}:${interview.value.agent.id}-`
   Object.keys(asked).forEach((k) => k.startsWith(head) && delete asked[k])
 }
-const reasonText = (r) => [...r.reasons.map((k) => labelOf(REGEN_REASON, k)), ...(r.note ? [`“${r.note}”`] : [])].join(', ')
 async function regenerate(payload) {
   regenBusy.value = true
   try {
@@ -206,7 +206,7 @@ onBeforeUnmount(() => float.value?.win.close())
 async function finish() {
   await closeFloat()
   started.value = false
-  ui.toast(`${props.code} 조의 면접을 마쳤습니다.`, 'ok')
+  // 면접위원 각자의 화면이라 마칠 때 알리지 않고 목록으로 돌아간다(2026-11-27 사용자 결정)
   router.push({ name: 'iv-newgrad' })
 }
 </script>
@@ -302,18 +302,12 @@ async function finish() {
 
             <div v-if="loadingDetail || !detail" class="space-y-2 p-4"><div v-for="n in 4" :key="n" class="h-16 animate-pulse rounded-md bg-sunken" /></div>
             <template v-else>
-              <div v-if="regen" class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-brand-soft/50 px-4 py-2.5 text-[0.86rem]">
-                <span class="flex items-center gap-1.5 font-semibold text-brand-ink"><Sparkles :size="15" />내가 다시 만든 질문입니다</span>
-                <span class="badge" :class="`tone-${regen.personaTone}`">{{ regen.personaName || '페르소나 없이' }}</span>
-                <span v-if="reasonText(regen)" class="min-w-0 text-sub">이유: {{ reasonText(regen) }}</span>
-                <span class="tabular-nums text-faint">{{ mdhm(regen.at) }}<template v-if="regen.round > 1"> · {{ regen.round }}번째</template></span>
-                <button v-if="!closed" type="button" class="btn btn-sm ml-auto" :disabled="regenBusy" @click="resetQuestions">처음 질문으로</button>
-              </div>
+              <RegenBand v-if="regen" :regen="regen" :can-reset="!closed" :busy="regenBusy" @reset="resetQuestions" />
               <p v-if="interview?.agent" class="border-b border-line px-4 py-2 text-[0.82rem] text-faint">{{ agentLabel(interview.agent) }} 에이전트의 질문 유형으로 {{ regen ? '다시 만든 질문입니다. 같은 조의 다른 면접위원에게는 처음 질문이 보입니다' : '미리 만든 질문입니다' }}<template v-if="!regen && interview.defaultPersona"> · 에이전트의 기본 페르소나 ‘{{ interview.defaultPersona.name }}’의 말투입니다</template></p>
-              <EmptyState v-if="!interview?.agent" title="맞는 에이전트가 없습니다" hint="이 지원자의 유형과 면접 종류에 맞는 에이전트를 찾지 못했습니다.">
+              <EmptyState v-if="!interview?.agent" title="맞는 면접 종류가 없습니다" hint="이 지원자의 유형에 맞는 면접 종류를 찾지 못했습니다. 관리자에게 알려 주세요.">
                 <template #icon><ListChecks :size="22" /></template>
               </EmptyState>
-              <EmptyState v-else-if="!interview.agent.enabled" title="이 에이전트는 사용하지 않습니다" hint="에이전트의 사용 여부가 N이라 질문을 만들지 않았습니다.">
+              <EmptyState v-else-if="!interview.agent.enabled && !questions.length" title="이 면접 종류는 사용하지 않습니다" hint="면접 종류의 사용 여부가 N이라 질문을 만들지 않았습니다.">
                 <template #icon><ListChecks :size="22" /></template>
               </EmptyState>
               <EmptyState v-else-if="!questions.length" title="미리 만든 질문이 없습니다" :hint="interview.note || '에이전트에 사용 중인 질문 유형이 없어 질문을 만들지 못했습니다.'">

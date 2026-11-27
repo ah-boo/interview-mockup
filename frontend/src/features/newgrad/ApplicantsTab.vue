@@ -80,9 +80,10 @@ const closedTip = (a) => `면접일(${md(`${a.lastInterviewDate}T00:00:00`)})이
 const baseMissing = computed(() => uploadedCount.value > 0 && !files.value.items.find((t) => t.table === 'applicant')?.upload)
 
 const upload = (table, file) => newGradApi.uploadApplicantFile(table, file)
-function uploaded() {
+function uploaded({ ok = 1, failed = 0 } = {}) {
   reload()
-  ui.toast('지원자 파일을 올렸습니다. 목록을 새로 읽었습니다.', 'ok')
+  if (failed) ui.toast(`지원자 파일 ${ok}개를 올렸고 ${failed}개는 올리지 못했습니다. 팝업에서 다시 올릴 수 있습니다. 목록을 새로 읽었습니다.`)
+  else ui.toast('지원자 파일을 올렸습니다. 목록을 새로 읽었습니다.', 'ok')
 }
 // 지원자마다 올라온 정보: [이름, 줄 수]
 const infoOf = (a) => [['학력', a.counts.education], ['과목', a.counts.course], ['어학 · 자격', a.counts.certificate], ['수상', a.counts.award], ['활동', a.counts.activity], ['경력', a.counts.career], ['에세이', a.counts.essay ? 1 : 0]]
@@ -142,7 +143,7 @@ const infoSummary = (a) => {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="a in list.items" :key="a.applicantNo" class="row-line cursor-pointer" tabindex="0" title="눌러서 사전 리포트와 면접 질문 보기" @click="open(a)" @keydown.enter="open(a)">
+              <tr v-for="a in list.items" :key="a.applicantNo" class="row-line cursor-pointer" tabindex="0" :title="a.closed ? `${closedTip(a)} · 눌러서 사전 리포트와 면접 질문 보기` : '눌러서 사전 리포트와 면접 질문 보기'" @click="open(a)" @keydown.enter="open(a)">
                 <td class="td">
                   <span class="flex items-center gap-1 whitespace-nowrap font-semibold">{{ a.name }}<Lock v-if="a.closed" :size="12" class="shrink-0 text-faint" :aria-label="closedTip(a)" /></span>
                   <span class="block whitespace-nowrap text-[0.84rem] tabular-nums text-faint">{{ a.applicantNo }}</span>

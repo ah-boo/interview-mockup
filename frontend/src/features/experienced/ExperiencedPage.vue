@@ -15,5 +15,5 @@ const tab = computed(() => (TAB[route.query.tab] ? String(route.query.tab) : 'ap
 </script>
 
 <template>
-  <component :is="TAB[tab]" :key="tab" :tab="tab" />
+  <component :is="TAB[tab]" :key="tab" />
 </template>

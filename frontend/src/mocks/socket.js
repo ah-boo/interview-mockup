@@ -71,8 +71,9 @@ function buildScript(roots, who) {
 }
 
 export class MockRoomSocket {
-  constructor(roomId) {
+  constructor(roomId, url = '') {
     this.roomId = Number(roomId)
+    this.wantsAudio = /[?&]audio=1/.test(url) // 이 단말이 마이크를 보내려 하는가(입장권을 받을 때 정했다)
     this.onmessage = () => {}
     this.onclose = () => {}
     this.queue = []
@@ -92,14 +93,23 @@ export class MockRoomSocket {
     this.offered = new Set(ctx.room.followUps.map((f) => f.questionId).filter(Boolean)) // 이미 추천한 예상 꼬리 질문
     this.currentRoot = null
     this.lastOffer = [] // 가장 최근에 추천한 것(말로 묻는 장면에서 쓴다)
-    // 다른 면접위원이 마이크를 맡고 있으면 듣기 전용이다: 오디오를 받지 않고(대본을 틀지 않는다) 화면에 알린다(2026-11-27: 메인 면접위원만 말로 물어 저절로 표시된다)
-    this.listenOnly = mockStore.audioTaken(this.roomId)
+    // 마이크는 한 사람만(2026-11-27 사용자 결정). 마이크를 보내지 않는 단말이거나 다른 면접위원이 맡고 있으면 듣기 전용이다: 오디오를 받지 않는다(대본을 틀지 않는다)
+    const taken = mockStore.audioTaken(this.roomId)
+    this.listenOnly = !this.wantsAudio || taken
     this.ticker = setInterval(() => this.tick(), TICK)
     this.later(() => {
       this.emit({ type: 'ready', roomId: this.roomId, audio: !this.listenOnly, sttModel: 'mock-whisper', llmModel: 'mock-llm', lastSeq: this.seq })
-      this.emit({ type: 'status', stt: 'OK', llm: 'OK', queueDepth: 0, audioConnected: true })
-      if (this.listenOnly) this.emit({ type: 'error', code: 'AUDIO_ALREADY_CONNECTED', message: '다른 단말이 마이크를 보내고 있습니다.' })
+      this.emit({ type: 'status', stt: 'OK', llm: 'OK', queueDepth: 0, audioConnected: this.audioOn() })
+      if (this.wantsAudio && taken) this.emit({ type: 'error', code: 'AUDIO_ALREADY_CONNECTED', message: '다른 단말이 마이크를 보내고 있습니다.' })
     }, 200)
+    // 듣기 전용 단말: 마이크 단말의 연결이 끊기거나 다시 붙으면 알린다(실제 Agent 의 status.audioConnected)
+    this.lastAudioOn = null
+    this.watcher = setInterval(() => {
+      if (!this.listenOnly) return
+      const on = this.audioOn()
+      if (on !== this.lastAudioOn) this.emit({ type: 'status', audioConnected: on })
+      this.lastAudioOn = on
+    }, 1000)
   }
 
   /** 흐른 시간만큼 자체 시계를 돌리고, 때가 된 일을 순서대로 한다 */
@@ -220,9 +230,17 @@ export class MockRoomSocket {
     this.later(() => this.next(), t + 1500)
   }
 
+  /** 마이크를 맡은 단말이 있는가(이 단말이 마이크를 보내면 늘 있다) */
+  audioOn() {
+    return !this.listenOnly || mockStore.audioOn(this.roomId)
+  }
+
   close() {
+    // 마이크를 맡은 단말이 나가면 다른 면접위원이 이어 받을 수 있게 비운다
+    if (!this.listenOnly) mockStore.releaseAudio(this.roomId)
     this.running = false
     clearInterval(this.ticker)
+    clearInterval(this.watcher)
     this.queue = []
     this.onclose({ code: 1000 })
   }

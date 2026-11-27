@@ -3,9 +3,10 @@
 // 기존 목업의 리포트 작성 탭을 같은 모양으로 옮겼다. 바꾼 것(2026-11-26 사용자 결정):
 //  - "평가 항목" → "리포트 항목". 4차 미팅에서 시스템 안의 평가 기능을 뺐으므로 평가 양식 · AI 참고 평가에 쓰인다는 설명을 없앴다.
 //    리포트 항목은 AI 리포트를 나눠 정리하는 기준으로만 쓴다.
+//  - 면접 AI 사용 여부가 N이면 이 탭이 숨겨진다(AI 리포트를 만들지 않는다. 2026-11-27).
 //  - 면접자 · 면접관 → 지원자 · 면접위원
 import { computed, ref, watch } from 'vue'
-import { Eye, FileText, ListChecks, Plus, Trash2, TriangleAlert } from 'lucide-vue-next'
+import { Eye, FileText, ListChecks, Plus, Trash2 } from 'lucide-vue-next'
 import AgentHead from './AgentHead.vue'
 import CopySettingsCard from './CopySettingsCard.vue'
 import CardHead from '@/components/CardHead.vue'
@@ -39,7 +40,6 @@ async function load() {
 }
 watch(() => props.agent?.id, load, { immediate: true })
 
-const off = computed(() => !props.agent?.liveEnabled)
 const dirty = computed(() => !!form.value && JSON.stringify(form.value) !== saved.value)
 const ok = computed(() => {
   const v = form.value
@@ -97,13 +97,10 @@ async function copyFrom(other) {
     <div v-if="!form" class="space-y-2"><div v-for="n in 3" :key="n" class="h-14 animate-pulse rounded-md bg-sunken" /></div>
     <template v-else>
       <p class="text-[0.86rem] text-sub">리포트 항목은 AI 리포트를 나눠 정리하는 기준입니다. 리포트에는 점수를 넣지 않고, 리포트 항목마다 잘 드러난 부분과 미흡했던 부분을 정리합니다.</p>
-      <div v-if="off" class="flex items-start gap-2 rounded-md border border-warn bg-warn-soft p-3 text-[0.88rem] text-warn">
-        <TriangleAlert :size="16" class="mt-0.5 shrink-0" />면접 AI 사용 여부가 꺼져 있어 AI 리포트를 만들지 않습니다. 아래 설정은 저장해 둘 수 있고, 면접 AI 사용 여부를 켜면 그때부터 쓰입니다. 켜고 끄기는 위쪽 이름 아래에서 합니다.
-      </div>
       <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div class="space-y-4">
           <section class="card">
-            <CardHead :icon="ListChecks" title="리포트 항목"><span class="text-[0.86rem] tabular-nums text-faint">{{ form.items.length }}개</span></CardHead>
+            <CardHead :icon="ListChecks" title="리포트 항목"><span class="flex items-center gap-2"><span v-if="dirty" class="badge tone-warn">저장 안 됨</span><span class="text-[0.86rem] tabular-nums text-faint">{{ form.items.length }}개</span></span></CardHead>
             <ol>
               <li v-for="(x, i) in form.items" :key="i" class="row-line flex items-start gap-3 px-4 py-3">
                 <span class="mt-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sunken text-[0.86rem] font-semibold tabular-nums text-sub">{{ i + 1 }}</span>
@@ -154,7 +151,7 @@ async function copyFrom(other) {
               <p class="text-[0.78rem] leading-snug text-faint">지금 설정으로 만들어질 리포트의 모습을 첫 번째 리포트 항목으로 보여 줍니다. 점수와 등급은 쓰지 않습니다.</p>
             </div>
           </section>
-          <CopySettingsCard :agent-id="agent.id" :stamp="stamp" @copy="copyFrom" @default="loadDefault" />
+          <CopySettingsCard :agent-id="agent.id" :track="agent.track" :stamp="stamp" @copy="copyFrom" @default="loadDefault" />
         </div>
       </div>
     </template>

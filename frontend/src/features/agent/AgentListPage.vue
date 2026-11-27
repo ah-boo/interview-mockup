@@ -70,7 +70,7 @@ function added(a) {
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div class="min-w-0">
         <h1 class="h-page">에이전트 관리</h1>
-        <p class="text-[0.9rem] text-sub">유형마다 면접 종류가 있고, 면접 종류마다 질문 유형 · 꼬리 질문 · 리포트를 정합니다.</p>
+        <p class="text-[0.9rem] text-sub">유형마다 면접 종류가 있고, 면접 종류마다 질문 유형 · 꼬리 질문 · 리포트를 정합니다</p>
         <nav class="mt-2 flex border-b border-line" aria-label="구분">
           <button v-for="t in TRACKS" :key="t.key" type="button" class="tab" :class="{ 'tab-on': track === t.key }" :aria-current="track === t.key ? 'page' : undefined" @click="pickTrack(t.key)">
             <component :is="t.icon" :size="15" />{{ t.label }}

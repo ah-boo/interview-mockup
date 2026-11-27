@@ -9,17 +9,17 @@
 // API는 명세에 없는 제안이다(api/index.js 의 myApi.experiencedInterview · regenerateExperiencedQuestions · resetExperiencedQuestions).
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { FileText, Info, ListChecks, Lock, Mic, RefreshCw, Sparkles } from 'lucide-vue-next'
+import { FileText, Info, ListChecks, Lock, Mic, RefreshCw } from 'lucide-vue-next'
 import InterviewHead from './InterviewHead.vue'
 import RegenerateDialog from './RegenerateDialog.vue'
+import RegenBand from './RegenBand.vue'
 import BriefCard from '@/components/BriefCard.vue'
 import CardHead from '@/components/CardHead.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import PreparedQuestionList from '@/components/PreparedQuestionList.vue'
 import { myApi, personaApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
-import { mdhm } from '@/lib/format.js'
-import { APPLICANT_TYPE, REGEN_REASON, agentLabel, kindName, labelOf } from '@/lib/labels.js'
+import { agentLabel, kindName } from '@/lib/labels.js'
 
 const props = defineProps({ id: { type: String, required: true } })
 const router = useRouter()
@@ -47,7 +47,6 @@ watch(() => props.id, init)
 // ---- 질문 다시 만들기(내 화면에만) ----
 const regen = computed(() => it.value?.regen || null)
 const canRegen = computed(() => !!it.value?.agent?.enabled && !it.value.kindMissing && !it.value.regenLocked)
-const reasonText = (r) => [...r.reasons.map((k) => labelOf(REGEN_REASON, k)), ...(r.note ? [`“${r.note}”`] : [])].join(', ')
 async function regenerate(payload) {
   regenBusy.value = true
   try {
@@ -86,7 +85,7 @@ async function resetQuestions() {
       </InterviewHead>
 
       <div class="grid items-start gap-4 lg:grid-cols-[380px_minmax(0,1fr)]">
-        <BriefCard :name="it.applicant.name" :badge="labelOf(APPLICANT_TYPE, it.applicant.applicantType)" :sub="`${it.applicant.applicantId} · ${it.applicant.applyDeptName}`" :brief="it.brief" ready />
+        <BriefCard person="none" :name="it.applicant.name" :brief="it.brief" ready />
 
         <!-- 준비된 질문 -->
         <section class="card min-w-0">
@@ -96,13 +95,7 @@ async function resetQuestions() {
               <button v-if="!it.regenLocked" type="button" class="btn btn-sm" :disabled="!canRegen || regenBusy" title="페르소나와 이유를 골라 이 면접의 질문을 다시 만듭니다" @click="regenOpen = true"><RefreshCw :size="15" />질문 다시 만들기</button>
             </span>
           </CardHead>
-          <div v-if="regen" class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-brand-soft/50 px-4 py-2.5 text-[0.86rem]">
-            <span class="flex items-center gap-1.5 font-semibold text-brand-ink"><Sparkles :size="15" />내가 다시 만든 질문입니다</span>
-            <span class="badge" :class="`tone-${regen.personaTone}`">{{ regen.personaName || '페르소나 없이' }}</span>
-            <span v-if="reasonText(regen)" class="min-w-0 text-sub">이유: {{ reasonText(regen) }}</span>
-            <span class="tabular-nums text-faint">{{ mdhm(regen.at) }}<template v-if="regen.round > 1"> · {{ regen.round }}번째</template></span>
-            <button v-if="!it.regenLocked" type="button" class="btn btn-sm ml-auto" :disabled="regenBusy" @click="resetQuestions">처음 질문으로</button>
-          </div>
+          <RegenBand v-if="regen" :regen="regen" :can-reset="!it.regenLocked" :busy="regenBusy" @reset="resetQuestions" />
           <p v-if="it.agent" class="border-b border-line px-4 py-2 text-[0.82rem] text-faint">{{ agentLabel(it.agent) }} 에이전트의 질문 유형으로 {{ regen ? '다시 만든 질문입니다. 같은 면접의 다른 면접위원에게는 처음 질문이 보입니다' : '미리 만든 질문입니다' }}<template v-if="!regen && it.defaultPersona"> · 에이전트의 기본 페르소나 ‘{{ it.defaultPersona.name }}’의 말투입니다</template></p>
           <EmptyState v-if="it.kindMissing" title="맞는 면접 종류가 없습니다" :hint="`이 면접의 면접 종류(코드 ${it.interviewType})와 맞는 면접 종류가 없습니다. 관리자에게 알려 주세요.`">
             <template #icon><ListChecks :size="22" /></template>

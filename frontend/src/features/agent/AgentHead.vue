@@ -2,7 +2,7 @@
 // 에이전트(= 면접 종류) 상세의 머리(세 탭 공통): 뒤로(유형으로), 경로, 이름(유형 · 면접 종류)과 구분, 두 스위치(면접 AI 사용 여부 · 사용 여부), 탭 줄.
 // 기존 목업의 머리를 본보기로 썼다. 사용 여부는 팝업이 아니라 머리의 스위치로 바로 바꾼다.
 // 2026-11-27 사용자 결정(1대N): "← (유형)"으로 돌아가고 옆에 흐린 경로. 면접 종류의 이름을 고칠 수 있고(연필), 경력은 면접 종류 코드(채용 시스템 값)를 고칠 수 있다(쓰인 곳이 없을 때만).
-// 면접 종류 삭제: 이 면접 종류로 만든 질문 · 면접 일정 · 리포트가 있으면 지울 수 없고(대신 사용 여부 N), 유형의 마지막 면접 종류도 지울 수 없다.
+// 면접 종류 지우기: 이 면접 종류로 만든 질문 · 면접 일정 · 리포트가 있으면 지울 수 없고(대신 사용 여부 N), 유형의 마지막 면접 종류도 지울 수 없다.
 import { computed, nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowLeft, FileText, ListChecks, MessagesSquare, Pencil, Trash2, TriangleAlert } from 'lucide-vue-next'
@@ -77,12 +77,12 @@ async function saveEdit() {
   }
 }
 
-// ---- 삭제 ----
+// ---- 지우기(2026-11-27 사용자 결정: 다른 화면처럼 "지우기") ----
 const use = computed(() => props.agent?.use || { applicants: 0, interviews: 0, any: false })
 const deleteBlock = computed(() => {
   if (!props.agent) return ''
   if (props.agent.last) return '유형마다 면접 종류가 하나는 있어야 해서 지울 수 없습니다.'
-  if (use.value.any) return `이 면접 종류로 만든 질문(${use.value.applicants}명)${use.value.interviews ? ` · 면접 일정(${use.value.interviews}건)` : ''}이 있어 지울 수 없습니다. 대신 사용 여부를 N으로 바꿔 주세요.`
+  if (use.value.any) return `${[use.value.applicants && `이 면접 종류로 만든 질문(${use.value.applicants}명)`, use.value.interviews && `면접 일정(${use.value.interviews}건)`, use.value.bank && `질문 은행의 질문(${use.value.bank}개)`].filter(Boolean).join(' · ')}이 있어 지울 수 없습니다. 대신 사용 여부를 N으로 바꿔 주세요.`
   return ''
 })
 const codeBlock = computed(() => (use.value.any ? '이 면접 종류로 만든 질문이나 면접 일정이 있어 코드를 바꿀 수 없습니다.' : ''))
@@ -110,7 +110,7 @@ async function remove() {
         <span v-if="agent" class="truncate text-faint">에이전트 관리 › {{ labelOf(TRACK, agent.track) }} › {{ typeName }}</span>
       </div>
       <span v-if="agent" :title="deleteBlock">
-        <button type="button" class="btn btn-ghost btn-sm text-bad disabled:text-faint" :disabled="!!deleteBlock || !!busy" @click="confirmDelete = true"><Trash2 :size="15" />면접 종류 삭제</button>
+        <button type="button" class="btn btn-ghost btn-sm text-bad disabled:text-faint" :disabled="!!deleteBlock || !!busy" @click="confirmDelete = true"><Trash2 :size="15" />면접 종류 지우기</button>
       </span>
     </div>
     <div class="flex flex-wrap items-end justify-between gap-3">
@@ -171,7 +171,7 @@ async function remove() {
       <p class="text-[0.93rem] leading-relaxed"><b class="font-semibold">‘{{ typeName }} · {{ kindName(agent.interviewType, agent.name) }}’</b> 면접 종류와 그 설정(질문 유형 {{ agent.questionTypes?.length || 0 }}개, 꼬리 질문 추천, 리포트 작성)을 지웁니다. 되돌릴 수 없습니다.</p>
       <template #footer>
         <button type="button" class="btn" :disabled="busy === 'delete'" @click="confirmDelete = false">취소</button>
-        <button type="button" class="btn btn-danger" :disabled="busy === 'delete'" @click="remove"><Trash2 :size="15" />{{ busy === 'delete' ? '지우는 중…' : '삭제' }}</button>
+        <button type="button" class="btn btn-danger" :disabled="busy === 'delete'" @click="remove"><Trash2 :size="15" />{{ busy === 'delete' ? '지우는 중…' : '지우기' }}</button>
       </template>
     </Modal>
   </div>

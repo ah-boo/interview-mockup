@@ -26,7 +26,7 @@ const BORDER = { ok: 'border-line', warn: 'border-warn/50', bad: 'border-bad/50'
         <div>
           <p class="mb-1 flex items-center gap-1.5 text-[0.8rem] font-semibold text-faint"><UserCheck :size="14" />면접위원 {{ g.interviewers.length }}명</p>
           <p v-if="g.interviewers.length" class="flex flex-wrap gap-1.5">
-            <span v-for="m in g.interviewers" :key="m.employeeNo" class="badge" :class="dupCodes(g, m).length ? 'tone-warn' : 'tone-neutral'" :title="`${m.employeeNo} · ${m.department}${dupCodes(g, m).length ? ` · 같은 날 ${dupCodes(g, m).join(', ')} 조에도 있음` : ''}`">{{ m.name }}</span>
+            <span v-for="m in g.interviewers" :key="m.employeeNo" class="badge" :class="dupCodes(g, m).length ? 'tone-warn' : ''" :title="`${m.employeeNo} · ${m.department}${dupCodes(g, m).length ? ` · 같은 날 ${dupCodes(g, m).join(', ')} 조에도 있음` : ''}`">{{ m.name }}</span>
           </p>
           <p v-else class="text-[0.88rem] text-bad">면접위원이 없습니다</p>
           <p v-if="g.interviewers.some((m) => dupCodes(g, m).length)" class="mt-1 flex items-center gap-1 text-[0.8rem] text-warn"><TriangleAlert :size="13" />같은 날 다른 조에도 든 면접위원이 있습니다</p>

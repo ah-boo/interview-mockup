@@ -33,7 +33,7 @@ const stats = computed(() => [
   { label: '오늘의 조', value: todayDay.value?.groups.length ?? 0, unit: '개' },
   { label: '오늘 지원자', value: todayDay.value ? count(todayDay.value) : 0, unit: '명' },
   { label: '남은 면접일', value: props.days.filter((d) => d.date && d.date >= today).length, unit: '일' },
-  { label: '확인할 것', value: todo.value.length, unit: '건', tone: todo.value.length ? 'text-bad' : 'text-ok' },
+  { label: '확인할 것', value: todo.value.length, unit: '건', tone: todo.value.length ? 'text-bad' : '' },
 ])
 const BG = { ok: '', warn: 'bg-warn-soft', bad: 'bg-bad-soft' }
 const DOT = { ok: 'bg-ok', warn: 'bg-warn', bad: 'bg-bad' }
@@ -73,7 +73,7 @@ const DOT = { ok: 'bg-ok', warn: 'bg-warn', bad: 'bg-bad' }
                   <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="DOT[check(cell(d, n)).tone]" />
                   <span class="font-bold tabular-nums">{{ cell(d, n).groupCode }}</span>
                 </span>
-                <span class="block whitespace-nowrap text-[0.76rem] tabular-nums text-faint">지원자 {{ cell(d, n).applicants.length }} · 위원 {{ cell(d, n).interviewers.length }}</span>
+                <span class="block whitespace-nowrap text-[0.76rem] tabular-nums text-faint">지원자 {{ cell(d, n).applicants.length }} · 면접위원 {{ cell(d, n).interviewers.length }}</span>
               </button>
             </td>
           </tr>

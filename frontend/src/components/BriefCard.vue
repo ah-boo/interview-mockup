@@ -1,6 +1,10 @@
 <script setup>
 // 지원자의 사전 리포트 카드: 머리(첫 글자 타일 + 이름 + 배지), 한 줄 요약, 핵심, 확인할 점, 이력, 제외한 항목.
-// 면접위원의 신입 조 면접 화면 · 경력 사전 리포트 화면과 관리자의 지원자 팝업이 같이 쓴다(같은 내용을 같은 모양으로).
+// 면접위원의 신입 조 면접 화면 · 경력 사전 리포트 화면 · 경력 면접 방(왼쪽 칸과 질문 창의 탭)과 관리자의 지원자 팝업이 같이 쓴다(같은 내용을 같은 모양으로).
+// flat: 면접 방의 왼쪽 칸처럼 칸 안에 바로 그릴 때(카드 테두리 없이)
+// person: 카드 안의 지원자 줄. full(첫 글자 타일 + 이름 + 배지 + 한 줄. 관리자 팝업 · 신입 조 면접) / none(없음. 경력 면접 전 · 면접 방: 위쪽 머리에 이름 · 유형 · 부서 · ID가 모두 있다)
+//         신입 조 면접은 full 이다(위쪽은 지원자를 고르는 탭이라 이름이 있어야 한다. 2026-11-27 사용자 결정)
+//         2026-11-27 사용자 지적 "위에 이름이 있는데 리포트에 또 이름이 나온다"
 // 가져온 곳: 기존 목업 사전 리포트의 "핵심" · "확인할 점" · "이력" · "요약과 질문에서 제외한 항목".
 // brief: { headline, points[], checks[], history[{ label, text }], excluded[] } | null(지원자 정보가 없어 만들지 못함)
 import { FileText } from 'lucide-vue-next'
@@ -15,14 +19,16 @@ defineProps({
   brief: { type: Object, default: null },
   loading: Boolean,
   ready: Boolean, // 서버에서 읽어 왔는가(읽기 전에는 "만들지 못했습니다"를 보이지 않는다)
+  flat: Boolean,
+  person: { type: String, default: 'full' }, // full | none
 })
 </script>
 
 <template>
-  <section class="card">
+  <section :class="flat ? '' : 'card'">
     <CardHead :icon="FileText" title="사전 리포트"><span v-if="side" class="text-[0.86rem] tabular-nums text-faint">{{ side }}</span></CardHead>
     <div class="space-y-3 p-4">
-      <div class="flex items-center gap-3">
+      <div v-if="person === 'full'" class="flex items-center gap-3">
         <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-sunken text-[1rem] font-bold text-sub">{{ initials(name) }}</span>
         <div class="min-w-0">
           <p class="flex flex-wrap items-center gap-2 font-semibold">{{ name }}<span v-if="badge" class="badge tone-neutral">{{ badge }}</span></p>

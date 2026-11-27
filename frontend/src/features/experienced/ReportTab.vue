@@ -22,7 +22,6 @@ import { usePolling } from '@/lib/poll.js'
 import { hm, mdhm } from '@/lib/format.js'
 import { APPLICANT_TYPE, kindName, REPORT_JOB, REPORT_STATE, labelOf } from '@/lib/labels.js'
 
-defineProps({ tab: { type: String, default: 'report' } })
 
 const ui = useUi()
 const list = ref(null) // { items, total, counts{ ended, reportDone, mailDone, running, check }, applicantCount }
@@ -76,7 +75,7 @@ const reportNote = (r) => {
     <div class="grid items-start gap-4 min-[1400px]:grid-cols-[minmax(0,1fr)_380px]">
       <section class="card min-w-0">
         <div class="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
-          <SearchBox v-model="q" placeholder="이름 또는 지원자ID" style="width: 200px" />
+          <SearchBox v-model="q" placeholder="이름 또는 지원자ID" />
           <FilterTabs v-model="state" :options="STATE_TABS" label="상태" />
           <span class="ml-auto pr-1 text-[0.88rem] tabular-nums text-faint">{{ list?.total ?? 0 }}건</span>
         </div>

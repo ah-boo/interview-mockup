@@ -70,11 +70,6 @@ export function useQuestionCheck({ list, loadList, idOf, api }) {
     ui.toast(`확인이 필요한 지원자 ${r.applicants}명의 질문 ${r.sets}건과 사전 리포트를 다시 만들기 시작했습니다.`)
   })
 
-  /** 줄의 "다시 추출": 그 지원자의 확인이 필요한 첨부파일 모두 */
-  const reextractRow = (a) => run(async () => {
-    await api.reextract(idOf(a))
-    ui.toast(`${a.name} 지원자의 첨부파일을 다시 추출하기 시작했습니다.`)
-  }, 'extract')
   /** 팝업의 "다시 추출": 그 파일 하나(정상이어도) */
   const reextractOne = (seq) => run(async () => {
     detail.value = await api.reextract(openId.value, seq)
@@ -106,5 +101,5 @@ export function useQuestionCheck({ list, loadList, idOf, api }) {
     if (next) open(next)
   }
 
-  return { summary, attachmentSummary, onlyCheck, busy, openId, detail, openIndex, open, close, prev: () => step(-1), next: () => step(1), regenerateRow, regenerateOne, regenerateCheck, reextractRow, reextractOne, reextractCheck }
+  return { summary, attachmentSummary, onlyCheck, busy, openId, detail, openIndex, open, close, prev: () => step(-1), next: () => step(1), regenerateRow, regenerateOne, regenerateCheck, reextractOne, reextractCheck }
 }

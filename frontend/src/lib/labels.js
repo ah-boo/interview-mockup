@@ -21,8 +21,8 @@ export const APPLICANT_TYPE = {
 
 // 견본 면접 종류의 처음 이름. 면접 종류는 유형마다 관리자가 더하고 이름을 고친다(2026-11-27 사용자 결정) — 화면은 서버가 준 이름(interviewTypeName · name)을 먼저 쓰고(kindName), 없을 때만 이 표를 쓴다
 export const INTERVIEW_TYPE = {
-  PERSONALITY: { label: '인성 면접', short: '인성' },
-  JOB: { label: '직무 면접', short: '직무' },
+  PERSONALITY: { label: '인성 면접' },
+  JOB: { label: '직무 면접' },
 }
 
 // 질문 생성 결과(지원자 × 면접 종류. 명세에 없는 제안 값). 정상이 아닌 넷(개수 부족 · 대체 질문 · 실패 · 만들기 전)을 묶어 "확인 필요"라고 부른다.
@@ -58,11 +58,6 @@ export const FILE_KIND = {
   OTHER: { label: '기타' },
 }
 
-export const INTERVIEW_MODE = {
-  OFFLINE: { label: '대면' },
-  ONLINE: { label: '화상' },
-}
-
 // 4차 미팅(2026-11-25): 시스템 안에서 평가를 받지 않는다. 끝난 면접은 모두 "완료"로 보인다.
 // 개발팀 표에는 EVALUATING 이 "평가 대기"(warn)다. 전환할 때 상태 자체를 DONE 하나로 줄일지 정한다.
 export const INTERVIEW_STATUS = {
@@ -72,16 +67,6 @@ export const INTERVIEW_STATUS = {
   EVALUATING: { label: '완료', tone: 'ok' },
   DONE: { label: '완료', tone: 'ok' },
   CANCELED: { label: '취소', tone: 'neutral' },
-}
-
-/** 끝난 면접인가(평가 여부와 상관없이) */
-export const isEnded = (status) => status === 'EVALUATING' || status === 'DONE'
-
-export const JOB_STATUS = {
-  PENDING: { label: '대기', tone: 'neutral' },
-  RUNNING: { label: '생성 중', tone: 'brand' },
-  SUCCEEDED: { label: '준비됨', tone: 'ok' },
-  FAILED: { label: '실패', tone: 'bad' },
 }
 
 // 자동 작업(경력의 AI 리포트 만들기 · 메일 보내기)의 상태. 실패하면 서버가 다시 시도한다(2026-11-27 사용자 결정). 값은 명세에 없는 제안이다.
@@ -123,9 +108,9 @@ export const REGEN_REASON = {
 
 // 면접 방: 말한 사람(API 명세의 Speaker). 개발팀 표의 "면접관"을 "면접위원"으로 바꿨다
 export const SPEAKER = {
-  INTERVIEWER: { label: '면접위원', short: '위' },
-  CANDIDATE: { label: '지원자', short: '지' },
-  UNKNOWN: { label: '미확인', short: '?' },
+  INTERVIEWER: { label: '면접위원' },
+  CANDIDATE: { label: '지원자' },
+  UNKNOWN: { label: '미확인' },
 }
 // 말한 사람을 어떻게 알아냈는가
 export const SPEAKER_METHOD = {
@@ -154,15 +139,6 @@ export const SYSTEM_STATUS = {
 export const ROLE = {
   ADMIN: { label: '관리자', tone: 'brand' },
   INTERVIEWER: { label: '면접위원', tone: 'ok' },
-}
-
-// 채용 시즌 목록의 질문 상태(명세에 아직 없는 제안 값). n, m 은 화면에서 숫자로 바꿔 넣는다.
-export const QUESTION_STATE = {
-  NO_CANDIDATES: { label: '지원자 없음', tone: 'neutral' },
-  NOT_GENERATED: { label: '질문 만들기 전', tone: 'neutral' },
-  NEEDS_CHECK: { label: '질문 확인 필요 {n}명', tone: 'bad' },
-  PARTIAL: { label: '질문 {n}/{m} 생성', tone: 'warn' },
-  DONE: { label: '질문 생성 완료', tone: 'ok' },
 }
 
 /** 면접 종류의 이름: 서버가 준 이름, 없으면 견본의 처음 이름, 그것도 없으면 코드 */

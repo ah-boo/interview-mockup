@@ -1,6 +1,6 @@
 <script setup>
-// "설정 가져오기" 카드: 다른 에이전트의 설정을 복사하거나 기본값을 불러온다. 둘 다 화면의 값만 바꾸고, 저장은 그 탭의 "저장"이 한다.
-// 꼬리 질문 추천 탭이 쓴다(리포트 작성 탭도 가져오면 함께 쓴다).
+// "설정 가져오기" 카드: 다른 면접 종류의 설정을 복사하거나 기본값을 불러온다. 둘 다 화면의 값만 바꾸고, 저장은 그 탭의 "저장"이 한다.
+// 꼬리 질문 추천 · 리포트 작성 탭이 쓴다. 고를 수 있는 것: 같은 구분이고 면접 AI 사용 여부가 Y인 면접 종류(자기 자신은 뺀다. 면접 AI가 N이면 이 두 탭이 숨겨진다. 2026-11-27)
 import { onMounted, ref } from 'vue'
 import { Copy, RotateCcw } from 'lucide-vue-next'
 import CardHead from '@/components/CardHead.vue'
@@ -8,7 +8,7 @@ import { agentApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
 import { agentLabel } from '@/lib/labels.js'
 
-const props = defineProps({ agentId: { type: Number, required: true }, stamp: { type: String, default: '' } })
+const props = defineProps({ agentId: { type: Number, required: true }, track: { type: String, default: '' }, stamp: { type: String, default: '' } })
 const emit = defineEmits(['copy', 'default'])
 
 const ui = useUi()
@@ -16,7 +16,7 @@ const agents = ref([])
 const from = ref('')
 onMounted(async () => {
   try {
-    agents.value = (await agentApi.list()).items.filter((a) => a.id !== props.agentId)
+    agents.value = (await agentApi.list()).items.filter((a) => a.id !== props.agentId && a.liveEnabled && (!props.track || a.track === props.track))
   } catch (e) {
     ui.fail(e)
   }

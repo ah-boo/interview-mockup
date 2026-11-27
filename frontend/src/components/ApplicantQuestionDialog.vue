@@ -140,7 +140,7 @@ function regenerate() {
           <button type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="regenerate">지우고 다시 만들기</button>
         </div>
         <!-- 첨부파일을 다시 추출한 뒤: 질문을 저절로 바꾸지 않고 묻기만 한다 -->
-        <div v-if="set.changedAttachments?.length && !set.locked && !running && !confirming" class="flex flex-wrap items-center gap-2 border-b border-line bg-brand-soft px-4 py-2.5 text-[0.88rem] text-brand-ink">
+        <div v-if="set.changedAttachments?.length && canRegen && !running && !confirming" class="flex flex-wrap items-center gap-2 border-b border-line bg-brand-soft px-4 py-2.5 text-[0.88rem] text-brand-ink">
           <span class="min-w-0 flex-1 font-medium">첨부파일({{ set.changedAttachments.join(', ') }})의 추출 내용이 바뀌었습니다. 이 질문{{ briefStale ? '과 사전 리포트는' : '은' }} 그 전에 만든 것입니다. {{ briefStale ? '질문과 사전 리포트를' : '질문을' }} 다시 만들까요?</span>
           <button v-if="canRegen" type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="regenerate"><RefreshCw :size="14" />질문 다시 만들기</button>
         </div>
@@ -148,14 +148,14 @@ function regenerate() {
         <p v-if="set.locked" class="border-b border-line px-4 py-2 text-[0.82rem] leading-snug text-faint">면접일({{ set.interviewDate ? md(`${set.interviewDate}T00:00:00`) : '오늘' }})부터는 질문을 다시 만들 수 없습니다. 면접에 쓴 질문을 기록으로 그대로 둡니다.</p>
         <p v-else-if="set.agent && set.questions.length" class="border-b border-line px-4 py-2 text-[0.82rem] text-faint">{{ agentLabel(set.agent) }} 에이전트의 질문 유형으로 만든 질문입니다. 마음에 들지 않으면 다시 만들 수 있습니다. 다시 만들면 사전 리포트도 함께 다시 만듭니다.<template v-if="set.defaultPersona"> 면접위원 화면에서는 기본 페르소나 ‘{{ set.defaultPersona.name }}’의 말투로 보입니다.</template></p>
 
-        <EmptyState v-if="!set.agent" title="맞는 에이전트가 없습니다" hint="이 지원자의 유형과 면접 종류에 맞는 에이전트를 찾지 못했습니다.">
+        <EmptyState v-if="!set.agent" title="맞는 면접 종류가 없습니다" hint="이 지원자의 유형에 맞는 면접 종류를 찾지 못했습니다.">
           <template #icon><ListChecks :size="22" /></template>
         </EmptyState>
-        <EmptyState v-else-if="set.status === 'SKIPPED'" title="이 에이전트는 사용하지 않습니다" hint="에이전트의 사용 여부가 N이라 질문을 만들지 않습니다.">
+        <EmptyState v-else-if="set.status === 'SKIPPED'" title="이 면접 종류는 사용하지 않습니다" hint="면접 종류의 사용 여부가 N이라 질문을 만들지 않습니다.">
           <template #icon><ListChecks :size="22" /></template>
         </EmptyState>
         <div v-else-if="running" class="space-y-2 p-4"><div v-for="n in 4" :key="n" class="h-16 animate-pulse rounded-md bg-sunken" /></div>
-        <EmptyState v-else-if="set.status === 'NONE'" title="아직 이 지원자의 질문을 만들지 않았습니다" hint="다음 자동 생성 때 만들어집니다. 지금 만들려면 ‘질문 만들기’를 눌러 주세요.">
+        <EmptyState v-else-if="set.status === 'NONE'" title="아직 이 지원자의 질문을 만들지 않았습니다" :hint="canRegen ? '다음 자동 생성 때 만들어집니다. 지금 만들려면 ‘질문 만들기’를 눌러 주세요.' : '다음 자동 생성 때 만들어집니다.'">
           <template #icon><ListChecks :size="22" /></template>
         </EmptyState>
         <EmptyState v-else-if="!set.questions.length" title="질문을 만들지 못했습니다" :hint="`${set.reason} ${set.locked ? '' : '‘질문 만들기’를 눌러 다시 만들어 주세요.'}`">

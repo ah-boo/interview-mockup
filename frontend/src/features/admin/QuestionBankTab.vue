@@ -4,7 +4,7 @@
 // 가져온 곳: 개발팀 interview-frontend 의 features/bank/QuestionBankPage.vue + 기존 목업의 /question-bank(시스템 관리의 탭, 질문마다 에이전트).
 // 바꾼 것:
 //   - 시스템 관리의 탭으로 옮김(기존 목업과 같다). 머리를 AdminHead 로, 도구 줄을 SearchBox · FilterTabs 로 바꿈.
-//   - 에이전트는 새 목업의 14개(구분 · 유형 · 면접 종류)에서 고른다. 원본의 "면접 유형" 단추와 직무 탭은 에이전트가 대신한다.
+//   - 에이전트(구분 · 유형 · 면접 종류)에서 고른다. 사용 여부와 면접 AI 사용 여부가 모두 Y인 것만 고를 수 있다(면접 중 AI가 쓰는 질문이라서). 원본의 "면접 유형" 단추와 직무 탭은 에이전트가 대신한다.
 //   - 줄 목록을 표로 바꿈(분야 · 분류 / 에이전트 / 질문). 지우기 단추를 늘 보이게 하고 지우면 알림을 띄움.
 //   - 면접 후 화면의 "은행에 담기"(POST /question-bank/from-question/:id)는 가져오지 않았다(그 화면이 아직 없다).
 // agentId 는 명세에 없는 제안 값이다(api/index.js 의 miscApi).
@@ -58,7 +58,8 @@ watch(q, () => {
 })
 
 // ---- 질문 추가 ----
-const choices = computed(() => agents.value.filter((a) => a.enabled))
+// 면접 중에 말을 알아보려면 녹음이 있어야 하므로 면접 AI 사용 여부가 Y인 것만 고른다(2026-11-27)
+const choices = computed(() => agents.value.filter((a) => a.enabled && a.liveEnabled))
 const form = ref(null) // { jobCode, category, agentId, text }
 const saving = ref(false)
 function openAdd() {

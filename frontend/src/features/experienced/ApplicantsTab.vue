@@ -26,7 +26,6 @@ import { useUi } from '@/stores/ui.js'
 import { md, mdhm } from '@/lib/format.js'
 import { APPLICANT_TYPE, labelOf } from '@/lib/labels.js'
 
-defineProps({ tab: { type: String, default: 'applicants' } })
 
 const ui = useUi()
 const sync = ref(null) // { items[{ table, name, rows }], lastSync, applicantCount, departments }

@@ -1,9 +1,9 @@
 <script setup>
 // 에이전트 상세 > 꼬리 질문 추천: 면접 중 AI가 실시간으로 꼬리 질문을 만들 때 따르는 지침.
 // 기존 목업의 꼬리 질문 추천 탭을 같은 모양으로 옮겼다. 바꾼 것: 면접자 · 면접관 → 지원자 · 면접위원,
-// "질문 하나당 실시간 꼬리 질문 수"(면접마다 정하는 값)의 안내는 면접을 등록하는 화면을 가져올 때 넣는다.
+// 질문 하나에 자동으로 추천하는 횟수는 지금 2번으로 고정이다(정하는 곳은 미정). 면접 AI 사용 여부가 N이면 이 탭이 숨겨진다(2026-11-27).
 import { computed, ref, watch } from 'vue'
-import { CircleCheckBig, FlaskConical, MessagesSquare, Sparkles, TriangleAlert } from 'lucide-vue-next'
+import { CircleCheckBig, FlaskConical, MessagesSquare, Sparkles } from 'lucide-vue-next'
 import AgentHead from './AgentHead.vue'
 import CopySettingsCard from './CopySettingsCard.vue'
 import CardHead from '@/components/CardHead.vue'
@@ -34,7 +34,6 @@ async function load() {
 }
 watch(() => props.agent?.id, load, { immediate: true })
 
-const off = computed(() => !props.agent?.liveEnabled)
 const dirty = computed(() => !!form.value && JSON.stringify(form.value) !== saved.value)
 const ok = computed(() => !!form.value?.prompt.trim())
 const stamp = computed(() => (form.value?.updatedAt ? `${String(form.value.updatedAt).slice(0, 10)} · ${form.value.updatedBy}` : ''))
@@ -103,18 +102,18 @@ async function copyFrom(other) {
           <CardHead :icon="MessagesSquare" title="꼬리 질문 지침"><span v-if="dirty" class="badge tone-warn">저장 안 됨</span></CardHead>
           <div class="space-y-4 px-4 py-4">
             <div class="flex items-start gap-2 rounded-md bg-sunken p-3 text-[0.86rem] leading-relaxed">
-              <TriangleAlert v-if="off" :size="16" class="mt-0.5 shrink-0" /><CircleCheckBig v-else :size="16" class="mt-0.5 shrink-0" />
-              {{ off ? '면접 AI 사용 여부가 꺼져 있어 실시간 꼬리 질문이 없습니다. 면접위원은 미리 만든 질문과 예상 꼬리 질문으로 면접합니다. 켜려면 위쪽 이름 아래의 스위치를 켭니다.' : '면접 AI 사용 여부가 켜져 있습니다. 아래 지침으로 답변마다 꼬리 질문을 추천합니다. 켜고 끄기는 위쪽 이름 아래에서 합니다.' }}
+              <CircleCheckBig :size="16" class="mt-0.5 shrink-0" />
+              면접 AI 사용 여부가 켜져 있습니다. 아래 지침으로 답변마다 꼬리 질문을 추천합니다. 끄면 이 탭이 숨겨집니다(켜고 끄기는 위쪽 이름 아래에서 합니다).
             </div>
-            <div class="space-y-4" :class="{ 'opacity-60': off }">
+            <div class="space-y-4">
               <div>
                 <label class="label mb-1 block" for="fu-prompt">AI에게 주는 지침</label>
-                <textarea id="fu-prompt" v-model="form.prompt" class="input" rows="5" :disabled="off" placeholder="예: 답변에서 구체적이지 않은 부분을 찾아 사실과 본인의 역할을 확인하는 질문을 만든다" />
+                <textarea id="fu-prompt" v-model="form.prompt" class="input" rows="5" placeholder="예: 답변에서 구체적이지 않은 부분을 찾아 사실과 본인의 역할을 확인하는 질문을 만든다" />
                 <p class="mt-1 text-[0.82rem] leading-snug text-faint">AI가 답변을 듣고 꼬리 질문을 만들 때 따르는 지침입니다.</p>
               </div>
               <div>
                 <p class="label mb-1">한 번에 추천할 꼬리 질문 수</p>
-                <NumberStepper v-model="form.count" :min="1" :max="3" :disabled="off" />
+                <NumberStepper v-model="form.count" :min="1" :max="3" />
                 <p class="mt-1 text-[0.82rem] leading-snug text-faint">면접위원 화면에 한 번에 보여 줄 개수입니다. (1~3)</p>
               </div>
               <div class="flex items-start justify-between gap-3">
@@ -122,11 +121,11 @@ async function copyFrom(other) {
                   <p class="label">면접에 고른 페르소나의 말투 반영</p>
                   <p class="mt-1 text-[0.82rem] leading-snug text-faint">질문을 만들 때 고른 페르소나의 말투와 방식을 꼬리 질문에도 따릅니다.</p>
                 </div>
-                <ToggleSwitch v-model="form.usePersonaTone" label="페르소나의 말투 반영" :disabled="off" />
+                <ToggleSwitch v-model="form.usePersonaTone" label="페르소나의 말투 반영" />
               </div>
               <div>
                 <label class="label mb-1 block" for="fu-ban">금지 질문 (면접 중)<span class="ml-1 font-normal text-faint">(선택)</span></label>
-                <textarea id="fu-ban" v-model="form.ban" class="input" rows="3" :disabled="off" placeholder="예: 전 직장의 영업 비밀에 해당하는 내용은 묻지 않는다" />
+                <textarea id="fu-ban" v-model="form.ban" class="input" rows="3" placeholder="예: 전 직장의 영업 비밀에 해당하는 내용은 묻지 않는다" />
                 <p class="mt-1 text-[0.82rem] leading-snug text-faint">면접 중 실시간 꼬리 질문에만 적용됩니다. 미리 만드는 질문의 금지 질문은 질문 준비 탭에서 정합니다.</p>
               </div>
             </div>
@@ -138,15 +137,15 @@ async function copyFrom(other) {
             <CardHead :icon="FlaskConical" title="테스트" />
             <div class="space-y-3 p-4">
               <p class="text-[0.86rem] leading-relaxed text-sub">저장하기 전에 샘플 답변으로 지금 지침의 결과를 확인합니다.</p>
-              <textarea v-model="answer" class="input" rows="4" aria-label="샘플 답변" :disabled="off" placeholder="예: 프로젝트에서 성능 문제를 맡아 응답 시간을 많이 줄였습니다." />
-              <button type="button" class="btn btn-sm w-full" :disabled="off || !answer.trim()" @click="runTest"><Sparkles :size="15" />꼬리 질문 만들어 보기</button>
-              <div v-if="result && !off" class="space-y-1 rounded-md bg-sunken p-3 text-[0.88rem]">
+              <textarea v-model="answer" class="input" rows="4" aria-label="샘플 답변" placeholder="예: 프로젝트에서 성능 문제를 맡아 응답 시간을 많이 줄였습니다." />
+              <button type="button" class="btn btn-sm w-full" :disabled="!answer.trim()" @click="runTest"><Sparkles :size="15" />꼬리 질문 만들어 보기</button>
+              <div v-if="result" class="space-y-1 rounded-md bg-sunken p-3 text-[0.88rem]">
                 <p v-for="(x, i) in result" :key="i" class="leading-relaxed">{{ i + 1 }}. {{ x }}</p>
               </div>
-              <p class="text-[0.78rem] leading-snug text-faint">{{ off ? '면접 AI를 쓰지 않는 에이전트는 실시간 꼬리 질문이 없어 테스트할 수 없습니다.' : '추천 개수는 ‘한 번에 추천할 꼬리 질문 수’를 따릅니다.' }}</p>
+              <p class="text-[0.78rem] leading-snug text-faint">추천 개수는 ‘한 번에 추천할 꼬리 질문 수’를 따릅니다.</p>
             </div>
           </section>
-          <CopySettingsCard :agent-id="agent.id" :stamp="stamp" @copy="copyFrom" @default="loadDefault" />
+          <CopySettingsCard :agent-id="agent.id" :track="agent.track" :stamp="stamp" @copy="copyFrom" @default="loadDefault" />
         </div>
       </div>
     </template>

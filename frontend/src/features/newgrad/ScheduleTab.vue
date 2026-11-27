@@ -104,7 +104,7 @@ const stats = computed(() => {
     { label: '평가위원조', value: s.groups, unit: '개' },
     { label: '지원자', value: s.applicants, unit: '명' },
     { label: '면접위원', value: s.interviewers, unit: '명' },
-    { label: '확인 필요', value: problems.value, unit: '개 조', tone: problems.value ? 'text-bad' : 'text-ok' },
+    { label: '확인 필요', value: problems.value, unit: '개 조', tone: problems.value ? 'text-bad' : '' },
     { label: '조가 없는 지원자', value: unassigned.value.length, unit: '명', tone: unassigned.value.length ? 'text-warn' : '' },
   ]
 })
@@ -175,7 +175,7 @@ async function saved(message) {
 
 // 조가 없는 지원자를 조에 넣는다(그 조의 맨 아래 순번). 넣을 수 있는 조: 면접일이 지나지 않은 조
 const openGroups = computed(() => days.value.filter((d) => !d.groups[0]?.locked).map((d) => ({ date: d.date, groups: d.groups })))
-async function assign(a, groupCode) {
+async function assign(a, groupCode, el) {
   const g = data.value.items.find((x) => x.groupCode === groupCode)
   if (!g || assigning.value) return
   assigning.value = true
@@ -185,15 +185,17 @@ async function assign(a, groupCode) {
     ui.toast(`${a.name} 지원자를 ${groupCode} 조에 넣었습니다(${g.applicants.length + 1}번).`, 'ok')
   } catch (e) {
     ui.fail(e)
+    if (el) el.value = '' // 넣지 못했으면 고른 조를 되돌린다
   } finally {
     assigning.value = false
   }
 }
 
 const upload = (kind, file) => newGradApi.uploadScheduleFile(kind, file)
-function uploaded() {
+function uploaded({ ok = 1, failed = 0 } = {}) {
   reload()
-  ui.toast('일정 파일을 올렸습니다. 목록을 새로 읽었습니다.', 'ok')
+  if (failed) ui.toast(`일정 파일 ${ok}개를 올렸고 ${failed}개는 올리지 못했습니다. 팝업에서 다시 올릴 수 있습니다. 목록을 새로 읽었습니다.`)
+  else ui.toast('일정 파일을 올렸습니다. 목록을 새로 읽었습니다.', 'ok')
 }
 </script>
 
@@ -277,7 +279,7 @@ function uploaded() {
                   <td class="td">{{ a.jobCategory }}</td>
                   <td class="td text-sub">{{ a.majorField }} · {{ a.applyDivision }}</td>
                   <td class="td">
-                    <select class="input h-8 text-[0.88rem]" :aria-label="`${a.name} 지원자를 넣을 조`" :disabled="assigning" @change="assign(a, $event.target.value)">
+                    <select class="input h-8 text-[0.88rem]" :aria-label="`${a.name} 지원자를 넣을 조`" :disabled="assigning" @change="assign(a, $event.target.value, $event.target)">
                       <option value="" selected>조 고르기</option>
                       <optgroup v-for="d in openGroups" :key="d.date || 'none'" :label="d.date ? md(d.date) : '면접일 없음'">
                         <option v-for="g in d.groups" :key="g.groupCode" :value="g.groupCode">{{ g.groupCode }} 조 · 지원자 {{ g.applicants.length }}명</option>

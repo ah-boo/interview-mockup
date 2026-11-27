@@ -3,27 +3,13 @@
 // 목업에는 가져온 화면이 쓰는 것만 둔다. 개발팀 interview-frontend 의 api/index.js 와 이름 · 경로를 맞춘다.
 import { http } from './http.js'
 
-/**
- * 페이지가 있는 목록을 끝까지 읽는다(백엔드의 한 페이지 상한은 200).
- * 예: fetchAll((p) => interviewApi.list({ mine: true, ...p }))
- */
-export async function fetchAll(fn, { size = 200, max = 5000 } = {}) {
-  const items = []
-  for (let page = 0; items.length < max; page += 1) {
-    const res = await fn({ page, size })
-    items.push(...res.items)
-    if (!res.items.length || items.length >= (res.total ?? items.length)) break
-  }
-  return items
-}
-
 export const authApi = {
   devLogin: (employeeNo) => http.post('/auth/dev-login', { employeeNo }),
   logout: () => http.post('/auth/logout'),
   me: () => http.get('/me'),
 }
 
-// 채용 시즌 = API 명세의 채용(Recruitment). 목록의 요약 값(summary)은 명세에 아직 없는 제안이다(docs/dev-reference-v2.md 7절).
+// 채용 시즌 = API 명세의 채용(Recruitment). 지금 쓰는 화면은 없다(채용 시즌 목록을 지웠다). 개발팀 원본과 맞추려고 둔다.
 export const recruitmentApi = {
   list: (track) => http.get('/recruitments', { track }),
 }
@@ -51,7 +37,7 @@ export const roomApi = {
   useFollowUp: (followUpId) => http.post(`/follow-ups/${followUpId}/use`),
 }
 
-// 에이전트(구분 · 유형 · 면접 종류마다 하나). API 명세에 아직 없는 제안이다(docs/dev-reference-v2.md 8절).
+// 에이전트(구분 · 유형 · 면접 종류마다 하나). API 명세에 아직 없는 제안이다(docs/dev-reference-v2.md 15절).
 export const agentApi = {
   // 에이전트 = 면접 종류 하나(구분 · 유형 · 면접 종류). 유형 하나에 면접 종류 여러 개(1대N. 2026-11-27).
   // 줄마다 { id, track, applicantType, interviewType(면접 종류 코드), name(이름), order, liveEnabled, enabled, everUsed, questionTypes[], maxQuestions(최대 질문 수), maxFollowUps(예상 꼬리 질문 수), followUpCount(실시간 꼬리 질문을 한 번에 추천하는 수), reportItemCount(리포트 항목 수), use{ applicants, interviews, reports, any }, last(유형의 마지막 면접 종류인가) }

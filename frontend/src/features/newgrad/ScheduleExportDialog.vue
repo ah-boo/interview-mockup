@@ -12,7 +12,7 @@ import { makeXlsx, saveBlob } from '@/lib/xlsx-lite.js'
 
 const props = defineProps({
   days: { type: Array, required: true }, // [{ date, groups[] }]
-  date: { type: String, default: '' }, // 지금 보고 있는 면접일(하루만 받을 때의 처음 값)
+  date: { type: String, default: '' }, // 지금 보고 있는 면접일(면접일 하루를 받을 때의 처음 값)
   files: { type: Array, required: true }, // [{ kind, name, upload }]
 })
 const emit = defineEmits(['close'])
@@ -61,7 +61,7 @@ async function run() {
           </label>
           <label class="flex cursor-pointer flex-wrap items-center gap-2.5 rounded-md border px-3 py-2.5" :class="scope === 'DAY' ? 'border-brand bg-brand-soft' : 'border-line'">
             <input v-model="scope" type="radio" value="DAY" class="h-4 w-4 accent-[rgb(var(--brand))]" :disabled="!dated.length" />
-            <span class="font-semibold">하루만</span>
+            <span class="font-semibold">면접일 하루</span>
             <select v-model="day" class="input h-8 w-[170px] text-[0.9rem]" aria-label="면접일" :disabled="!dated.length" @change="scope = 'DAY'">
               <option v-for="d in dated" :key="d.date" :value="d.date">{{ md(d.date) }} · 조 {{ d.groups.length }}개</option>
             </select>

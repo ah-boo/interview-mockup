@@ -116,7 +116,7 @@ const EXPERIENCED_SOURCES = [
     fields: [f('activity_type', '활동구분'), f('activity_name', '활동명'), f('start_date', '활동기간_시작'), f('end_date', '활동기간_종료'), f('activity_detail', '활동내용')],
   },
   {
-    key: 'exp_attachment', name: '첨부문서', rows: 'many',
+    key: 'exp_attachment', name: '첨부파일', rows: 'many',
     fields: [f('doc_type', '문서유형'), f('content', '내용')],
   },
 ]

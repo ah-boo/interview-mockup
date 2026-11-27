@@ -27,6 +27,9 @@ const props = defineProps({
   audioOwner: { type: Boolean, default: true }, // 이 단말이 마이크를 맡았는가(메인 면접위원). 아니면 말로 물어 저절로 표시되지 않는다
   pick: { type: Number, default: 0 }, // 한 번에 추천하는 꼬리 질문 수
   max: { type: Number, default: 0 }, // 질문 하나에 자동으로 추천하는 횟수
+  // 질문이 없을 때의 안내. 면접 종류 코드와 맞는 면접 종류가 없으면 면접 방이 그 까닭을 넘긴다(면접 전 화면과 같은 글. 2026-11-27 정밀 검토)
+  emptyTitle: { type: String, default: '준비된 질문이 없습니다.' },
+  emptyHint: { type: String, default: '' },
 })
 const emit = defineEmits(['toggle', 'adopt', 'request'])
 
@@ -141,7 +144,7 @@ watch(
         </template>
       </div>
 
-      <p v-if="!roots.length" class="px-3 py-6 text-center text-[0.9rem] text-sub">준비된 질문이 없습니다.</p>
+      <div v-if="!roots.length" class="px-3 py-6 text-center"><p class="text-[0.9rem] text-sub">{{ emptyTitle }}</p><p v-if="emptyHint" class="mx-auto mt-1 max-w-sm text-[0.84rem] leading-snug text-faint">{{ emptyHint }}</p></div>
       <p v-else-if="!shown.length" class="px-3 py-4 text-center text-[0.9rem] text-sub">준비한 질문을 모두 물었습니다.</p>
     </div>
 

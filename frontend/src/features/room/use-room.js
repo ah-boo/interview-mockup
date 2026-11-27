@@ -17,6 +17,9 @@ export function useRoom(interviewId) {
   const room = ref(null)
   const connection = ref('idle') // idle | connecting | open | reconnecting | closed
   const audioOwner = ref(true) // 이 단말이 마이크를 보내는가
+  // 마이크를 맡은 단말이 없다(맡은 면접위원의 연결이 끊겼다): 듣기 전용 단말이 이어 받을 수 있다(2026-11-27 사용자 결정)
+  const audioFree = ref(false)
+  let switching = false // 마이크를 이어 받느라 연결을 다시 맺는 중(앞 연결의 닫힘을 무시한다)
   let socket = null
   let retry = 0
   let retryTimer = null
@@ -35,7 +38,7 @@ export function useRoom(interviewId) {
     const groups = []
     fs.items.forEach((f) => {
       const id = String(f.clientId ?? f.id)
-      const batch = `${f.basedOnSeq}:${id.replace(/-d+$/, '')}`
+      const batch = `${f.basedOnSeq}:${id.replace(/-\d+$/, '')}`
       let g = groups.find((x) => x.batch === batch)
       if (!g) groups.push((g = { batch, basedOnSeq: f.basedOnSeq, items: [] }))
       g.items.push({ id: f.clientId ?? f.id, text: f.text, rationale: f.rationale, origin: f.origin, used: !!f.used })
@@ -59,6 +62,8 @@ export function useRoom(interviewId) {
         onEvent: (e) => {
           if (e.type === 'ready') fillGap(e.lastSeq)
           if (e.type === 'error' && e.code === 'AUDIO_ALREADY_CONNECTED') audioOwner.value = false
+          // Agent 가 알려 주는 마이크 단말의 연결 상태. 듣기 전용인데 마이크 단말이 없으면 이어 받기를 보여 준다
+          if (e.type === 'status' && typeof e.audioConnected === 'boolean') audioFree.value = !audioOwner.value && !e.audioConnected
           // 받아 적은 대화로 저절로 붙는 물었음 · 채택은 마이크를 맡은 면접위원(메인)의 질문 목록에만 붙는다(2026-11-27 사용자 결정).
           // 듣기 전용 단말은 이 두 이벤트를 쓰지 않는다. 자기 목록은 손으로 표시한다
           if (!audioOwner.value && (e.type === 'question.matched' || e.type === 'followup.matched')) return
@@ -66,6 +71,7 @@ export function useRoom(interviewId) {
           if (e.type === 'followup.matched') onFollowUpSpoken(e)
         },
         onClose: (code) => {
+          if (switching) return
           socket = null
           if (disposed) return
           if (code === 4409) {
@@ -112,6 +118,17 @@ export function useRoom(interviewId) {
     socket?.close()
     socket = null
     connection.value = 'closed'
+  }
+
+  /** 마이크를 이어 받는다: 마이크를 보내는 단말로 다시 연결한다(마이크 단말이 끊겼을 때만 보인다) */
+  async function takeOverAudio() {
+    switching = true
+    socket?.close()
+    socket = null
+    switching = false
+    audioOwner.value = true
+    audioFree.value = false
+    await connect()
   }
 
   const send = (msg) => socket?.send(msg)
@@ -173,5 +190,5 @@ export function useRoom(interviewId) {
     disconnect()
   })
 
-  return { state, room, connection, audioOwner, load, connect, disconnect, sendAudio, send, setRole, fixSpeaker, toggleAsked, adoptFollowUp }
+  return { state, room, connection, audioOwner, audioFree, takeOverAudio, load, connect, disconnect, sendAudio, send, setRole, fixSpeaker, toggleAsked, adoptFollowUp }
 }

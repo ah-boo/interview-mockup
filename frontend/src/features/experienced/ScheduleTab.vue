@@ -3,8 +3,8 @@
 // 가져온 곳: 기존 목업(interview-mockup-2026-w53.html)의 채용 시즌 상세 > 일정 관리 탭(경력). 개발팀 원본에 없는 화면이라 모양을 보고 새로 썼다.
 // 바꾼 것:
 //   - 따로 된 "일정 다시 가져오기"가 없다. 지원자 정보를 가져오면 일정이 함께 들어온다(2026-11-27 사용자 말).
-//   - 질문 상태 열과 "3일 안에 질문이 준비되지 않은 면접" 경고를 뺐다. 새 목업에는 질문을 만드는 부분이 아직 없다.
-//   - 줄을 눌러도 열리는 것이 없다(지원자 팝업이 아직 없다). 지원부서 고르기를 넣었다(4차 미팅: 경력은 사업부 단위).
+//   - 질문 상태 열과 "3일 안에 질문이 준비되지 않은 면접" 경고를 뺐다. 질문 확인은 지원자 · 질문 탭에서 한다.
+//   - 줄을 눌러도 열리는 것이 없다(지원자 팝업은 지원자 · 질문 탭에 있다). 지원부서 고르기를 넣었다(4차 미팅: 경력은 사업부 단위).
 // 면접 일정의 값(면접일, 시간, 장소, 면접위원)은 받은 경력 DB 구조에 없는 제안 값이다(api/index.js 의 experiencedApi.schedule).
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -22,7 +22,6 @@ import { useUi } from '@/stores/ui.js'
 import { md, mdhm } from '@/lib/format.js'
 import { APPLICANT_TYPE, INTERVIEW_STATUS, kindName, labelOf } from '@/lib/labels.js'
 
-defineProps({ tab: { type: String, default: 'schedule' } })
 
 const ui = useUi()
 const router = useRouter()
@@ -73,7 +72,7 @@ const stats = computed(() => [
     <div class="grid items-start gap-4 min-[1400px]:grid-cols-[minmax(0,1fr)_380px]">
       <section class="card min-w-0">
         <div class="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
-          <SearchBox v-model="q" placeholder="이름 또는 지원자ID" style="width: 200px" />
+          <SearchBox v-model="q" placeholder="이름 또는 지원자ID" />
           <select v-model="dept" class="input h-9 w-[170px] text-[0.9rem]" aria-label="지원부서" :title="data?.departments.find((d) => d.code === dept)?.name || ''" :disabled="!data?.departments.length">
             <option value="">지원부서 전체</option>
             <option v-for="d in data?.departments || []" :key="d.code" :value="d.code">{{ d.name }}</option>

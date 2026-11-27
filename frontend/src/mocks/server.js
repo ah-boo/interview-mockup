@@ -96,7 +96,7 @@ function interviewView(it) {
     candidate: { id: c.id, name: c.name, applicantNo: c.applicantNo, jobTitle: c.jobTitle },
     track: c.track, type: it.type, seq: it.seq, mode: it.mode, status: it.status,
     scheduledAt: it.scheduledAt, durationMinutes: it.durationMinutes,
-    // 신입(대면) 면접은 실시간 기능(녹음, 꼬리 질문 추천, 보고서)을 쓰지 않는다
+    // 신입(대면) 면접은 실시간 기능(녹음, 꼬리 질문 추천, AI 리포트)을 쓰지 않는다
     liveEnabled: c.track !== 'NEW_GRAD',
     interviewers: it.interviewerIds.map((id) => userRef(id)),
     briefingStatus: it.briefingStatus,
@@ -458,7 +458,7 @@ function expReportBody(r, s) {
   }
 }
 
-// ---- 면접위원 > 경력 면접 상세: 사전 리포트, 내 페르소나, 준비된 질문 ----
+// ---- 면접위원 > 경력 면접 상세: 사전 리포트, 준비된 질문(내가 다시 만든 질문 포함) ----
 /** 내가 면접위원인 경력 면접. 아니면 404 */
 function myExpInterview(id) {
   const no = me().employeeNo
@@ -523,7 +523,7 @@ function expBrief(applicantId) {
       ...works.map((w) => ({ label: '근무경력', text: `${w.company_name} · ${w.job_duty} · ${ym(w.join_date)} ~ ${w.leave_date ? ym(w.leave_date) : '재직 중'} · ${w.responsibilities}` })),
       ...research.map((x) => ({ label: '연구경력', text: `${x.research_org} · ${x.research_title}(${ym(x.start_date)} ~ ${ym(x.end_date)})` })),
       ...acts.map((x) => ({ label: '활동', text: `${x.activity_name} · ${x.activity_detail}` })),
-      ...(docs.length ? [{ label: '첨부문서', text: docs.map((d) => `${d.doc_type}${extractStateAt(d, madeAt).status === 'FAILED' ? '(추출 실패)' : ''}`).join(', ') }] : []),
+      ...(docs.length ? [{ label: '첨부파일', text: docs.map((d) => `${d.doc_type}${extractStateAt(d, madeAt).status === 'FAILED' ? '(추출 실패)' : ''}`).join(', ') }] : []),
     ],
     excluded: ['성별', '국적', '병역'],
   }
@@ -607,7 +607,7 @@ function roomView(r) {
   return { id: room.id, interviewId: r.interview_id, status: s.status, startedAt: iso(s.startedAt), endedAt: iso(s.endedAt), endedBy: s.status === 'ENDED' ? s.by : '' }
 }
 /**
- * 면접 방의 질문 목록(개발팀 API 명세의 Question 모양). 준비된 질문은 내 페르소나의 표현으로 준다.
+ * 면접 방의 질문 목록(개발팀 API 명세의 Question 모양). 준비된 질문은 내가 다시 만든 질문이 있으면 그것을 준다.
  * - 준비된 질문: parentQuestionId 없음. source 'QUESTION_TYPE'(제안 값. 에이전트의 질문 유형으로 만든 질문), category = 질문 유형 이름
  * - 예상 꼬리 질문: parentQuestionId = 그 질문. 면접 AI를 쓰는 면접에서는 추천되기 전까지 숨긴다(hidden)
  * - 채택한 실시간 꼬리 질문: source 'FOLLOW_UP', parentQuestionId 없음
@@ -975,7 +975,7 @@ function questionSet(track, id, applicantType, interviewType) {
   const use = attachmentUse(id, s.generatedAt)
   const all = exOf('exp_attachment', id).length
   // 첨부파일을 하나도 쓰지 못했으면 "참고한 지원자 정보"에서 첨부문서를 뺀다
-  const questions = use.missing.length && use.missing.length === all ? s.questions.map((q) => ({ ...q, basis: q.basis.filter((b) => b !== '첨부문서') })) : s.questions
+  const questions = use.missing.length && use.missing.length === all ? s.questions.map((q) => ({ ...q, basis: q.basis.filter((b) => b !== '첨부파일') })) : s.questions
   return { ...s, questions, missingAttachments: use.missing, changedAttachments: use.changed }
 }
 function questionSetBase(track, id, applicantType, interviewType) {
@@ -1229,8 +1229,11 @@ function agentUse(a) {
   const people = a.everUsed ? (a.track === 'NEW_GRAD' ? ngRows('applicant').filter((r) => (r.applicant_type || 'OPEN') === a.applicantType).length : exRows('exp_applicant').filter((r) => r.career_type === a.applicantType).length) : 0
   const ivs = a.track === 'EXPERIENCED' ? exRows('exp_interview').filter((r) => r.interview_type === a.interviewType && expApplicantRef(r.applicant_id).applicantType === a.applicantType) : []
   const reports = ivs.filter((r) => expIvStatus(r, Date.now()) === 'DONE').length
-  return { applicants: people, interviews: ivs.length, reports, any: people + ivs.length > 0 }
+  const bank = db.bank.filter((x) => x.agentId === a.id).length
+  return { applicants: people, interviews: ivs.length, reports, bank, any: people + ivs.length + bank > 0 }
 }
+/** 쓰인 곳을 한 줄로(0인 것은 뺀다) */
+const useText = (u) => [u.applicants && `이 면접 종류로 만든 질문(${u.applicants}명)`, u.interviews && `면접 일정(${u.interviews}건)`, u.bank && `질문 은행의 질문(${u.bank}개)`].filter(Boolean).join(' · ')
 const AGENT_NAME_MAX = 20
 /** 면접 종류 이름 · 코드 검사. 같은 유형 안에서 겹치지 않는다 */
 function checkKind(track, applicantType, body, selfId) {
@@ -1361,7 +1364,7 @@ const routes = [
     const a = agent(id)
     if (db.agents.filter((x) => x.track === a.track && x.applicantType === a.applicantType).length <= 1) throw new ApiError(409, 'AGENT_LAST', '유형마다 면접 종류가 하나는 있어야 합니다.')
     const use = agentUse(a)
-    if (use.any) throw new ApiError(409, 'AGENT_IN_USE', `이 면접 종류로 만든 질문(${use.applicants}명)${use.interviews ? ` · 면접 일정(${use.interviews}건)` : ''}이 있어 지울 수 없습니다. 대신 사용 여부를 N으로 바꿔 주세요.`)
+    if (use.any) throw new ApiError(409, 'AGENT_IN_USE', `${useText(use)}이 있어 지울 수 없습니다. 대신 사용 여부를 N으로 바꿔 주세요.`)
     db.agents.splice(db.agents.indexOf(a), 1)
     ;[db.agentPrep, db.agentFollowUp, db.agentReport].forEach((m) => m.delete(a.id))
     return { ok: true }
@@ -1723,7 +1726,7 @@ const routes = [
     seedForInterviewer()
     return myGroup(decodeURIComponent(code))
   }],
-  // 신입 조 면접: 지원자 한 명의 사전 리포트와 질문. 면접 종류(인성 · 직무)마다 그 에이전트의 질문을 준다
+  // 신입 조 면접: 지원자 한 명의 사전 리포트와 질문. 그 유형의 면접 종류마다 그 에이전트의 질문을 준다
   ['GET', '/me/new-grad/groups/:code/applicants/:no', ([code, no]) => {
     seedForInterviewer()
     return ngApplicantView(decodeURIComponent(code), no)
@@ -1765,7 +1768,7 @@ const routes = [
       }).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt)),
     }
   }],
-  // 경력 면접 하나(내가 면접위원인 면접만): 사전 리포트, 내 페르소나, 준비된 질문, 끝난 뒤에는 AI 리포트
+  // 경력 면접 하나(내가 면접위원인 면접만): 사전 리포트, 준비된 질문(내가 다시 만든 질문 포함), 끝난 뒤에는 AI 리포트
   ['GET', '/me/experienced/interviews/:id', ([id]) => {
     seedForInterviewer()
     return myExpInterviewView(myExpInterview(id))
@@ -1823,7 +1826,8 @@ const routes = [
     const a = expAgentOf(r)
     if (!a || !a.enabled || !a.liveEnabled) throw new ApiError(409, 'LIVE_DISABLED', '실시간 기능을 쓰지 않는 면접입니다.')
     if (expRoomState(r, Date.now()).status === 'ENDED') throw new ApiError(409, 'ROOM_ENDED', '이미 끝난 면접입니다.')
-    return { ticket: 'mock-ticket', agentWsUrl: `mock://rooms/${room.id}`, expiresIn: 300 }
+    // 목업: 이 단말이 마이크를 보내려 하는지 가짜 소켓에 알린다(실제 Agent 는 입장권으로 안다)
+    return { ticket: 'mock-ticket', agentWsUrl: `mock://rooms/${room.id}?audio=${body?.audio ? 1 : 0}`, expiresIn: 300 }
   }],
   ['GET', '/rooms/:id/utterances', ([id], { params }) => ({ items: expRoomById(id).room.utterances.filter((u) => u.seq > Number(params?.afterSeq || 0)) })],
   // 추천은 모두가 같이 본다. used(채택했는가)는 면접위원마다 다르다
@@ -2000,6 +2004,13 @@ export const mockStore = {
   audioTaken(roomId) {
     const { room } = expRoomById(roomId)
     return !!room.audioBy && room.audioBy !== me().employeeNo
+  },
+  /** 마이크를 맡은 단말이 있는가 */
+  audioOn: (roomId) => !!expRoomById(roomId).room.audioBy,
+  /** 마이크를 맡은 단말의 연결이 끊겼다(방을 나갔다): 다른 면접위원이 이어 받을 수 있게 비운다 */
+  releaseAudio(roomId) {
+    const { room } = expRoomById(roomId)
+    if (room.audioBy === me().employeeNo) room.audioBy = ''
   },
   saveUtterance(roomId, u) {
     const list = expRoomById(roomId).room.utterances

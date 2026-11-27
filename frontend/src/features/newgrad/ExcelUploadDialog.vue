@@ -32,7 +32,7 @@ function pick(list) {
   const files = [...(list || [])]
   if (!files.length) return
   const bad = files.filter((f) => !/\.xlsx?$/i.test(f.name))
-  if (bad.length) error.value = `엑셀 파일(.xlsx)만 올릴 수 있습니다. 뺀 파일: ${bad.map((f) => f.name).join(', ')}`
+  if (bad.length) error.value = `엑셀 파일(.xlsx · .xls)만 올릴 수 있습니다. 뺀 파일: ${bad.map((f) => f.name).join(', ')}`
   // 같은 파일(이름과 크기가 같은 것)을 두 번 넣지 않는다
   const fresh = files.filter((f) => /\.xlsx?$/i.test(f.name) && !picked.value.some((x) => x.file.name === f.name && x.file.size === f.size))
   picked.value = [...picked.value, ...fresh.map((file) => ({ file, kind: guess(file.name) }))]
@@ -64,7 +64,9 @@ async function run() {
     }
   }
   busy.value = false
-  if (jobs.value.some((j) => j.state === 'DONE')) emit('uploaded')
+  // 하나라도 올라가면 목록을 다시 읽는다. 올리지 못한 파일 수를 함께 알린다(알림 글이 팝업의 결과와 어긋나지 않게)
+  const ok = jobs.value.filter((j) => j.state === 'DONE').length
+  if (ok) emit('uploaded', { ok, failed: jobs.value.filter((j) => j.state === 'FAILED').length })
 }
 const failed = computed(() => (jobs.value || []).filter((j) => j.state === 'FAILED').length)
 const again = () => {

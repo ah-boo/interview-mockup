@@ -8,7 +8,7 @@ import CardHead from '@/components/CardHead.vue'
 import { mdhm } from '@/lib/format.js'
 import { QUESTION_RESULT, labelOf } from '@/lib/labels.js'
 
-const props = defineProps({ summary: { type: Object, default: null }, unit: { type: String, default: '지원자' } })
+const props = defineProps({ summary: { type: Object, default: null } })
 // 기록 상자: 결과마다 건수(지원자 × 면접 종류). 0건인 결과는 정상만 남기고 뺀다
 const rows = computed(() => ['OK', 'SHORT', 'FALLBACK', 'FAILED', 'NONE', 'RUNNING', 'SKIPPED'].map((k) => ({ key: k, label: labelOf(QUESTION_RESULT, k), count: props.summary?.byStatus[k] || 0 })).filter((x) => x.key === 'OK' || x.count))
 </script>
@@ -18,7 +18,7 @@ const rows = computed(() => ['OK', 'SHORT', 'FALLBACK', 'FAILED', 'NONE', 'RUNNI
     <CardHead :icon="ListChecks" title="면접 질문"><span v-if="summary?.total" class="text-[0.86rem] tabular-nums text-faint">{{ summary.total }}명</span></CardHead>
     <div class="space-y-3 p-4">
       <p class="flex items-center gap-2 text-[0.95rem]">
-        <template v-if="!summary?.total"><CircleOff :size="17" class="text-faint" />아직 {{ unit }}가 없습니다</template>
+        <template v-if="!summary?.total"><CircleOff :size="17" class="text-faint" />아직 지원자가 없습니다</template>
         <template v-else-if="summary.running"><RefreshCw :size="17" class="animate-spin text-brand" />{{ summary.running }}명의 질문을 다시 만드는 중입니다</template>
         <template v-else-if="summary.check"><TriangleAlert :size="17" class="text-bad" />확인이 필요한 지원자가 {{ summary.check }}명 있습니다</template>
         <template v-else><CircleCheckBig :size="17" class="text-ok" />모든 지원자의 질문이 정상입니다</template>

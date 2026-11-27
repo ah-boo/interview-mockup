@@ -10,7 +10,7 @@ import { REGEN_REASON } from '@/lib/labels.js'
 
 const props = defineProps({
   applicantName: { type: String, required: true },
-  interviewLabel: { type: String, required: true }, // 면접 종류의 이름(인성 면접 / 직무 면접)
+  interviewLabel: { type: String, required: true }, // 면접 종류의 이름(관리자가 정한 이름)
   count: { type: Number, default: 0 }, // 지금 질문 수
   personas: { type: Array, default: () => [] }, // 사용 중인 페르소나
   personaId: { type: Number, default: null }, // 앞서 다시 만들 때 고른 페르소나(처음 값)
