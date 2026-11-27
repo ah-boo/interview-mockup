@@ -8,7 +8,7 @@
 // 면접 일정의 값(면접일, 시간, 장소, 면접위원)은 받은 경력 DB 구조에 없는 제안 값이다(api/index.js 의 experiencedApi.schedule).
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { CalendarCheck, CalendarDays, CircleCheckBig, CircleOff, UserX } from 'lucide-vue-next'
+import { CalendarCheck, CalendarDays, CircleCheckBig, CircleOff, TriangleAlert, UserX } from 'lucide-vue-next'
 import ExperiencedHead from './ExperiencedHead.vue'
 import CardHead from '@/components/CardHead.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -20,7 +20,7 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import { experiencedApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
 import { md, mdhm } from '@/lib/format.js'
-import { APPLICANT_TYPE, INTERVIEW_STATUS, INTERVIEW_TYPE, labelOf } from '@/lib/labels.js'
+import { APPLICANT_TYPE, INTERVIEW_STATUS, kindName, labelOf } from '@/lib/labels.js'
 
 defineProps({ tab: { type: String, default: 'schedule' } })
 
@@ -108,7 +108,8 @@ const stats = computed(() => [
                   <span class="block whitespace-nowrap text-[0.84rem] tabular-nums text-faint">{{ x.applicant.applicantId }}</span>
                 </td>
                 <td class="td">
-                  <span class="block whitespace-nowrap">{{ labelOf(INTERVIEW_TYPE, x.interviewType) }}</span>
+                  <span class="block whitespace-nowrap">{{ kindName(x.interviewType, x.interviewTypeName) }}</span>
+                  <span v-if="x.kindMissing" class="badge tone-bad mt-0.5" :title="`면접 종류 코드 ${x.interviewType}와 맞는 면접 종류가 없습니다. 에이전트 관리에서 이 유형에 그 코드의 면접 종류를 더하거나 사용 여부를 켜 주세요.`">확인 필요</span>
                   <span class="block whitespace-nowrap text-[0.84rem] text-faint">{{ labelOf(APPLICANT_TYPE, x.applicant.applicantType) }}</span>
                 </td>
                 <td class="td whitespace-nowrap">{{ x.room }}</td>
@@ -144,10 +145,11 @@ const stats = computed(() => [
             <p class="text-[0.86rem] leading-relaxed text-sub">경력은 지원자 정보를 가져올 때 채용 시스템에 등록된 면접 일정(면접일, 시간, 장소, 면접위원)도 함께 가져옵니다. 일정을 바꾸려면 채용 시스템에서 고친 뒤 지원자 · 질문 탭에서 다시 가져옵니다.</p>
             <ul v-if="synced" class="divide-y divide-line rounded-md bg-sunken text-[0.88rem]">
               <li v-for="t in data.byType" :key="t.interviewType" class="flex items-center justify-between gap-3 px-3 py-2">
-                <span class="font-semibold">{{ labelOf(INTERVIEW_TYPE, t.interviewType) }}</span>
+                <span class="font-semibold">{{ kindName(t.interviewType, t.interviewTypeName) }}</span>
                 <span class="tabular-nums text-sub">{{ t.count }}건</span>
               </li>
             </ul>
+            <p v-if="synced && data.kindMissing" class="flex items-start gap-2 text-[0.84rem] leading-snug text-bad"><TriangleAlert :size="15" class="mt-0.5 shrink-0" />면접 종류 코드와 맞는 면접 종류가 없는 일정이 {{ data.kindMissing }}건 있습니다. 그 면접의 면접위원에게는 질문이 보이지 않습니다. 에이전트 관리에서 그 코드의 면접 종류를 더하거나 사용 여부를 켜 주세요.</p>
             <p v-if="synced" class="text-[0.86rem] tabular-nums text-sub">마지막으로 가져온 때 {{ mdhm(data.lastSync.at) }} · {{ data.lastSync.by }}</p>
             <p class="text-[0.78rem] leading-snug text-faint">면접의 상태(예정 · 진행 중 · 완료)는 면접 시간으로 정합니다.</p>
           </div>

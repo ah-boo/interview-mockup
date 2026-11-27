@@ -16,7 +16,7 @@ import { experiencedApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
 import { usePolling } from '@/lib/poll.js'
 import { hm, initials, mdhm } from '@/lib/format.js'
-import { APPLICANT_TYPE, INTERVIEW_TYPE, MAIL_JOB, REPORT_JOB, REPORT_STATE, agentLabel, labelOf } from '@/lib/labels.js'
+import { APPLICANT_TYPE, MAIL_JOB, REPORT_JOB, REPORT_STATE, agentLabel, kindName, labelOf } from '@/lib/labels.js'
 
 const props = defineProps({ interviewId: { type: String, required: true } })
 const emit = defineEmits(['close'])
@@ -49,7 +49,7 @@ const retryText = (j) => `${hm(j.nextRetryAt)}에 다시 시도합니다(${j.att
         <div class="flex items-center gap-3">
           <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-sunken text-[1rem] font-bold text-sub">{{ initials(d.applicant.name) }}</span>
           <div class="min-w-0">
-            <p class="flex flex-wrap items-center gap-2 font-semibold">{{ d.applicant.name }}<TrackBadge track="EXPERIENCED" /><span class="text-[0.9rem] font-medium text-sub">{{ labelOf(APPLICANT_TYPE, d.applicant.applicantType) }} · {{ labelOf(INTERVIEW_TYPE, d.interviewType) }}</span></p>
+            <p class="flex flex-wrap items-center gap-2 font-semibold">{{ d.applicant.name }}<TrackBadge track="EXPERIENCED" /><span class="text-[0.9rem] font-medium text-sub">{{ labelOf(APPLICANT_TYPE, d.applicant.applicantType) }} · {{ kindName(d.interviewType, d.interviewTypeName) }}</span></p>
             <p class="text-[0.86rem] tabular-nums text-faint">{{ d.applicant.applyDeptName }} · {{ d.applicant.applicantId }}</p>
           </div>
         </div>

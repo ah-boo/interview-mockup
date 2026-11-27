@@ -30,7 +30,7 @@ const rows = computed(() => ['OK', 'SHORT', 'FALLBACK', 'FAILED', 'NONE', 'RUNNI
         </li>
       </ul>
       <p v-if="summary?.total" class="text-[0.86rem] tabular-nums text-sub">지난 자동 생성 {{ mdhm(summary.lastBatchAt) }} · 다음 {{ mdhm(summary.nextBatchAt) }}</p>
-      <p class="text-[0.78rem] leading-snug text-faint">건수는 지원자 한 명 × 면접 종류(인성 · 직무) 하나를 1건으로 셉니다. 개수 부족 · 대체 질문 · 실패 · 만들기 전을 묶어 ‘확인 필요’라고 부릅니다. 면접일부터는 질문이 잠겨 다시 만들 수 없습니다.</p>
+      <p class="text-[0.78rem] leading-snug text-faint">건수는 지원자 한 명 × 면접 종류 하나를 1건으로 셉니다(면접 종류는 유형마다 에이전트 관리에서 정합니다). 개수 부족 · 대체 질문 · 실패 · 만들기 전을 묶어 ‘확인 필요’라고 부릅니다. 면접일부터는 질문이 잠겨 다시 만들 수 없습니다.</p>
     </div>
   </section>
 </template>

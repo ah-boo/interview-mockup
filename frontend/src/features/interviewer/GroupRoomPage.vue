@@ -8,7 +8,7 @@
 //   - 질문을 누른 뒤에는 그 아래 예상 꼬리 질문도 하나씩 눌러 표시할 수 있다(2026-11-27 사용자 결정). 질문의 표시를 풀면 꼬리 질문의 표시도 풀린다.
 //   - 면접위원마다 질문을 다시 만들 수 있다: 페르소나를 고르고, 이유를 고르거나 적는다(RegenerateDialog.vue. 2026-11-27 사용자 결정).
 //     다시 만든 질문은 내 화면에만 적용되고, "처음 질문으로" 되돌릴 수 있다. 사전 리포트 접기 단추는 같은 날 지웠다.
-//   - 신입 일정 파일에 인성 · 직무를 가르는 칸이 없어, 두 면접 종류의 질문을 탭으로 모두 보여 준다(정해지면 하나만 보여 준다).
+//   - 신입 일정 파일에 면접 종류를 가르는 칸이 없어, 그 지원자의 유형에 등록된 면접 종류의 질문을 탭으로 모두 보여 준다(2026-11-27: 면접 종류는 유형마다 수와 이름이 다르다)(정해지면 하나만 보여 준다).
 //   - "면접 시작"을 누르면 질문과 꼬리 질문이 다른 화면 위에 늘 떠 있는 작은 창으로 뜬다(2026-11-27 사용자 결정. 기존 목업의 "질문 창"과 같은 방식. lib/floatWindow.js).
 //     Knox 화면을 보면서도 질문이 가려지지 않는다. 시작 · 종료는 저장하지 않는다(신입은 상태를 관리하지 않는다). 창 안에서도 지원자를 넘길 수 있다.
 //     창에는 탭이 둘이다: 질문 / 사전 리포트(2026-11-27 사용자 결정 "팝업 안에서도 사전 리포트를 함께", "탭 방식").
@@ -28,7 +28,7 @@ import { myApi, personaApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
 import { md, mdhm } from '@/lib/format.js'
 import { openFloatWindow } from '@/lib/floatWindow.js'
-import { APPLICANT_TYPE, INTERVIEW_TYPE, REGEN_REASON, agentLabel, labelOf } from '@/lib/labels.js'
+import { APPLICANT_TYPE, REGEN_REASON, agentLabel, kindName, labelOf } from '@/lib/labels.js'
 
 const props = defineProps({ code: { type: String, required: true } })
 const route = useRoute()
@@ -46,7 +46,6 @@ const remainOnly = ref(false)
 // 물었음 표시: 질문은 "접수번호:질문 id", 그 질문의 예상 꼬리 질문은 "접수번호:질문 id#번호" → true. 저장하지 않는다(화면을 열어 둔 동안만)
 const asked = reactive({})
 
-const TYPE_TABS = Object.keys(INTERVIEW_TYPE).map((k) => ({ value: k, label: labelOf(INTERVIEW_TYPE, k) }))
 const dayLabel = (d) => (d ? md(`${d}T00:00:00`) : '날짜 없음')
 
 const applicants = computed(() => group.value?.applicants || [])
@@ -99,6 +98,12 @@ watch(currentNo, (no, old) => {
   }
 })
 
+// 면접 종류 탭: 그 지원자의 유형에 등록된 면접 종류마다 하나(2026-11-27 사용자 결정: 유형마다 면접 종류의 수와 이름이 다르다)
+const TYPE_TABS = computed(() => (detail.value?.interviews || []).map((x) => ({ value: x.interviewType, label: kindName(x.interviewType, x.interviewTypeName) })))
+// 고른 면접 종류가 그 지원자의 유형에 없으면 첫 면접 종류를 고른다
+watch(TYPE_TABS, (tabs) => {
+  if (tabs.length && !tabs.some((t) => t.value === interviewType.value)) interviewType.value = tabs[0].value
+})
 const interview = computed(() => detail.value?.interviews.find((x) => x.interviewType === interviewType.value) || null)
 const key = (q) => `${currentNo.value}:${q.id}`
 const questions = computed(() => interview.value?.questions || [])
@@ -134,7 +139,7 @@ async function regenerate(payload) {
     clearAsked()
     remainOnly.value = false
     regenOpen.value = false
-    ui.toast(`${current.value.name} 지원자의 ${labelOf(INTERVIEW_TYPE, interviewType.value)} 질문 ${questions.value.length}개를 다시 만들었습니다.`, 'ok')
+    ui.toast(`${current.value.name} 지원자의 ${kindName(interviewType.value, interview.value?.interviewTypeName)} 질문 ${questions.value.length}개를 다시 만들었습니다.`, 'ok')
   } catch (e) {
     ui.fail(e)
   } finally {
@@ -355,6 +360,6 @@ async function finish() {
       </template>
     </template>
 
-    <RegenerateDialog v-if="regenOpen" :applicant-name="current.name" :interview-label="labelOf(INTERVIEW_TYPE, interviewType)" :count="questions.length" :personas="personas" :persona-id="regen ? regen.personaId : interview?.defaultPersona?.id ?? null" :busy="regenBusy" @submit="regenerate" @close="regenOpen = false" />
+    <RegenerateDialog v-if="regenOpen" :applicant-name="current.name" :interview-label="kindName(interviewType, interview?.interviewTypeName)" :count="questions.length" :personas="personas" :persona-id="regen ? regen.personaId : interview?.defaultPersona?.id ?? null" :busy="regenBusy" @submit="regenerate" @close="regenOpen = false" />
   </div>
 </template>

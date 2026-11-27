@@ -7,7 +7,7 @@ import { ArrowLeft } from 'lucide-vue-next'
 import StatusBadge from '@/components/StatusBadge.vue'
 import TrackBadge from '@/components/TrackBadge.vue'
 import { md } from '@/lib/format.js'
-import { APPLICANT_TYPE, INTERVIEW_STATUS, INTERVIEW_TYPE, labelOf } from '@/lib/labels.js'
+import { APPLICANT_TYPE, INTERVIEW_STATUS, kindName, labelOf } from '@/lib/labels.js'
 
 defineProps({ it: { type: Object, required: true }, step: { type: String, required: true } })
 const router = useRouter()
@@ -28,7 +28,7 @@ const STEPS = [
         <h1 class="h-page flex flex-wrap items-center gap-2">
           {{ it.applicant.name }}
           <TrackBadge track="EXPERIENCED" />
-          <span class="badge tone-neutral">{{ labelOf(INTERVIEW_TYPE, it.interviewType) }}</span>
+          <span class="badge tone-neutral">{{ kindName(it.interviewType, it.interviewTypeName) }}</span>
           <StatusBadge :map="INTERVIEW_STATUS" :value="it.status" />
         </h1>
         <p class="text-[0.9rem] text-sub">{{ labelOf(APPLICANT_TYPE, it.applicant.applicantType) }} · {{ it.applicant.applyDeptName }} · <span class="tabular-nums">{{ it.applicant.applicantId }}</span></p>

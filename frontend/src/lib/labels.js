@@ -19,7 +19,7 @@ export const APPLICANT_TYPE = {
   CAREER_MASTER: { label: '기업경력+석사' },
 }
 
-// short: 좁은 칸(목록의 질문 배지)에 쓰는 줄인 이름
+// 견본 면접 종류의 처음 이름. 면접 종류는 유형마다 관리자가 더하고 이름을 고친다(2026-11-27 사용자 결정) — 화면은 서버가 준 이름(interviewTypeName · name)을 먼저 쓰고(kindName), 없을 때만 이 표를 쓴다
 export const INTERVIEW_TYPE = {
   PERSONALITY: { label: '인성 면접', short: '인성' },
   JOB: { label: '직무 면접', short: '직무' },
@@ -165,8 +165,10 @@ export const QUESTION_STATE = {
   DONE: { label: '질문 생성 완료', tone: 'ok' },
 }
 
-/** 에이전트의 이름. 에이전트는 구분 · 유형 · 면접 종류의 조합이라 따로 된 이름이 없다: "신입 · 공채 · 인성 면접" */
-export const agentLabel = (a) => (a ? [labelOf(TRACK, a.track), labelOf(APPLICANT_TYPE, a.applicantType), labelOf(INTERVIEW_TYPE, a.interviewType)].join(' · ') : '')
+/** 면접 종류의 이름: 서버가 준 이름, 없으면 견본의 처음 이름, 그것도 없으면 코드 */
+export const kindName = (code, name) => name || labelOf(INTERVIEW_TYPE, code, code || '')
+/** 에이전트(= 면접 종류 하나)의 이름: "신입 · 공채 · 인성 면접" */
+export const agentLabel = (a) => (a ? [labelOf(TRACK, a.track), labelOf(APPLICANT_TYPE, a.applicantType), kindName(a.interviewType, a.name)].join(' · ') : '')
 
 export function labelOf(map, key, fallback = '-') {
   return map[key]?.label ?? fallback

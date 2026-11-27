@@ -20,7 +20,7 @@ import { experiencedApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
 import { usePolling } from '@/lib/poll.js'
 import { hm, mdhm } from '@/lib/format.js'
-import { APPLICANT_TYPE, INTERVIEW_TYPE, REPORT_JOB, REPORT_STATE, labelOf } from '@/lib/labels.js'
+import { APPLICANT_TYPE, kindName, REPORT_JOB, REPORT_STATE, labelOf } from '@/lib/labels.js'
 
 defineProps({ tab: { type: String, default: 'report' } })
 
@@ -100,7 +100,7 @@ const reportNote = (r) => {
                   <span class="block whitespace-nowrap text-[0.84rem] tabular-nums text-faint">{{ x.applicant.applicantId }}</span>
                 </td>
                 <td class="td">
-                  <span class="block whitespace-nowrap">{{ labelOf(INTERVIEW_TYPE, x.interviewType) }} <span class="text-[0.84rem] text-faint">· {{ labelOf(APPLICANT_TYPE, x.applicant.applicantType) }}</span></span>
+                  <span class="block whitespace-nowrap">{{ kindName(x.interviewType, x.interviewTypeName) }} <span class="text-[0.84rem] text-faint">· {{ labelOf(APPLICANT_TYPE, x.applicant.applicantType) }}</span></span>
                   <span class="block whitespace-nowrap text-[0.84rem] tabular-nums text-faint">{{ mdhm(x.scheduledAt) }}</span>
                 </td>
                 <td class="td whitespace-nowrap">

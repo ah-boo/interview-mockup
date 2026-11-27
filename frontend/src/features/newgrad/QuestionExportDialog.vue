@@ -9,7 +9,6 @@ import Modal from '@/components/Modal.vue'
 import { newGradApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
 import { md } from '@/lib/format.js'
-import { INTERVIEW_TYPE, labelOf } from '@/lib/labels.js'
 import { makeXlsx, saveBlob } from '@/lib/xlsx-lite.js'
 
 const emit = defineEmits(['close'])
@@ -17,15 +16,17 @@ const ui = useUi()
 
 const scope = ref('ALL') // ALL | DAY
 const day = ref('')
-const types = ref(['PERSONALITY', 'JOB'])
+// 면접 종류: 처음에는 등록된 것 모두(서버가 kinds 로 알려 준다). null 이면 아직 모른다(서버가 모두로 센다)
+const types = ref(null)
+const kinds = ref([])
 const followUps = ref(true)
 const count = ref(null) // countOnly 응답
 const counting = ref(false)
 const busy = ref(false)
 const days = ref([])
 const toggle = (t) => (types.value = types.value.includes(t) ? types.value.filter((x) => x !== t) : [...types.value, t])
-const params = () => ({ date: scope.value === 'DAY' ? day.value : '', interviewTypes: types.value.join(','), followUps: followUps.value ? 'Y' : 'N' })
-const ready = computed(() => types.value.length > 0 && (scope.value === 'ALL' || !!day.value) && !!count.value?.questions && !counting.value)
+const params = () => ({ date: scope.value === 'DAY' ? day.value : '', ...(types.value ? { interviewTypes: types.value.join(',') } : {}), followUps: followUps.value ? 'Y' : 'N' })
+const ready = computed(() => !!types.value?.length && (scope.value === 'ALL' || !!day.value) && !!count.value?.questions && !counting.value)
 const excludedText = computed(() => {
   const e = count.value?.excluded
   if (!e) return ''
@@ -34,7 +35,7 @@ const excludedText = computed(() => {
 
 let seq = 0
 async function recount() {
-  if (!types.value.length) return (count.value = null)
+  if (types.value && !types.value.length) return (count.value = null)
   const my = ++seq
   counting.value = true
   try {
@@ -42,6 +43,8 @@ async function recount() {
     if (my !== seq) return
     count.value = r
     if (!days.value.length) days.value = r.days
+    if (!kinds.value.length) kinds.value = r.kinds
+    if (!types.value) types.value = r.types
   } catch (e) {
     if (my === seq) ui.fail(e)
   } finally {
@@ -93,12 +96,12 @@ async function run() {
       <div>
         <p class="label mb-1">면접 종류</p>
         <div class="flex flex-wrap gap-x-5 gap-y-1.5">
-          <label v-for="t in ['PERSONALITY', 'JOB']" :key="t" class="flex cursor-pointer items-center gap-2.5 text-[0.93rem]">
-            <input type="checkbox" class="h-4 w-4 accent-[rgb(var(--brand))]" :checked="types.includes(t)" @change="toggle(t)" />
-            <span class="font-semibold">{{ labelOf(INTERVIEW_TYPE, t) }}</span>
+          <label v-for="k in kinds" :key="k.code" class="flex cursor-pointer items-center gap-2.5 text-[0.93rem]">
+            <input type="checkbox" class="h-4 w-4 accent-[rgb(var(--brand))]" :checked="types?.includes(k.code)" @change="toggle(k.code)" />
+            <span class="font-semibold">{{ k.name }}</span>
           </label>
         </div>
-        <p v-if="!types.length" class="mt-1 text-[0.82rem] leading-snug text-bad">면접 종류를 하나 이상 골라 주세요.</p>
+        <p v-if="types && !types.length" class="mt-1 text-[0.82rem] leading-snug text-bad">면접 종류를 하나 이상 골라 주세요.</p>
       </div>
       <div>
         <p class="label mb-1">함께 받을 것</p>
@@ -108,7 +111,7 @@ async function run() {
         </label>
       </div>
 
-      <div v-if="types.length" class="space-y-1.5 rounded-md bg-sunken p-3 text-[0.88rem]" aria-live="polite">
+      <div v-if="!types || types.length" class="space-y-1.5 rounded-md bg-sunken p-3 text-[0.88rem]" aria-live="polite">
         <p v-if="!count" class="text-faint">받을 양을 세는 중입니다…</p>
         <template v-else>
           <p v-if="count.questions" class="flex items-center gap-2 font-semibold"><Download :size="15" class="shrink-0 text-brand" /><span class="tabular-nums">지원자 {{ count.applicants }}명 · 질문 {{ count.questions.toLocaleString() }}개를 받습니다</span></p>

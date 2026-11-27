@@ -19,7 +19,7 @@ import PreparedQuestionList from '@/components/PreparedQuestionList.vue'
 import { myApi, personaApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
 import { mdhm } from '@/lib/format.js'
-import { APPLICANT_TYPE, INTERVIEW_TYPE, REGEN_REASON, agentLabel, labelOf } from '@/lib/labels.js'
+import { APPLICANT_TYPE, REGEN_REASON, agentLabel, kindName, labelOf } from '@/lib/labels.js'
 
 const props = defineProps({ id: { type: String, required: true } })
 const router = useRouter()
@@ -46,14 +46,14 @@ watch(() => props.id, init)
 
 // ---- 질문 다시 만들기(내 화면에만) ----
 const regen = computed(() => it.value?.regen || null)
-const canRegen = computed(() => !!it.value?.agent?.enabled && !it.value.regenLocked)
+const canRegen = computed(() => !!it.value?.agent?.enabled && !it.value.kindMissing && !it.value.regenLocked)
 const reasonText = (r) => [...r.reasons.map((k) => labelOf(REGEN_REASON, k)), ...(r.note ? [`“${r.note}”`] : [])].join(', ')
 async function regenerate(payload) {
   regenBusy.value = true
   try {
     it.value = await myApi.regenerateExperiencedQuestions(props.id, payload)
     regenOpen.value = false
-    ui.toast(`${it.value.applicant.name} 지원자의 ${labelOf(INTERVIEW_TYPE, it.value.interviewType)} 질문 ${it.value.questions.length}개를 다시 만들었습니다.`, 'ok')
+    ui.toast(`${it.value.applicant.name} 지원자의 ${kindName(it.value.interviewType, it.value.interviewTypeName)} 질문 ${it.value.questions.length}개를 다시 만들었습니다.`, 'ok')
   } catch (e) {
     ui.fail(e)
   } finally {
@@ -104,10 +104,10 @@ async function resetQuestions() {
             <button v-if="!it.regenLocked" type="button" class="btn btn-sm ml-auto" :disabled="regenBusy" @click="resetQuestions">처음 질문으로</button>
           </div>
           <p v-if="it.agent" class="border-b border-line px-4 py-2 text-[0.82rem] text-faint">{{ agentLabel(it.agent) }} 에이전트의 질문 유형으로 {{ regen ? '다시 만든 질문입니다. 같은 면접의 다른 면접위원에게는 처음 질문이 보입니다' : '미리 만든 질문입니다' }}<template v-if="!regen && it.defaultPersona"> · 에이전트의 기본 페르소나 ‘{{ it.defaultPersona.name }}’의 말투입니다</template></p>
-          <EmptyState v-if="!it.agent" title="맞는 에이전트가 없습니다" hint="이 지원자의 유형과 면접 종류에 맞는 에이전트를 찾지 못했습니다.">
+          <EmptyState v-if="it.kindMissing" title="맞는 면접 종류가 없습니다" :hint="`이 면접의 면접 종류(코드 ${it.interviewType})와 맞는 면접 종류가 없습니다. 관리자에게 알려 주세요.`">
             <template #icon><ListChecks :size="22" /></template>
           </EmptyState>
-          <EmptyState v-else-if="!it.agent.enabled" title="이 에이전트는 사용하지 않습니다" hint="에이전트의 사용 여부가 N이라 질문을 만들지 않았습니다.">
+          <EmptyState v-else-if="!it.agent.enabled && !it.questions.length" title="이 면접 종류는 사용하지 않습니다" hint="면접 종류의 사용 여부가 N이라 질문을 만들지 않았습니다.">
             <template #icon><ListChecks :size="22" /></template>
           </EmptyState>
           <EmptyState v-else-if="!it.questions.length" title="미리 만든 질문이 없습니다" :hint="it.questionNote || '에이전트에 사용 중인 질문 유형이 없어 질문을 만들지 못했습니다.'">
@@ -124,6 +124,6 @@ async function resetQuestions() {
       </div>
     </template>
 
-    <RegenerateDialog v-if="regenOpen" :applicant-name="it.applicant.name" :interview-label="labelOf(INTERVIEW_TYPE, it.interviewType)" :count="it.questions.length" :personas="personas" :persona-id="regen ? regen.personaId : it.defaultPersona?.id ?? null" others="같은 면접의" :busy="regenBusy" @submit="regenerate" @close="regenOpen = false" />
+    <RegenerateDialog v-if="regenOpen" :applicant-name="it.applicant.name" :interview-label="kindName(it.interviewType, it.interviewTypeName)" :count="it.questions.length" :personas="personas" :persona-id="regen ? regen.personaId : it.defaultPersona?.id ?? null" others="같은 면접의" :busy="regenBusy" @submit="regenerate" @close="regenOpen = false" />
   </div>
 </template>

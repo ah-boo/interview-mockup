@@ -18,7 +18,7 @@ import { useAuth } from '@/stores/auth.js'
 import { useUi } from '@/stores/ui.js'
 import { usePolling } from '@/lib/poll.js'
 import { hm, isToday, md, mdhm } from '@/lib/format.js'
-import { APPLICANT_TYPE, INTERVIEW_STATUS, INTERVIEW_TYPE, REPORT_JOB, labelOf } from '@/lib/labels.js'
+import { APPLICANT_TYPE, INTERVIEW_STATUS, kindName, REPORT_JOB, labelOf } from '@/lib/labels.js'
 
 const auth = useAuth()
 const ui = useUi()
@@ -92,7 +92,7 @@ const go = (it) => router.push({ name: ended(it) ? 'review' : it.status === 'IN_
           <div class="min-w-0 flex-1">
             <div class="mb-1 flex flex-wrap items-center gap-2">
               <TrackBadge track="EXPERIENCED" />
-              <span class="badge tone-neutral">{{ labelOf(INTERVIEW_TYPE, next.interviewType) }}</span>
+              <span class="badge tone-neutral">{{ kindName(next.interviewType, next.interviewTypeName) }}</span>
               <span class="flex items-center gap-1 text-[0.86rem] text-sub"><MapPin :size="15" />{{ next.room }}</span>
             </div>
             <p class="truncate text-[1.3rem] font-bold tracking-tight">{{ next.applicant.name }} <span class="text-[1rem] font-medium text-sub">{{ labelOf(APPLICANT_TYPE, next.applicant.applicantType) }} · {{ next.applicant.applyDeptName }}</span></p>
@@ -121,7 +121,7 @@ const go = (it) => router.push({ name: ended(it) ? 'review' : it.status === 'IN_
                 <span class="w-14 text-[1.05rem] font-bold tabular-nums" :class="ended(it) ? 'text-faint' : ''">{{ hm(it.scheduledAt) }}</span>
                 <span class="min-w-0 flex-1">
                   <span class="block truncate font-semibold">{{ it.applicant.name }} <span class="font-normal text-sub">· {{ labelOf(APPLICANT_TYPE, it.applicant.applicantType) }}</span></span>
-                  <span class="block truncate text-[0.84rem] text-faint">{{ labelOf(INTERVIEW_TYPE, it.interviewType) }} · {{ it.room }} · {{ it.applicant.applyDeptName }}</span>
+                  <span class="block truncate text-[0.84rem] text-faint">{{ kindName(it.interviewType, it.interviewTypeName) }} · {{ it.room }} · {{ it.applicant.applyDeptName }}</span>
                 </span>
                 <StatusBadge :map="INTERVIEW_STATUS" :value="it.status" />
                 <span class="flex w-[104px] items-center justify-end gap-1 text-[0.88rem] font-semibold text-brand">{{ action(it) }}<ArrowRight :size="15" /></span>
@@ -143,7 +143,7 @@ const go = (it) => router.push({ name: ended(it) ? 'review' : it.status === 'IN_
                   <Clock :size="16" class="shrink-0 text-faint" />
                   <span class="min-w-0 flex-1">
                     <span class="block truncate font-semibold">{{ it.applicant.name }}</span>
-                    <span class="block truncate text-[0.82rem] text-faint">{{ labelOf(INTERVIEW_TYPE, it.interviewType) }} · {{ it.room }}</span>
+                    <span class="block truncate text-[0.82rem] text-faint">{{ kindName(it.interviewType, it.interviewTypeName) }} · {{ it.room }}</span>
                   </span>
                   <span class="whitespace-nowrap text-[0.86rem] font-medium tabular-nums text-sub">{{ mdhm(it.scheduledAt) }}</span>
                 </button>
@@ -165,7 +165,7 @@ const go = (it) => router.push({ name: ended(it) ? 'review' : it.status === 'IN_
                 <button class="row-line flex w-full items-center gap-3 px-2 py-2.5 text-left" @click="go(it)">
                   <span class="min-w-0 flex-1">
                     <span class="block truncate font-semibold">{{ it.applicant.name }}</span>
-                    <span class="block truncate text-[0.82rem] tabular-nums text-faint">{{ labelOf(INTERVIEW_TYPE, it.interviewType) }} · {{ mdhm(it.scheduledAt) }}</span>
+                    <span class="block truncate text-[0.82rem] tabular-nums text-faint">{{ kindName(it.interviewType, it.interviewTypeName) }} · {{ mdhm(it.scheduledAt) }}</span>
                   </span>
                   <StatusBadge v-if="it.report" :map="REPORT_JOB" :value="it.report.status" :title="`AI 리포트 ${labelOf(REPORT_JOB, it.report.status)}`" />
                 </button>

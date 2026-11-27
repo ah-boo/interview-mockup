@@ -297,7 +297,8 @@ export function expReportSample(applicantId, interviewType, items, include, ques
   // 전체 의견에 적는 질문 수는 그 면접에 준비된 질문 수와 같게 한다(가짜 서버가 넘겨준다)
   const n = Math.max(2, questionCount)
   return {
-    headline: HEADLINES[interviewType][p.i % 3](p),
+    // 관리자가 더한 면접 종류(인성 · 직무가 아닌 코드)는 직무 면접의 글을 쓴다(견본)
+    headline: (HEADLINES[interviewType] || HEADLINES.JOB)[p.i % 3](p),
     overall: interviewType === 'JOB'
       ? `지원자는 ‘${p.field[3]}’와 관련한 경험을 중심으로 답했습니다. 질문 ${n}개 가운데 ${Math.max(1, n - 1 - (p.i % 2))}개에서 본인이 직접 한 일과 결과를 나눠 설명했고, 나머지는 팀 단위의 설명에 머물렀습니다.`
       : `지원자는 실제로 있었던 일을 중심으로 답했습니다. 질문 ${n}개에서 상황과 본인의 행동은 분명했고, 결과를 어떻게 확인했는지는 일부 질문에서 빠졌습니다.`,

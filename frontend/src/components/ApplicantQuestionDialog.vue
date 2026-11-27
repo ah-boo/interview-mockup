@@ -20,7 +20,7 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import PreparedQuestionList from '@/components/PreparedQuestionList.vue'
 import AttachmentList from '@/components/AttachmentList.vue'
 import { hm, md, mdhm } from '@/lib/format.js'
-import { APPLICANT_TYPE, INTERVIEW_TYPE, QUESTION_RESULT, agentLabel, labelOf } from '@/lib/labels.js'
+import { APPLICANT_TYPE, QUESTION_RESULT, agentLabel, kindName, labelOf } from '@/lib/labels.js'
 
 const props = defineProps({
   // { applicant, brief, interviews[{ interviewType, agent, status, reason, target, locked, interviewDate, generatedAt, round, regeneratedBy, check, questions[], missingAttachments[], changedAttachments[] }],
@@ -107,7 +107,7 @@ function regenerate() {
           <span v-if="panel === 'attachments'" class="ml-auto pr-1 text-[0.84rem] text-faint">파일을 누르면 추출된 글이 보입니다</span>
           <div v-else class="ml-1 flex items-center border-l border-line pl-2" role="tablist" aria-label="면접 종류">
             <button v-for="x in detail.interviews" :key="x.interviewType" type="button" class="tab h-9" :class="{ 'tab-on': type === x.interviewType }" role="tab" :aria-selected="type === x.interviewType" @click="type = x.interviewType">
-              {{ labelOf(INTERVIEW_TYPE, x.interviewType) }}<span v-if="x.check" class="text-[0.78rem] font-semibold text-bad">확인 필요</span>
+              {{ kindName(x.interviewType, x.interviewTypeName) }}<span v-if="x.check" class="text-[0.78rem] font-semibold text-bad">확인 필요</span>
             </button>
           </div>
         </div>
@@ -135,7 +135,7 @@ function regenerate() {
         </div>
         <!-- 지워지는 질문이 있을 때 한 번 더 묻는다 -->
         <div v-if="confirming" class="flex flex-wrap items-center gap-2 border-b border-line bg-warn-soft px-4 py-2.5 text-[0.88rem] text-warn">
-          <span class="min-w-0 flex-1 font-medium">{{ labelOf(INTERVIEW_TYPE, type) }} 질문 {{ set.questions.length }}개를 지우고 새로 만듭니다. 사전 리포트도 함께 다시 만듭니다. 되돌릴 수 없습니다.</span>
+          <span class="min-w-0 flex-1 font-medium">{{ kindName(type, set.interviewTypeName) }} 질문 {{ set.questions.length }}개를 지우고 새로 만듭니다. 사전 리포트도 함께 다시 만듭니다. 되돌릴 수 없습니다.</span>
           <button type="button" class="btn btn-sm" @click="confirming = false">취소</button>
           <button type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="regenerate">지우고 다시 만들기</button>
         </div>

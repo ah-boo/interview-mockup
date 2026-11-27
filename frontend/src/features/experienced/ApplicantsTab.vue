@@ -145,10 +145,10 @@ const infoSummary = (a) => {
             <thead>
               <tr class="border-b border-line">
                 <th class="th w-[128px] whitespace-nowrap">지원자</th>
-                <th class="th w-[148px] whitespace-nowrap">유형 · 지원부서</th>
-                <th class="th w-[160px] whitespace-nowrap">학력 · 대표 경력</th>
+                <th class="th w-[140px] whitespace-nowrap">유형 · 지원부서</th>
+                <th class="th w-[136px] whitespace-nowrap">학력 · 대표 경력</th>
                 <th class="th w-[88px] whitespace-nowrap">가져온 정보</th>
-                <th class="th w-[88px] whitespace-nowrap">첨부파일</th>
+                <th class="th w-[76px] whitespace-nowrap">첨부파일</th>
                 <th class="th whitespace-nowrap">질문</th>
                 <th class="th w-9" />
               </tr>
@@ -161,12 +161,12 @@ const infoSummary = (a) => {
                 </td>
                 <td class="td">
                   <span class="block whitespace-nowrap">{{ labelOf(APPLICANT_TYPE, a.applicantType) }}</span>
-                  <span class="block max-w-[124px] truncate text-[0.84rem] text-faint" :title="a.applyDeptName">{{ a.applyDeptName }}</span>
+                  <span class="block max-w-[116px] truncate text-[0.84rem] text-faint" :title="a.applyDeptName">{{ a.applyDeptName }}</span>
                 </td>
                 <td class="td">
-                  <span v-if="a.finalEducation" class="block max-w-[136px] truncate" :title="educationOf(a)">{{ educationOf(a) }}</span>
+                  <span v-if="a.finalEducation" class="block max-w-[112px] truncate" :title="educationOf(a)">{{ educationOf(a) }}</span>
                   <span v-else class="block text-[0.86rem] text-faint">학력 없음</span>
-                  <span v-if="a.mainCareer" class="block max-w-[136px] truncate text-[0.84rem] text-faint" :title="`${a.mainCareer.companyName} · ${a.mainCareer.jobDuty}`">{{ a.mainCareer.companyName }} · {{ a.mainCareer.jobDuty }}{{ a.mainCareer.employed ? ' (재직 중)' : '' }}</span>
+                  <span v-if="a.mainCareer" class="block max-w-[112px] truncate text-[0.84rem] text-faint" :title="`${a.mainCareer.companyName} · ${a.mainCareer.jobDuty}`">{{ a.mainCareer.companyName }} · {{ a.mainCareer.jobDuty }}{{ a.mainCareer.employed ? ' (재직 중)' : '' }}</span>
                   <span v-else class="block text-[0.84rem] text-faint">근무경력 없음</span>
                 </td>
                 <td class="td whitespace-nowrap text-[0.86rem] tabular-nums" :title="infoSummary(a).title">

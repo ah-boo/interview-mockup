@@ -27,7 +27,7 @@ import { isMock } from '@/api/http.js'
 import { useUi } from '@/stores/ui.js'
 import { usePolling } from '@/lib/poll.js'
 import { openFloatWindow } from '@/lib/floatWindow.js'
-import { APPLICANT_TYPE, INTERVIEW_TYPE, SPEAKER, labelOf } from '@/lib/labels.js'
+import { APPLICANT_TYPE, SPEAKER, kindName, labelOf } from '@/lib/labels.js'
 import { clock, isToday, md } from '@/lib/format.js'
 
 const props = defineProps({ id: { type: String, required: true } })
@@ -71,7 +71,7 @@ const roles = [
   { key: 'INTERVIEWER', label: '면접위원', hint: '지금부터 면접위원의 말로 기록' },
   { key: 'CANDIDATE', label: '지원자', hint: '지금부터 지원자의 말로 기록' },
 ]
-const sub = computed(() => (it.value ? [labelOf(INTERVIEW_TYPE, it.value.interviewType), it.value.room, it.value.myPersona ? `내 페르소나 ${it.value.myPersona.name}` : ''].filter(Boolean).join(' · ') : ''))
+const sub = computed(() => (it.value ? [kindName(it.value.interviewType, it.value.interviewTypeName), it.value.room, it.value.myPersona ? `내 페르소나 ${it.value.myPersona.name}` : ''].filter(Boolean).join(' · ') : ''))
 
 let ticker = null
 onMounted(async () => {

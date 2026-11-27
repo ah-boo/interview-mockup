@@ -78,17 +78,18 @@ export const interviews = [
 ]
 
 // ---- 에이전트 (API 명세에 아직 없는 제안) ----
-// 구분(track) · 유형(applicantType) · 면접 종류(interviewType)마다 하나씩, 등록하지 않고 정해져 있다(2026-11-26 사용자 결정).
-// liveEnabled: 면접 AI 사용 여부. enabled: 사용 여부. 붙은 질문 유형은 mocks/server.js 가 응답에 붙인다.
+// 에이전트 = 면접 종류 하나. 유형(구분 · 유형) 하나에 면접 종류 여러 개가 매달린다(1대N. 2026-11-27 사용자 결정: 관리자가 추가 · 삭제 · 이름 고치기).
+// 견본은 유형마다 인성 · 직무 둘로 시작한다. interviewType: 면접 종류 코드(경력은 채용 시스템이 면접 일정에 주는 값과 같다), name: 화면에 보이는 이름(고칠 수 있다), order: 유형 안의 순서.
+// liveEnabled: 면접 AI 사용 여부. enabled: 사용 여부. everUsed: 사용 여부를 켠 적이 있는가(끄더라도 이미 만든 질문은 보인다). 붙은 질문 유형은 mocks/server.js 가 응답에 붙인다.
 const AGENT_TYPES = [
   ['NEW_GRAD', 'OPEN'], ['NEW_GRAD', 'INTERN'], ['NEW_GRAD', 'SCHOLARSHIP'],
   ['EXPERIENCED', 'PHD'], ['EXPERIENCED', 'CAREER'], ['EXPERIENCED', 'CAREER_PHD'], ['EXPERIENCED', 'CAREER_MASTER'],
 ]
 export const agents = AGENT_TYPES.flatMap(([track, applicantType], i) =>
   ['PERSONALITY', 'JOB'].map((interviewType, j) => ({
-    id: i * 2 + j + 1, track, applicantType, interviewType,
+    id: i * 2 + j + 1, track, applicantType, interviewType, name: interviewType === 'PERSONALITY' ? '인성 면접' : '직무 면접', order: j + 1,
     // 2026-11-26 사용자 결정: 면접 AI 사용 여부는 신입 N · 경력 Y, 사용 여부는 모두 Y
-    liveEnabled: track === 'EXPERIENCED', enabled: true,
+    liveEnabled: track === 'EXPERIENCED', enabled: true, everUsed: true,
   })),
 )
 

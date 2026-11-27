@@ -370,6 +370,8 @@ const expApplicantRef = (id) => {
 /** 면접 일정의 한 줄 */
 const expInterviewRow = (r, now) => ({
   interviewId: r.interview_id, applicant: expApplicantRef(r.applicant_id), interviewType: r.interview_type,
+  // 면접 일정의 면접 종류 코드로 그 유형의 면접 종류를 찾는다(2026-11-27 사용자 결정: 채용 시스템이 면접 종류 코드를 준다고 가정). 없거나 한 번도 쓰지 않은 것이면 kindMissing
+  ...expKindOf(r),
   date: r.interview_date, startTime: r.start_time, endTime: r.end_time, scheduledAt: new Date(expIvAt(r, r.start_time)).toISOString(), endedAt: new Date(expRoomState(r, now).endedAt ?? expIvAt(r, r.end_time)).toISOString(),
   room: r.room_name, interviewers: r.interviewers.map((v) => ({ employeeNo: v.employee_no, name: v.name, department: v.dept_name, knoxId: v.knox_id })),
   status: expIvStatus(r, now),
@@ -439,7 +441,7 @@ const jobView = (j) => ({ status: j.status, attempts: j.attempts, maxAttempts: E
 function expReportRow(r, now) {
   const s = expJobState(r, now)
   const row = expInterviewRow(r, now)
-  return { interviewId: row.interviewId, applicant: row.applicant, interviewType: row.interviewType, scheduledAt: row.scheduledAt, endedAt: row.endedAt, room: row.room, report: jobView(s.report), mail: s.mail, state: s.state }
+  return { interviewId: row.interviewId, applicant: row.applicant, interviewType: row.interviewType, interviewTypeName: row.interviewTypeName, scheduledAt: row.scheduledAt, endedAt: row.endedAt, room: row.room, report: jobView(s.report), mail: s.mail, state: s.state }
 }
 /** 그 면접의 에이전트와 AI 리포트(작업 상태 + 만든 모델 + 내용). 내용은 만들어진 뒤에만 있고, 리포트 항목은 그 에이전트의 리포트 작성 기준을 따른다 */
 function expReportBody(r, s) {
@@ -447,7 +449,7 @@ function expReportBody(r, s) {
   const setting = a ? reportOf(a) : null
   const model = D.aiModels.find((m) => m.id === db.aiModels.tasks.find((t) => t.key === 'REPORT')?.modelId)
   return {
-    agent: a ? { id: a.id, track: a.track, applicantType: a.applicantType, interviewType: a.interviewType, enabled: a.enabled, liveEnabled: a.liveEnabled } : null,
+    agent: agentBrief(a),
     report: {
       ...jobView(s.report), model: model?.name || '',
       // 모든 면접위원의 질문을 참고한다(basis. 2026-11-27 사용자 결정). 전체 의견에 적는 질문 수도 그 수를 쓴다
@@ -473,9 +475,8 @@ const monthsBetween = (a, b) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) 
 function briefRedo(track, id) {
   const now = Date.now()
   let last = null
-  QUESTION_TYPES_ALL.forEach((type) => {
-    const job = db.questionJobs.get(questionKey(track, id, type))
-    if (!job) return
+  ;[...db.questionJobs].forEach(([key, job]) => {
+    if (!key.startsWith(`${track}:${id}:`)) return
     const doneAt = job.startedAt + job.runMs
     if (doneAt <= now && (!last || doneAt > last.doneAt)) last = { doneAt, by: job.by }
   })
@@ -824,22 +825,24 @@ function ngApplicantView(code, no) {
   return {
     applicant: { ...row, applicantType, finalEducation: info?.final_education || '' },
     brief: ngBrief(no),
-    interviews: ['PERSONALITY', 'JOB'].map((interviewType) => {
+    // 그 유형에 등록된 면접 종류마다(2026-11-27 사용자 결정: 1개면 1개, 3개면 3개). 쓰다가 끈 면접 종류는 이미 만든 질문을 보여 준다
+    interviews: kindsFor('NEW_GRAD', applicantType).map((interviewType) => {
       const a = db.agents.find((x) => x.track === 'NEW_GRAD' && x.applicantType === applicantType && x.interviewType === interviewType)
-      const agent = a ? { id: a.id, track: a.track, applicantType: a.applicantType, interviewType: a.interviewType, enabled: a.enabled, liveEnabled: a.liveEnabled } : null
-      if (!a || !a.enabled) return { interviewType, agent, questions: [], regen: null, note: '', defaultPersona: null }
+      const agent = agentBrief(a)
+      const interviewTypeName = a ? a.name : kindName('NEW_GRAD', applicantType, interviewType)
+      if (!a || (!a.enabled && !a.everUsed)) return { interviewType, interviewTypeName, agent, questions: [], regen: null, note: '', defaultPersona: null }
       const mine = db.ngMyQuestions.get(ngMyQuestionKey(code, no, interviewType))
       // 에이전트의 기본 페르소나(질문 준비 탭의 질문 생성 설정). 내가 질문을 다시 만들지 않았으면 이 말투로 보인다
       const defaultPersona = agentPersona(a)
       const base = (defaultPersona && PERSONA_REWRITE[defaultPersona.id]) || null
       // 처음 질문: 관리자 화면(신입 > 지원자 · 질문)의 생성 결과와 같은 것이다
       const qset = questionSet('NEW_GRAD', no, applicantType, interviewType)
-      if (!mine) return { interviewType, agent, questions: qset.questions.map((q) => ({ ...q, text: base ? base(q.text) : q.text })), regen: null, note: questionNote(qset), defaultPersona }
+      if (!mine) return { interviewType, interviewTypeName, agent, questions: qset.questions.map((q) => ({ ...q, text: base ? base(q.text) : q.text })), regen: null, note: questionNote(qset), defaultPersona }
       // 다시 만든 질문: 견본은 질문 유형을 고르는 자리를 옮겨 다른 묶음이 나오게 하고, 페르소나의 표현을 입힌다
       const persona = db.personas.find((p) => p.id === mine.personaId && p.enabled) || null
       const rewrite = (persona && PERSONA_REWRITE[persona.id]) || null
       return {
-        interviewType, agent, defaultPersona,
+        interviewType, interviewTypeName, agent, defaultPersona,
         note: '',
         questions: sampleQuestions(a, Number(no.slice(-4)) + 7 + mine.round * 2, false, prepSetting(a)).map((q) => ({ ...q, text: rewrite ? rewrite(q.text) : q.text })),
         regen: { personaId: persona ? persona.id : null, personaName: persona ? persona.name : '', personaTone: persona ? persona.tone : 'neutral', reasons: mine.reasons, note: mine.note, at: mine.at, round: mine.round },
@@ -982,11 +985,13 @@ function questionSetBase(track, id, applicantType, interviewType) {
   // 질문을 만든 때의 설정: 다시 만든 것은 그때의 에이전트 설정, 자동 생성으로 만든 견본은 처음 값(질문 5개 · 꼬리 질문 2개)
   const setting = job?.setting || PREP_DEFAULT
   const base = {
-    interviewType, agent: a ? { id: a.id, track: a.track, applicantType: a.applicantType, interviewType: a.interviewType, enabled: a.enabled, liveEnabled: a.liveEnabled } : null,
+    interviewType, interviewTypeName: a ? a.name : kindName(track, applicantType, interviewType), agent: agentBrief(a),
     target: setting.maxQuestions, maxFollowUps: setting.maxFollowUps, locked: lock.locked, interviewDate: lock.date, round: job ? job.round : 0, regeneratedBy: job ? job.by : '', generatedAt: null, reason: '', questions: [],
   }
-  if (!a) return { ...base, status: 'FAILED', reason: '맞는 에이전트가 없습니다.' }
-  if (!a.enabled) return { ...base, status: 'SKIPPED', reason: '에이전트의 사용 여부가 N이라 질문을 만들지 않습니다.' }
+  if (!a) return { ...base, status: 'FAILED', reason: `맞는 면접 종류가 없습니다(면접 종류 코드 ${interviewType}).` }
+  // 사용 여부가 N이면 만들지 않는다. 다만 쓰다가 끈 것은 이미 만든 질문을 그대로 보여 준다(kindOff. 다시 만들 수 없다. 2026-11-27 사용자 결정)
+  if (!a.enabled && !a.everUsed) return { ...base, status: 'SKIPPED', reason: '면접 종류의 사용 여부가 N이라 질문을 만들지 않습니다.' }
+  if (!a.enabled) base.kindOff = true
   const now = Date.now()
   if (job && now < job.startedAt + job.runMs) return { ...base, status: 'RUNNING' }
   const seed = Number(String(id).slice(-4))
@@ -1007,18 +1012,31 @@ function questionSetBase(track, id, applicantType, interviewType) {
   if (questions.length < base.target) return { ...base, status: 'OK', reason: `조건을 만족하는 질문 유형이 ${questions.length}개라 최대 ${base.target}개 가운데 ${questions.length}개를 만들었습니다.`, generatedAt, questions }
   return { ...base, status: 'OK', generatedAt, questions }
 }
-const QUESTION_TYPES_ALL = ['PERSONALITY', 'JOB']
+/** 짧은 모양: 다른 응답(질문 생성 결과 · 리포트 · 면접 방)에 붙인다 */
+const agentBrief = (a) => (a ? { id: a.id, track: a.track, applicantType: a.applicantType, interviewType: a.interviewType, name: a.name, enabled: a.enabled, liveEnabled: a.liveEnabled } : null)
+/** 면접 종류 코드의 이름(그 구분 · 유형의 면접 종류에서). 없으면 정해 둔 이름 또는 코드 */
+const kindName = (track, applicantType, code) => db.agents.find((x) => x.track === track && x.applicantType === applicantType && x.interviewType === code)?.name || labelOf(INTERVIEW_TYPE, code, code)
+/**
+ * 질문을 만드는 면접 종류의 코드(순서대로): 그 구분 · 유형에 등록된 면접 종류 가운데 사용 여부가 Y인 것(2026-11-27 사용자 결정. 1개면 1개, 3개면 3개).
+ * 사용 여부를 켰다가 끈 것도 넣는다(이미 만든 질문을 보여 준다. kindOff)
+ */
+const kindsFor = (track, applicantType) => db.agents.filter((a) => a.track === track && a.applicantType === applicantType && (a.enabled || a.everUsed)).sort((x, y) => x.order - y.order).map((a) => a.interviewType)
+/** 경력 면접 일정의 면접 종류: 이름과, 맞는 면접 종류가 없는가(코드가 없거나 한 번도 쓰지 않은 면접 종류) */
+function expKindOf(r) {
+  const a = expAgentOf(r)
+  return { interviewTypeName: a ? a.name : labelOf(INTERVIEW_TYPE, r.interview_type, r.interview_type), kindMissing: !a || (!a.enabled && !a.everUsed) }
+}
 /** 확인이 필요한가: 정상이 아니고(개수 부족 · 대체 질문 · 실패 · 만들기 전) 잠기지 않았다 */
-const needsCheck = (s) => !s.locked && ['SHORT', 'FALLBACK', 'FAILED', 'NONE'].includes(s.status)
+const needsCheck = (s) => !s.locked && !s.kindOff && ['SHORT', 'FALLBACK', 'FAILED', 'NONE'].includes(s.status)
 /** 목록 한 줄에 붙이는 요약(질문 문장은 뺀다) */
-const questionBrief = (s) => ({ interviewType: s.interviewType, status: s.status, count: s.questions.length, target: s.target, reason: s.reason, locked: s.locked, interviewDate: s.interviewDate, generatedAt: s.generatedAt, round: s.round, check: needsCheck(s), missingAttachments: s.missingAttachments, changedAttachments: s.changedAttachments })
+const questionBrief = (s) => ({ interviewType: s.interviewType, interviewTypeName: s.interviewTypeName, kindOff: !!s.kindOff, status: s.status, count: s.questions.length, target: s.target, reason: s.reason, locked: s.locked, interviewDate: s.interviewDate, generatedAt: s.generatedAt, round: s.round, check: needsCheck(s), missingAttachments: s.missingAttachments, changedAttachments: s.changedAttachments })
 /** 지원자 한 명의 상태: RUNNING(만드는 중인 것이 있다) · CHECK(확인이 필요한 것이 있다) · OK */
 const questionStateOf = (sets) => (sets.some((s) => s.status === 'RUNNING') ? 'RUNNING' : sets.some(needsCheck) ? 'CHECK' : 'OK')
 /** 지원자 전체의 요약. people: [{ id, applicantType }] */
 function questionSummary(track, people) {
   const sum = { total: people.length, ok: 0, check: 0, running: 0, byStatus: { OK: 0, SHORT: 0, FALLBACK: 0, FAILED: 0, NONE: 0, RUNNING: 0, SKIPPED: 0 }, locked: 0, lastBatchAt: iso(lastBatchAt()), nextBatchAt: iso(lastBatchAt() + 86400000) }
   people.forEach((p) => {
-    const sets = QUESTION_TYPES_ALL.map((type) => questionSet(track, p.id, p.applicantType, type))
+    const sets = kindsFor(track, p.applicantType).map((type) => questionSet(track, p.id, p.applicantType, type))
     sets.forEach((s) => { sum.byStatus[s.status] += 1 })
     if (sets.some((s) => s.locked)) sum.locked += 1
     sum[{ OK: 'ok', CHECK: 'check', RUNNING: 'running' }[questionStateOf(sets)]] += 1
@@ -1038,12 +1056,12 @@ function startQuestionJob(track, id, interviewType, delay = 0, agentId = null) {
  * 잠겼거나 만들지 않는 면접 종류는 409.
  */
 function regenerateQuestions(track, id, applicantType, interviewType) {
-  const sets = QUESTION_TYPES_ALL.map((type) => questionSet(track, id, applicantType, type))
+  const sets = kindsFor(track, applicantType).map((type) => questionSet(track, id, applicantType, type))
   if (interviewType) {
     const s = sets.find((x) => x.interviewType === interviewType)
     if (!s) throw new ApiError(400, 'VALIDATION', '면접 종류를 확인해 주세요.')
     if (s.locked) throw new ApiError(409, 'QUESTION_LOCKED', '면접일부터는 질문을 다시 만들 수 없습니다.')
-    if (s.status === 'SKIPPED' || !s.agent) throw new ApiError(409, 'QUESTION_NO_AGENT', '이 면접 종류는 질문을 만드는 에이전트가 없거나 사용하지 않습니다.')
+    if (s.status === 'SKIPPED' || !s.agent || s.kindOff) throw new ApiError(409, 'QUESTION_NO_AGENT', '이 면접 종류는 없거나 사용하지 않아 질문을 다시 만들 수 없습니다.')
     if (s.status === 'RUNNING') throw new ApiError(409, 'QUESTION_RUNNING', '이미 질문을 만드는 중입니다.')
     startQuestionJob(track, id, interviewType, 0, s.agent.id)
     return 1
@@ -1058,7 +1076,7 @@ function regenerateCheckQuestions(track, people) {
   let applicants = 0
   let count = 0
   people.forEach((p) => {
-    const targets = QUESTION_TYPES_ALL.map((type) => questionSet(track, p.id, p.applicantType, type)).filter((s) => needsCheck(s) && s.agent)
+    const targets = kindsFor(track, p.applicantType).map((type) => questionSet(track, p.id, p.applicantType, type)).filter((s) => needsCheck(s) && s.agent)
     if (!targets.length) return
     targets.forEach((s) => startQuestionJob(track, p.id, s.interviewType, Math.min(applicants, 20) * 350, s.agent.id))
     applicants += 1
@@ -1079,7 +1097,16 @@ const localYmdHm = (isoText) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 function ngQuestionExport(params) {
-  const types = txt(params.interviewTypes).split(',').map((s) => s.trim()).filter((t) => QUESTION_TYPES_ALL.includes(t))
+  // 고를 수 있는 면접 종류: 신입의 유형들에 등록된 면접 종류(코드마다 하나. 유형마다 이름이 다르면 " / "로 잇는다)
+  const kindList = []
+  db.agents.filter((a) => a.track === 'NEW_GRAD' && (a.enabled || a.everUsed)).sort((x, y) => x.order - y.order).forEach((a) => {
+    const k = kindList.find((x) => x.code === a.interviewType)
+    if (!k) kindList.push({ code: a.interviewType, names: [a.name] })
+    else if (!k.names.includes(a.name)) k.names.push(a.name)
+  })
+  const kinds = kindList.map((k) => ({ code: k.code, name: k.names.join(' / ') }))
+  const asked = params.interviewTypes === undefined ? kinds.map((k) => k.code) : txt(params.interviewTypes).split(',').map((s) => s.trim())
+  const types = asked.filter((t) => kinds.some((k) => k.code === t))
   if (!types.length) throw new ApiError(400, 'VALIDATION', '면접 종류를 하나 이상 골라 주세요.')
   const withFollowUps = params.followUps !== 'N'
   const date = txt(params.date)
@@ -1093,7 +1120,7 @@ function ngQuestionExport(params) {
   const excluded = { check: 0, running: 0, other: 0 }
   const picked = [] // [{ r, w, sets[정상인 것] }]
   people.forEach((r) => {
-    const sets = types.map((t) => questionSet('NEW_GRAD', r.applicant_no, r.applicant_type || 'OPEN', t))
+    const sets = kindsFor('NEW_GRAD', r.applicant_type || 'OPEN').filter((t) => types.includes(t)).map((t) => questionSet('NEW_GRAD', r.applicant_no, r.applicant_type || 'OPEN', t))
     const ok = sets.filter((s) => s.status === 'OK' && s.questions.length)
     const bad = sets.filter((s) => !ok.includes(s))
     if (bad.some(needsCheck)) excluded.check += 1
@@ -1104,7 +1131,7 @@ function ngQuestionExport(params) {
   const questions = picked.reduce((n, p) => n + p.sets.reduce((m, s) => m + s.questions.length, 0), 0)
   const tag = date ? date.slice(5).replace('-', '') : '전체'
   const today = todayYmd().replace(/-/g, '')
-  const summary = { date: date || null, days, applicants: picked.length, questions, excluded, fileName: `면접질문_신입_${tag}_${today}.xlsx` }
+  const summary = { date: date || null, days, kinds, types, applicants: picked.length, questions, excluded, fileName: `면접질문_신입_${tag}_${today}.xlsx` }
   if (params.countOnly === 'Y') return summary
   if (!questions) throw new ApiError(409, 'QUESTION_EXPORT_EMPTY', '받을 수 있는 질문이 없습니다. 정상적으로 만들어진 질문만 받을 수 있습니다.')
   // 줄 순서: 면접일 → 조 → 순번 → 면접 종류 → 질문 순서. 일정이 없는 지원자는 맨 뒤에 접수번호 순
@@ -1114,7 +1141,7 @@ function ngQuestionExport(params) {
   const columns = ['번호', '면접일', '조', '순번', '접수번호', '지원자', '유형', '지원 직군', '면접 종류', '질문 순서', '질문 유형', '질문', ...Array.from({ length: follow }, (_, i) => `예상 꼬리 질문 ${i + 1}`), '참고한 지원자 정보', '만든 때']
   const rows = []
   picked.forEach(({ r, w, sets }) => sets.forEach((s) => s.questions.forEach((q) => {
-    rows.push([rows.length + 1, w?.date || '', w?.groupCode || '', w ? w.order : '', r.applicant_no, r.name, labelOf(APPLICANT_TYPE, r.applicant_type || 'OPEN'), r.job_category, labelOf(INTERVIEW_TYPE, s.interviewType), q.order, q.typeName, q.text, ...Array.from({ length: follow }, (_, i) => q.followUps[i] || ''), q.basis.join(', '), localYmdHm(s.generatedAt)])
+    rows.push([rows.length + 1, w?.date || '', w?.groupCode || '', w ? w.order : '', r.applicant_no, r.name, labelOf(APPLICANT_TYPE, r.applicant_type || 'OPEN'), r.job_category, s.interviewTypeName, q.order, q.typeName, q.text, ...Array.from({ length: follow }, (_, i) => q.followUps[i] || ''), q.basis.join(', '), localYmdHm(s.generatedAt)])
   })))
   // 열 너비(글자 수). 질문 · 꼬리 질문 열은 넓게
   const widths = [6, 11, 7, 6, 12, 9, 7, 16, 10, 8, 18, 60, ...Array(follow).fill(40), 22, 16]
@@ -1123,7 +1150,7 @@ function ngQuestionExport(params) {
 const exPeople = () => exRows('exp_applicant').map((r) => ({ id: r.applicant_id, applicantType: r.career_type }))
 /** 목록 응답에 질문 요약을 붙이고, questionState=CHECK 면 확인이 필요한 지원자만 남긴다 */
 function applicantsWithQuestions(track, rows, idOf, typeOf, toRow, params, people) {
-  const withSets = rows.map((r) => ({ r, sets: QUESTION_TYPES_ALL.map((type) => questionSet(track, idOf(r), typeOf(r), type)) }))
+  const withSets = rows.map((r) => ({ r, sets: kindsFor(track, typeOf(r)).map((type) => questionSet(track, idOf(r), typeOf(r), type)) }))
   const kept = params?.questionState === 'CHECK' ? withSets.filter((x) => questionStateOf(x.sets) === 'CHECK') : withSets
   const res = paged(kept, params)
   return { ...res, items: res.items.map((x) => ({ ...toRow(x.r), questions: x.sets.map(questionBrief), questionState: questionStateOf(x.sets) })), questionSummary: questionSummary(track, people) }
@@ -1133,12 +1160,12 @@ function applicantDetail(track, id) {
   if (track === 'NEW_GRAD') {
     const r = ngRows('applicant').find((x) => x.applicant_no === id)
     if (!r) throw new ApiError(404, 'APPLICANT_NOT_FOUND', '지원자를 찾을 수 없습니다.')
-    const sets = QUESTION_TYPES_ALL.map((type) => questionSet(track, id, r.applicant_type || 'OPEN', type))
+    const sets = kindsFor(track, r.applicant_type || 'OPEN').map((type) => questionSet(track, id, r.applicant_type || 'OPEN', type))
     return { applicant: applicantRow(r), brief: ngBrief(id), briefInfo: briefInfo(track, id), interviews: sets.map((s) => ({ ...s, check: needsCheck(s) })), questionState: questionStateOf(sets) }
   }
   const r = exRows('exp_applicant').find((x) => x.applicant_id === id)
   if (!r) throw new ApiError(404, 'APPLICANT_NOT_FOUND', '지원자를 찾을 수 없습니다.')
-  const sets = QUESTION_TYPES_ALL.map((type) => questionSet(track, id, r.career_type, type))
+  const sets = kindsFor(track, r.career_type).map((type) => questionSet(track, id, r.career_type, type))
   const files = attachmentsOf(id)
   return { applicant: expApplicantRow(r), brief: expBrief(id), briefInfo: briefInfo(track, id), interviews: sets.map((s) => ({ ...s, check: needsCheck(s) })), questionState: questionStateOf(sets), attachments: files, attachmentState: attachmentBrief(files).state }
 }
@@ -1188,7 +1215,48 @@ function reportOf(a) {
 }
 /** 목록과 상세에 주는 모양: 붙은 질문 유형의 id · 이름(우선순위 순)을 함께 준다 */
 function agentView(a) {
-  return { ...a, questionTypes: prepOf(a).items.map((q) => ({ id: q.id, name: q.name, enabled: q.enabled })) }
+  const p = prepOf(a)
+  return {
+    ...a, questionTypes: p.items.map((q) => ({ id: q.id, name: q.name, enabled: q.enabled })),
+    // 에이전트 관리 목록의 면접 종류 카드에 쓴다(제안 값): 예상 꼬리 질문 수, 리포트 항목 수
+    maxFollowUps: p.setting.maxFollowUps, reportItemCount: reportOf(a).items.length,
+    // 지울 수 있는가: 이 면접 종류로 만든 질문 · 면접 일정 · 리포트가 있으면 지울 수 없다(대신 사용 여부 N). 유형의 마지막 면접 종류도 지울 수 없다
+    use: agentUse(a), last: db.agents.filter((x) => x.track === a.track && x.applicantType === a.applicantType).length <= 1,
+  }
+}
+/** 이 면접 종류가 쓰인 곳: 질문을 만든 지원자 수(사용 여부를 켠 적이 있으면 그 유형의 지원자), 면접 일정 수(경력), 끝난 면접(리포트) 수 */
+function agentUse(a) {
+  const people = a.everUsed ? (a.track === 'NEW_GRAD' ? ngRows('applicant').filter((r) => (r.applicant_type || 'OPEN') === a.applicantType).length : exRows('exp_applicant').filter((r) => r.career_type === a.applicantType).length) : 0
+  const ivs = a.track === 'EXPERIENCED' ? exRows('exp_interview').filter((r) => r.interview_type === a.interviewType && expApplicantRef(r.applicant_id).applicantType === a.applicantType) : []
+  const reports = ivs.filter((r) => expIvStatus(r, Date.now()) === 'DONE').length
+  return { applicants: people, interviews: ivs.length, reports, any: people + ivs.length > 0 }
+}
+const AGENT_NAME_MAX = 20
+/** 면접 종류 이름 · 코드 검사. 같은 유형 안에서 겹치지 않는다 */
+function checkKind(track, applicantType, body, selfId) {
+  const siblings = db.agents.filter((x) => x.track === track && x.applicantType === applicantType && x.id !== selfId)
+  if (body.name !== undefined) {
+    const name = txt(body.name)
+    if (!name) throw new ApiError(400, 'VALIDATION', '면접 종류 이름을 적어 주세요.')
+    if (name.length > AGENT_NAME_MAX) throw new ApiError(400, 'VALIDATION', `면접 종류 이름은 ${AGENT_NAME_MAX}자까지 쓸 수 있습니다.`)
+    if (siblings.some((x) => x.name === name)) throw new ApiError(409, 'AGENT_NAME_DUPLICATE', '같은 유형에 같은 이름의 면접 종류가 있습니다.')
+  }
+  if (body.code !== undefined) {
+    const code = txt(body.code).toUpperCase()
+    if (!/^[A-Z0-9_-]{1,30}$/.test(code)) throw new ApiError(400, 'VALIDATION', '면접 종류 코드는 영문 대문자 · 숫자 · _ · - 로 30자까지 적어 주세요.')
+    if (siblings.some((x) => x.interviewType === code)) throw new ApiError(409, 'AGENT_CODE_DUPLICATE', '같은 유형에 같은 코드의 면접 종류가 있습니다.')
+  }
+}
+/** 다른 면접 종류의 설정을 복사한다. parts: QUESTION(질문 유형 · 질문 생성 설정 · 공통 금지 질문) · FOLLOW_UP · REPORT */
+function copyKind(to, from, parts) {
+  const now = new Date().toISOString()
+  const by = me().name
+  if (parts.includes('QUESTION')) {
+    const p = prepOf(from)
+    db.agentPrep.set(to.id, { ban: p.ban, banAt: p.ban ? now : null, banBy: p.ban ? by : null, items: clone(p.items).map((x) => ({ ...x, id: nextId(), updatedAt: now, updatedBy: by })), setting: { ...clone(p.setting), savedAt: now, savedBy: by } })
+  }
+  if (parts.includes('FOLLOW_UP')) db.agentFollowUp.set(to.id, { ...clone(followUpOf(from)), updatedAt: now, updatedBy: by })
+  if (parts.includes('REPORT')) db.agentReport.set(to.id, { ...clone(reportOf(from)), updatedAt: now, updatedBy: by })
 }
 const questionType = (p, qid) => {
   const item = p.items.find((x) => x.id === Number(qid))
@@ -1248,12 +1316,55 @@ const routes = [
     adminOnly()
     return agentView(agent(id))
   }],
+  // 면접 종류 추가(2026-11-27 사용자 결정). 다른 면접 종류에서 설정을 복사할 수 있다(같은 구분에서만). 처음에는 사용 여부 N
+  ['POST', '/agents', (_, { body }) => {
+    adminOnly()
+    const track = body?.track
+    const applicantType = body?.applicantType
+    if (!db.agents.some((x) => x.track === track && x.applicantType === applicantType)) throw new ApiError(400, 'VALIDATION', '구분과 유형을 확인해 주세요.')
+    if (track === 'EXPERIENCED' && !txt(body?.code)) throw new ApiError(400, 'VALIDATION', '면접 종류 코드를 적어 주세요.')
+    checkKind(track, applicantType, { name: body?.name, ...(track === 'EXPERIENCED' ? { code: body.code } : {}) })
+    const from = body?.copyFrom?.agentId ? agent(body.copyFrom.agentId) : null
+    if (from && from.track !== track) throw new ApiError(400, 'COPY_TRACK_MISMATCH', '신입과 경력은 참고하는 지원자 정보가 달라 서로 복사할 수 없습니다.')
+    // 번호는 지운 면접 종류의 것을 다시 쓰지 않는다
+    db.agentSeq = Math.max(db.agentSeq || 0, ...db.agents.map((x) => x.id)) + 1
+    const id = db.agentSeq
+    const order = Math.max(0, ...db.agents.filter((x) => x.track === track && x.applicantType === applicantType).map((x) => x.order)) + 1
+    // 신입은 일정 파일에 면접 종류 칸이 없어 코드를 시스템이 붙인다. 경력은 채용 시스템의 면접 종류 코드를 관리자가 적는다
+    const a = { id, track, applicantType, interviewType: track === 'EXPERIENCED' ? txt(body.code).toUpperCase() : `KIND${id}`, name: txt(body.name), order, liveEnabled: typeof body?.liveEnabled === 'boolean' ? body.liveEnabled : from ? from.liveEnabled : false, enabled: false, everUsed: false }
+    db.agents.push(a)
+    if (from) copyKind(a, from, Array.isArray(body.copyFrom.parts) ? body.copyFrom.parts : ['QUESTION', 'FOLLOW_UP', 'REPORT'])
+    if (!db.agentPrep.has(a.id)) db.agentPrep.set(a.id, { ban: '', banAt: null, banBy: null, items: [], setting: { ...PREP_DEFAULT, savedAt: null, savedBy: null } })
+    return agentView(a)
+  }],
   ['PATCH', '/agents/:id', ([id], { body }) => {
     adminOnly()
     const a = agent(id)
+    // 이름(언제든) · 코드(경력만. 쓰인 곳이 없을 때만: 이미 이어진 일정 · 질문이 끊기지 않게)
+    if (body?.name !== undefined || body?.code !== undefined) {
+      if (body.code !== undefined && a.track !== 'EXPERIENCED') throw new ApiError(400, 'VALIDATION', '신입의 면접 종류 코드는 시스템이 정합니다.')
+      if (body.code !== undefined && txt(body.code).toUpperCase() !== a.interviewType && agentUse(a).any) throw new ApiError(409, 'AGENT_IN_USE', '이 면접 종류로 만든 질문이나 면접 일정이 있어 코드를 바꿀 수 없습니다.')
+      checkKind(a.track, a.applicantType, body, a.id)
+      if (body.name !== undefined) a.name = txt(body.name)
+      if (body.code !== undefined) a.interviewType = txt(body.code).toUpperCase()
+    }
     if (typeof body?.liveEnabled === 'boolean') a.liveEnabled = body.liveEnabled
-    if (typeof body?.enabled === 'boolean') a.enabled = body.enabled
+    if (typeof body?.enabled === 'boolean') {
+      a.enabled = body.enabled
+      if (a.enabled) a.everUsed = true
+    }
     return agentView(a)
+  }],
+  // 면접 종류 삭제: 쓰인 곳이 없고 유형의 마지막이 아닐 때만
+  ['DELETE', '/agents/:id', ([id]) => {
+    adminOnly()
+    const a = agent(id)
+    if (db.agents.filter((x) => x.track === a.track && x.applicantType === a.applicantType).length <= 1) throw new ApiError(409, 'AGENT_LAST', '유형마다 면접 종류가 하나는 있어야 합니다.')
+    const use = agentUse(a)
+    if (use.any) throw new ApiError(409, 'AGENT_IN_USE', `이 면접 종류로 만든 질문(${use.applicants}명)${use.interviews ? ` · 면접 일정(${use.interviews}건)` : ''}이 있어 지울 수 없습니다. 대신 사용 여부를 N으로 바꿔 주세요.`)
+    db.agents.splice(db.agents.indexOf(a), 1)
+    ;[db.agentPrep, db.agentFollowUp, db.agentReport].forEach((m) => m.delete(a.id))
+    return { ok: true }
   }],
   // 질문 준비
   ['GET', '/agents/:id/question-types', ([id]) => {
@@ -1454,7 +1565,10 @@ const routes = [
       items: rows,
       days: [...days.entries()].map(([date, count]) => ({ date, count })).sort((a, b) => a.date.localeCompare(b.date)),
       total: all.length,
-      byType: ['JOB', 'PERSONALITY'].map((t) => ({ interviewType: t, count: all.filter((x) => x.interviewType === t).length })),
+      // 면접 종류마다 건수(일정에 들어 있는 면접 종류 코드마다. 유형마다 이름이 다르면 ' / '로 잇는다)
+      byType: [...new Set(all.map((x) => x.interviewType))].map((t) => { const xs = all.filter((x) => x.interviewType === t); return { interviewType: t, interviewTypeName: [...new Set(xs.map((x) => x.interviewTypeName))].join(' / '), count: xs.length } }),
+      // 면접 종류 코드와 맞는 면접 종류가 없는 일정(2026-11-27 사용자 결정: 확인 필요로 표시)
+      kindMissing: all.filter((x) => x.kindMissing).length,
       unscheduled: exRows('exp_applicant').filter((a) => !has.has(a.applicant_id)).map((a) => expApplicantRef(a.applicant_id)),
       applicantCount: exRows('exp_applicant').length,
       lastSync: db.expApplicantSync,
@@ -1498,7 +1612,7 @@ const routes = [
     if (k) rows = rows.filter((r) => r.name.toLowerCase().includes(k) || r.applicant_id.toLowerCase().includes(k))
     const now = Date.now()
     const brief = new Map(exRows('exp_applicant').map((r) => [r.applicant_id, attachmentBrief(attachmentsOf(r.applicant_id, now))]))
-    const qCheck = (r) => questionStateOf(QUESTION_TYPES_ALL.map((type) => questionSet('EXPERIENCED', r.applicant_id, r.career_type, type))) === 'CHECK'
+    const qCheck = (r) => questionStateOf(kindsFor('EXPERIENCED', r.career_type).map((type) => questionSet('EXPERIENCED', r.applicant_id, r.career_type, type))) === 'CHECK'
     const anyCheck = (r) => brief.get(r.applicant_id).state === 'CHECK' || qCheck(r)
     // needsCheck=Y: 질문이나 첨부파일에 확인이 필요한 지원자만
     if (params?.needsCheck === 'Y') rows = rows.filter(anyCheck)

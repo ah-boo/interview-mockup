@@ -132,10 +132,10 @@ const infoSummary = (a) => {
           <table class="w-full">
             <thead>
               <tr class="border-b border-line">
-                <th class="th w-[150px] whitespace-nowrap">지원자</th>
+                <th class="th w-[140px] whitespace-nowrap">지원자</th>
                 <th class="th w-[70px] whitespace-nowrap">유형</th>
-                <th class="th w-[170px] whitespace-nowrap">지원 직군</th>
-                <th class="th w-[110px] whitespace-nowrap">전공계열</th>
+                <th class="th w-[160px] whitespace-nowrap">지원 직군</th>
+                <th class="th w-[100px] whitespace-nowrap">전공계열</th>
                 <th class="th w-[96px] whitespace-nowrap">올라온 정보</th>
                 <th class="th whitespace-nowrap">질문</th>
                 <th class="th w-9" />
@@ -149,8 +149,8 @@ const infoSummary = (a) => {
                 </td>
                 <td class="td whitespace-nowrap">{{ labelOf(APPLICANT_TYPE, a.applicantType) }}</td>
                 <td class="td">
-                  <span class="block max-w-[160px] truncate" :title="a.jobCategory">{{ a.jobCategory }}</span>
-                  <span class="block max-w-[160px] truncate text-[0.84rem] text-faint" :title="`${a.applyDivision} · ${a.jobGroup}`">{{ a.applyDivision }} · {{ a.jobGroup }}</span>
+                  <span class="block max-w-[150px] truncate" :title="a.jobCategory">{{ a.jobCategory }}</span>
+                  <span class="block max-w-[150px] truncate text-[0.84rem] text-faint" :title="`${a.applyDivision} · ${a.jobGroup}`">{{ a.applyDivision }} · {{ a.jobGroup }}</span>
                 </td>
                 <td class="td">
                   <span class="block whitespace-nowrap">{{ a.majorField }}</span>
