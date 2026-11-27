@@ -5,7 +5,7 @@
 // 질문은 화면에서 만들지 않는다. 정해진 때에 도는 자동 작업이 한꺼번에 만들고(4차 미팅: 신입은 야간 일괄 생성), 이 화면은 결과만 본다.
 // 질문 확인 부분은 기존 목업의 "질문 생성" 탭(생성 결과, 확인 필요, 줄의 다시 만들기, 확인 필요 n명 다시 만들기)과 "면접자 팝업"의 질문 탭을 본보기로 썼다. 경력 탭과 같은 부품을 쓴다.
 import { computed, onMounted, ref, watch } from 'vue'
-import { ChevronRight, CircleCheckBig, CircleOff, RefreshCw, TriangleAlert, Upload, Users } from 'lucide-vue-next'
+import { ChevronRight, CircleCheckBig, CircleOff, Lock, RefreshCw, TriangleAlert, Upload, Users } from 'lucide-vue-next'
 import NewGradHead from './NewGradHead.vue'
 import ExcelUploadDialog from './ExcelUploadDialog.vue'
 import CardHead from '@/components/CardHead.vue'
@@ -20,7 +20,7 @@ import ApplicantQuestionDialog from '@/components/ApplicantQuestionDialog.vue'
 import { newGradApi } from '@/api/index.js'
 import { useQuestionCheck } from '@/lib/question-check.js'
 import { useUi } from '@/stores/ui.js'
-import { mdhm } from '@/lib/format.js'
+import { md, mdhm } from '@/lib/format.js'
 import { APPLICANT_TYPE, labelOf } from '@/lib/labels.js'
 
 const ui = useUi()
@@ -71,6 +71,8 @@ watch(page, () => loadList().catch((e) => ui.fail(e)))
 
 const uploadedCount = computed(() => (files.value?.items || []).filter((t) => t.upload).length)
 const total = computed(() => files.value?.applicantCount || 0)
+// 면접일이 지난 지원자: 정보를 고칠 수 없다(이름 옆 자물쇠의 도움말. 2026-11-27 사용자 결정). 엑셀을 다시 올려도 그 지원자의 줄은 바뀌지 않는다
+const closedTip = (a) => `면접일(${md(`${a.lastInterviewDate}T00:00:00`)})이 지나 고칠 수 없습니다`
 const baseMissing = computed(() => uploadedCount.value > 0 && !files.value.items.find((t) => t.table === 'applicant')?.upload)
 
 const upload = (table, file) => newGradApi.uploadApplicantFile(table, file)
@@ -136,7 +138,7 @@ const infoSummary = (a) => {
             <tbody>
               <tr v-for="a in list.items" :key="a.applicantNo" class="row-line cursor-pointer" tabindex="0" title="눌러서 사전 리포트와 면접 질문 보기" @click="open(a)" @keydown.enter="open(a)">
                 <td class="td">
-                  <span class="block whitespace-nowrap font-semibold">{{ a.name }}</span>
+                  <span class="flex items-center gap-1 whitespace-nowrap font-semibold">{{ a.name }}<Lock v-if="a.closed" :size="12" class="shrink-0 text-faint" :aria-label="closedTip(a)" /></span>
                   <span class="block whitespace-nowrap text-[0.84rem] tabular-nums text-faint">{{ a.applicantNo }}</span>
                 </td>
                 <td class="td whitespace-nowrap">{{ labelOf(APPLICANT_TYPE, a.applicantType) }}</td>

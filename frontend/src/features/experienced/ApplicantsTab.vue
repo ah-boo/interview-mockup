@@ -4,10 +4,10 @@
 // 다른 점: 엑셀 파일을 올리지 않는다. "지원자 정보 가져오기"를 누르면 서버가 채용 시스템을 불러 테이블 7개를 채운다. 면접 일정도 함께 들어온다(면접 일정 탭).
 // 목록에서 지원자마다 면접 질문이 제대로 만들어졌는지 보고, 필요한 지원자만 다시 만든다. 지원자를 누르면 사전 리포트와 만들어진 질문이 팝업으로 뜬다(2026-11-27 사용자 요청).
 // 질문은 화면에서 만들지 않는다. 정해진 때에 도는 자동 작업이 한꺼번에 만들고, 이 화면은 결과만 본다. 신입 탭과 같은 부품을 쓴다.
-// 첨부파일(2026-11-27 사용자 요청): 채용 시스템은 원본(워드 · PPT · 이미지)을 넘겨주고 우리 시스템이 글자를 뽑는다. 목록의 "첨부파일" 칸에서 제대로 뽑혔는지 보고,
+// 첨부파일(2026-11-27 사용자 요청): 채용 시스템은 원본(워드 · PPT · PDF · 이미지 등)을 넘겨주고 우리 시스템이 글자를 뽑는다. 순서는 가져오기 → 추출 → 사전 리포트 → 질문이다. 목록의 "첨부파일" 칸에서 제대로 뽑혔는지 보고,
 //   확인이 필요한 지원자를 한꺼번에 다시 추출한다. 파일마다 뽑힌 글을 읽고 다시 추출하는 것은 지원자 팝업의 "첨부파일"에서 한다. 신입에는 없다(엑셀로 올린다).
 import { computed, onMounted, ref, watch } from 'vue'
-import { ChevronRight, CircleCheckBig, CircleOff, DatabaseZap, RefreshCw, ScanText, Users } from 'lucide-vue-next'
+import { ChevronRight, CircleCheckBig, CircleOff, DatabaseZap, Lock, RefreshCw, ScanText, Users } from 'lucide-vue-next'
 import ExperiencedHead from './ExperiencedHead.vue'
 import CardHead from '@/components/CardHead.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -23,7 +23,7 @@ import AttachmentStatusCard from './AttachmentStatusCard.vue'
 import { experiencedApi } from '@/api/index.js'
 import { useQuestionCheck } from '@/lib/question-check.js'
 import { useUi } from '@/stores/ui.js'
-import { mdhm } from '@/lib/format.js'
+import { md, mdhm } from '@/lib/format.js'
 import { APPLICANT_TYPE, labelOf } from '@/lib/labels.js'
 
 defineProps({ tab: { type: String, default: 'applicants' } })
@@ -35,7 +35,6 @@ const loaded = ref(false)
 const syncing = ref(false)
 const q = ref('')
 const type = ref('')
-const dept = ref('')
 const page = ref(0)
 const SIZE = 50
 
@@ -51,7 +50,7 @@ const { summary, attachmentSummary, onlyCheck, busy, openId, detail, openIndex, 
 })
 // "확인 필요만"은 질문이나 첨부파일에 확인이 필요한 지원자를 함께 거른다
 async function loadList() {
-  list.value = await experiencedApi.applicants({ q: q.value.trim(), applicantType: type.value, deptCode: dept.value, needsCheck: onlyCheck.value ? 'Y' : '', page: page.value, size: SIZE })
+  list.value = await experiencedApi.applicants({ q: q.value.trim(), applicantType: type.value, needsCheck: onlyCheck.value ? 'Y' : '', page: page.value, size: SIZE })
 }
 const checkCount = computed(() => list.value.checkCount || 0)
 async function reload() {
@@ -65,26 +64,27 @@ async function reload() {
   }
 }
 onMounted(reload)
-// 검색 · 유형 · 지원부서 · "확인 필요만"을 바꾸면 첫 쪽부터 다시 읽는다
-watch([q, type, dept, () => onlyCheck.value], () => {
+// 검색 · 유형 · "확인 필요만"을 바꾸면 첫 쪽부터 다시 읽는다. 지원부서로 거르는 고르기는 지웠다(2026-11-27 사용자 지시). 지원부서는 목록의 칸에서 본다
+watch([q, type, () => onlyCheck.value], () => {
   page.value = 0
   loadList().catch((e) => ui.fail(e))
 })
 watch(page, () => loadList().catch((e) => ui.fail(e)))
 
 const total = computed(() => sync.value?.applicantCount || 0)
+// 면접일이 지난 지원자: 정보를 고칠 수 없다(이름 옆 자물쇠의 도움말)
+const closedTip = (a) => `면접일(${md(`${a.lastInterviewDate}T00:00:00`)})이 지나 고칠 수 없습니다`
 
 async function runSync() {
   if (syncing.value) return
   syncing.value = true
   try {
     sync.value = await experiencedApi.runApplicantSync()
-    // 가져온 뒤에는 없는 지원부서를 고르고 있을 수 있다
-    if (dept.value && !sync.value.departments.some((d) => d.code === dept.value)) dept.value = ''
     page.value = 0
     await loadList()
     const s = sync.value.lastSync
-    ui.toast(`지원자 정보를 가져왔습니다. 지원자 ${s.applicants}명${s.added ? ` (새 지원자 ${s.added}명)` : ''}, 면접 일정 ${s.interviews}건.`, 'ok')
+    // 면접일이 지난 지원자의 정보는 바꾸지 않는다(2026-11-27 사용자 결정)
+    ui.toast(`지원자 정보를 가져왔습니다. 지원자 ${s.applicants}명${s.added ? ` (새 지원자 ${s.added}명)` : ''}, 면접 일정 ${s.interviews}건.${s.kept ? ` 면접일이 지난 ${s.kept}명은 그대로 두었습니다.` : ''}`, 'ok')
   } catch (e) {
     ui.fail(e)
   } finally {
@@ -136,10 +136,6 @@ const infoSummary = (a) => {
         <div class="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
           <SearchBox v-model="q" placeholder="이름 또는 지원자ID" style="width: 170px" />
           <FilterTabs v-model="type" :options="TYPE_TABS" label="유형" />
-          <select v-model="dept" class="input h-9 w-[150px] text-[0.9rem]" aria-label="지원부서" :title="sync?.departments.find((d) => d.code === dept)?.name || ''" :disabled="!sync?.departments.length">
-            <option value="">지원부서 전체</option>
-            <option v-for="d in sync?.departments || []" :key="d.code" :value="d.code">{{ d.name }}</option>
-          </select>
           <button type="button" class="btn btn-sm" :aria-pressed="onlyCheck" :class="onlyCheck ? 'border-brand text-brand' : ''" :disabled="!checkCount && !onlyCheck" title="질문이나 첨부파일에 확인이 필요한 지원자만 봅니다" @click="onlyCheck = !onlyCheck">확인 필요만<span v-if="checkCount" class="tabular-nums">{{ checkCount }}</span></button>
           <span class="ml-auto pr-1 text-[0.88rem] tabular-nums text-faint">{{ list.total }}명</span>
         </div>
@@ -158,9 +154,9 @@ const infoSummary = (a) => {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="a in list.items" :key="a.applicantId" class="row-line cursor-pointer" tabindex="0" title="눌러서 사전 리포트와 면접 질문, 첨부파일 보기" @click="open(a)" @keydown.enter="open(a)">
+              <tr v-for="a in list.items" :key="a.applicantId" class="row-line cursor-pointer" tabindex="0" :title="a.closed ? `${closedTip(a)}. 눌러서 사전 리포트와 면접 질문, 첨부파일 보기` : '눌러서 사전 리포트와 면접 질문, 첨부파일 보기'" @click="open(a)" @keydown.enter="open(a)">
                 <td class="td">
-                  <span class="block whitespace-nowrap font-semibold">{{ a.name }}</span>
+                  <span class="flex items-center gap-1 whitespace-nowrap font-semibold">{{ a.name }}<Lock v-if="a.closed" :size="12" class="shrink-0 text-faint" :aria-label="closedTip(a)" /></span>
                   <span class="block whitespace-nowrap text-[0.84rem] tabular-nums text-faint">{{ a.applicantId }}</span>
                 </td>
                 <td class="td">
@@ -189,10 +185,10 @@ const infoSummary = (a) => {
           <Pager v-model:page="page" :size="SIZE" :total="list.total" unit="명" />
         </template>
         <template v-else-if="loaded">
-          <EmptyState v-if="total && onlyCheck && !q && !type && !dept" title="확인이 필요한 지원자가 없습니다" hint="모든 지원자의 질문이 정상적으로 만들어졌고, 첨부파일의 글자도 모두 추출됐습니다.">
+          <EmptyState v-if="total && onlyCheck && !q && !type" title="확인이 필요한 지원자가 없습니다" hint="모든 지원자의 질문이 정상적으로 만들어졌고, 첨부파일의 글자도 모두 추출됐습니다.">
             <template #icon><CircleCheckBig :size="22" /></template>
           </EmptyState>
-          <EmptyState v-else-if="total" title="찾는 지원자가 없습니다" hint="이름이나 지원자ID, 유형, 지원부서를 다시 확인해 주세요.">
+          <EmptyState v-else-if="total" title="찾는 지원자가 없습니다" hint="이름이나 지원자ID, 유형을 다시 확인해 주세요.">
             <template #icon><Users :size="22" /></template>
           </EmptyState>
           <EmptyState v-else title="가져온 지원자가 없습니다" hint="지원자 정보 가져오기를 눌러 채용 시스템에서 경력 지원자 정보를 가져와 주세요.">
@@ -223,7 +219,7 @@ const infoSummary = (a) => {
             </li>
           </ul>
           <p v-if="sync.lastSync" class="text-[0.86rem] tabular-nums text-sub">마지막으로 가져온 때 {{ mdhm(sync.lastSync.at) }} · {{ sync.lastSync.by }}</p>
-          <p class="text-[0.78rem] leading-snug text-faint">다시 가져오면 채용 시스템의 지금 내용으로 바뀝니다. 이 화면에서는 지원자 정보를 고치지 않습니다.</p>
+          <p class="text-[0.78rem] leading-snug text-faint">다시 가져오면 채용 시스템의 지금 내용으로 바뀝니다. 면접일이 지난 지원자(이름 옆 자물쇠)의 정보는 바뀌지 않습니다. 이 화면에서는 지원자 정보를 고치지 않습니다.</p>
         </div>
       </section>
       </div>

@@ -111,7 +111,7 @@ function excelName(form) {
   return name
 }
 // edits · editedAt · editedBy: 올린 뒤 화면(면접 일정 탭)에서 고친 횟수와 마지막으로 고친 때 · 사람
-const uploadView = (u) => (u ? { fileName: u.fileName, rows: u.rows.length, uploadedAt: u.uploadedAt, uploadedBy: u.uploadedBy, edits: u.edits || 0, editedAt: u.editedAt || null, editedBy: u.editedBy || '' } : null)
+const uploadView = (u) => (u ? { fileName: u.fileName, rows: u.rows.length, uploadedAt: u.uploadedAt, uploadedBy: u.uploadedBy, edits: u.edits || 0, editedAt: u.editedAt || null, editedBy: u.editedBy || '', kept: u.kept || 0 } : null)
 const ngRows = (table) => db.newGradTables[table]?.rows || []
 /** 기본사항에 없는 접수번호의 행 수(다른 일곱 테이블을 합쳐서) */
 function orphanRows() {
@@ -121,6 +121,7 @@ function orphanRows() {
 const countOf = (table, no) => ngRows(table).filter((r) => r.applicant_no === no).length
 function applicantRow(r) {
   return {
+    ...closedView('NEW_GRAD', r.applicant_no),
     applicantNo: r.applicant_no, name: r.name, applicantType: r.applicant_type, applyDivision: r.apply_division, jobGroup: r.job_group,
     jobCategory: r.job_category, majorField: r.major_field, finalEducation: r.final_education,
     counts: {
@@ -134,6 +135,38 @@ function applicantRow(r) {
 // ---- 경력 ----
 const exRows = (table) => db.expTables[table] || []
 const exOf = (table, id) => exRows(table).filter((r) => r.applicant_id === id)
+
+// ---- 면접일이 지난 지원자(신입 · 경력) ----
+// 면접일이 지난 지원자의 정보는 고칠 수 없다(2026-11-27 사용자 결정). "지났다" = 면접일 다음 날부터(당일은 급한 수정을 할 수 있어야 한다).
+// 면접이 여럿이면(경력의 인성 · 직무) 마지막 면접일을 본다. 일정이 없는 지원자는 잠기지 않는다.
+// 막는 것: 첨부파일 다시 추출, 다시 가져오기 · 엑셀 다시 올리기로 정보가 바뀌는 것. 질문 다시 만들기는 따로 면접 당일부터 잠긴다(questionLock).
+function applicantClosed(track, id) {
+  const dates = track === 'EXPERIENCED' ? exRows('exp_interview').filter((x) => x.applicant_id === id).map((x) => x.interview_date) : [ngInterviewDate(id)].filter(Boolean)
+  const last = dates.sort().pop() || null
+  return { closed: !!last && last < todayYmd(), date: last }
+}
+const closedView = (track, id) => { const c = applicantClosed(track, id); return { closed: c.closed, lastInterviewDate: c.date } }
+/**
+ * 새로 받은 줄(fresh)로 바꾸되, 면접일이 지난 지원자(closed)의 줄은 앞의 것(old)을 그대로 둔다. 줄의 순서는 새로 받은 순서를 따른다.
+ * 돌려주는 값 { rows, kept(그대로 둔 지원자 수) }
+ */
+function keepClosedRows(fresh, old, idKey, closed) {
+  if (!closed.size || !old?.length) return { rows: fresh, kept: 0 }
+  const oldBy = new Map()
+  old.forEach((r) => { if (closed.has(r[idKey])) oldBy.set(r[idKey], [...(oldBy.get(r[idKey]) || []), r]) })
+  const out = []
+  const done = new Set()
+  fresh.forEach((r) => {
+    const id = r[idKey]
+    if (!oldBy.has(id)) return out.push(r)
+    if (done.has(id)) return
+    done.add(id)
+    out.push(...oldBy.get(id))
+  })
+  // 새로 받은 것에는 없는 지난 지원자도 지우지 않는다
+  oldBy.forEach((rows, id) => { if (!done.has(id)) out.push(...rows) })
+  return { rows: out, kept: oldBy.size }
+}
 /** 가져온 지원자 정보의 상태: 정보마다 건수, 마지막으로 가져온 기록, 지원부서 목록 */
 function expSyncView() {
   const depts = new Map()
@@ -151,6 +184,7 @@ function expApplicantRow(r) {
   const works = exOf('exp_work_career', r.applicant_id)
   const main = works.find((w) => w.is_main_career === 'Y') || works[works.length - 1]
   return {
+    ...closedView('EXPERIENCED', r.applicant_id),
     applicantId: r.applicant_id, name: r.name, applicantType: r.career_type, applyDeptCode: r.apply_dept_code, applyDeptName: r.apply_dept_name,
     finalEducation: final ? { level: final.edu_level, majorName: final.major_name, integratedPhd: final.is_integrated_phd === 'Y' } : null,
     mainCareer: main ? { companyName: main.company_name, jobDuty: main.job_duty, employed: main.is_employed === 'Y' } : null,
@@ -163,24 +197,29 @@ function expApplicantRow(r) {
 }
 
 // ---- 경력: 첨부파일의 글자 추출 ----
-// 채용 시스템은 첨부파일을 원본(워드 · PPT · 이미지)으로 넘겨준다. 우리 시스템이 글자를 뽑아(워드 · PPT는 텍스트 추출, 이미지는 OCR) 질문 생성과 사전 리포트에 쓴다(2026-11-27 사용자 요청).
-// 추출은 지원자 정보를 가져올 때 한다. 화면에서는 파일마다 결과를 보고, 잘못 뽑힌 파일만 다시 추출한다.
+// 채용 시스템은 첨부파일을 원본(워드 · PPT · PDF · 이미지 등)으로 넘겨준다. 우리 시스템이 글자를 뽑아(워드 · PPT · PDF는 텍스트 추출, 이미지와 스캔한 PDF는 OCR) 질문 생성과 사전 리포트에 쓴다(2026-11-27 사용자 요청).
+// 순서(사용자 결정): 지원자 정보 가져오기 → 첨부파일의 글자 추출 → 사전 리포트 만들기 → 질문 만들기. 화면에서는 파일마다 결과를 보고, 잘못 뽑힌 파일만 다시 추출한다.
+// 파일 형식(사용자 결정): 이미지 · PDF · PPT · 워드는 꼭 되어야 하고, 그 밖의 형식도 되는 데까지 지원한다. 목업은 네 형식만 알고 나머지는 "지원하지 않는 파일 형식"으로 실패하게 둔다.
 // 목업은 지원자 번호로 몇 파일에 문제(글자 적음 · 실패)를 정해 두고, 다시 추출하면 몇 초 뒤에 정상으로 바뀐다. 암호가 걸린 파일은 다시 추출해도 실패로 남는다.
 const EXTRACT_RUN_MS = 3000 // 다시 추출하는 데 걸리는 시간(견본)
 const EXTRACT_LOW_CHARS = 50 // 뽑힌 글자(빈칸 빼고)가 이보다 적으면 "글자 적음"(임의)
-const FILE_KINDS = { docx: 'WORD', doc: 'WORD', pptx: 'PPT', ppt: 'PPT', jpg: 'IMAGE', jpeg: 'IMAGE', png: 'IMAGE' }
+const FILE_KINDS = { docx: 'WORD', doc: 'WORD', pptx: 'PPT', ppt: 'PPT', pdf: 'PDF', jpg: 'IMAGE', jpeg: 'IMAGE', png: 'IMAGE' }
+// 스캔한 PDF(글자가 그림으로 들어 있다)는 OCR로 읽는다. 견본: 여덟에 한 명의 PDF 이력서
+const scannedPdf = (row, kind) => kind === 'PDF' && row.seq === 1 && (Number(String(row.applicant_id).slice(-4)) - 1) % 8 === 5
+const extractMethod = (row, kind) => (kind === 'IMAGE' || scannedPdf(row, kind) ? 'OCR' : 'TEXT')
 const fileKind = (name) => FILE_KINDS[String(name).split('.').pop().toLowerCase()] || 'OTHER'
 // 견본의 문제: i = 지원자ID의 끝 네 자리 - 1. LOCKED(암호) · LOW(스캔한 이력서를 거의 읽지 못함) · TIMEOUT(PPT 경력기술서의 시간 초과)
+// i === 8(EX-2026-0009)은 면접일이 지난 지원자다. 실패한 첨부파일이 있어도 다시 추출할 수 없는 것을 보이려고 둔다
 const extractIssue = (row, kind) => {
   const i = Number(String(row.applicant_id).slice(-4)) - 1
-  return kind === 'OTHER' ? 'UNSUPPORTED' : i === 33 && row.seq === 1 ? 'LOCKED' : kind === 'IMAGE' && row.seq === 1 && i % 20 === 7 ? 'LOW' : kind === 'PPT' && row.seq === 2 && i % 30 === 12 ? 'TIMEOUT' : ''
+  return kind === 'OTHER' ? 'UNSUPPORTED' : i === 33 && row.seq === 1 ? 'LOCKED' : kind === 'IMAGE' && row.seq === 1 && i % 20 === 7 ? 'LOW' : (kind === 'PPT' && row.seq === 2 && i % 30 === 12) || (i === 8 && row.seq === 2) ? 'TIMEOUT' : ''
 }
 const EXTRACT_REASON = {
   LOW: '이미지에서 글자를 거의 읽지 못했습니다. 해상도가 낮거나 기울어진 스캔일 수 있습니다.',
   SHORT: '뽑힌 글자가 너무 적습니다. 내용이 그림으로만 되어 있을 수 있습니다.',
   TIMEOUT: '추출 시간이 초과되어 글자를 뽑지 못했습니다.',
   LOCKED: '암호가 걸려 있어 열 수 없습니다. 채용 시스템에서 암호를 푼 파일로 바꾼 뒤 지원자 정보를 다시 가져와 주세요.',
-  UNSUPPORTED: '지원하지 않는 파일 형식입니다. 워드 · PPT · 이미지만 추출합니다.',
+  UNSUPPORTED: '지원하지 않는 파일 형식입니다. 워드 · PPT · PDF · 이미지는 추출할 수 있습니다.',
 }
 const extractKey = (id, seq) => `${id}:${seq}`
 /** 그 파일의 t 시각의 추출 상태. status: OK(정상) · LOW(글자 적음) · FAILED(실패) · RUNNING(추출 중) */
@@ -203,22 +242,31 @@ function attachmentView(row, now = Date.now()) {
   // 글자 적음의 견본: 앞의 두 줄만, 군데군데 읽지 못한 글자(□)로
   const text = s.status === 'OK' ? full : s.status === 'LOW' ? (s.why === 'SHORT' ? full : full.split('\n').slice(0, 2).join('\n').replace(/[가-힣]/g, (c, k) => (k % 3 === 1 ? '□' : c))) : ''
   return {
-    seq: row.seq, docType: row.doc_type, fileName: row.file_name, fileSize: row.file_size, kind: s.kind, method: s.kind === 'IMAGE' ? 'OCR' : 'TEXT',
+    seq: row.seq, docType: row.doc_type, fileName: row.file_name, fileSize: row.file_size, kind: s.kind, method: extractMethod(row, s.kind),
     status: s.status, reason: EXTRACT_REASON[s.why] || '', text, chars: text.replace(/\s/g, '').length, check: s.status === 'LOW' || s.status === 'FAILED',
     round: s.job ? s.job.round : 0, reextractedBy: s.job ? s.job.by : '', extractedAt: s.redone ? iso(s.doneAt) : s.status === 'RUNNING' ? null : db.expApplicantSync?.at || null,
   }
 }
-const attachmentsOf = (id, now = Date.now()) => exOf('exp_attachment', id).map((r) => attachmentView(r, now))
-/** 지원자 한 명의 첨부파일 요약(목록의 "첨부파일" 칸). state: NONE(첨부파일 없음) · RUNNING · CHECK · OK */
+/** 그 지원자의 첨부파일들. 면접일이 지난 지원자의 파일은 locked(다시 추출할 수 없다)이고 확인 필요(check)로 세지 않는다 */
+const attachmentsOf = (id, now = Date.now()) => {
+  const locked = applicantClosed('EXPERIENCED', id).closed
+  return exOf('exp_attachment', id).map((r) => { const f = attachmentView(r, now); return { ...f, locked, issue: f.check, check: f.check && !locked } })
+}
+/**
+ * 지원자 한 명의 첨부파일 요약(목록의 "첨부파일" 칸). state: NONE(첨부파일 없음) · RUNNING · CHECK · OK
+ * locked: 면접일이 지나 다시 추출할 수 없다. 그때는 잘못 추출된 파일이 있어도 check 는 0이고 state 는 OK 다(issues 에 그 수가 남는다)
+ */
 function attachmentBrief(files) {
   const n = (k) => files.filter((f) => f.status === k).length
   const b = { total: files.length, ok: n('OK'), low: n('LOW'), failed: n('FAILED'), running: n('RUNNING') }
-  return { ...b, check: b.low + b.failed, state: !b.total ? 'NONE' : b.running ? 'RUNNING' : b.low + b.failed ? 'CHECK' : 'OK', reason: files.find((f) => f.check)?.reason || '' }
+  const locked = files.some((f) => f.locked)
+  const check = files.filter((f) => f.check).length
+  return { ...b, locked, issues: b.low + b.failed, check, state: !b.total ? 'NONE' : b.running ? 'RUNNING' : check ? 'CHECK' : 'OK', reason: files.find((f) => f.issue)?.reason || '' }
 }
 /** 첨부파일 전체의 요약(오른쪽 카드 "첨부파일 추출") */
 function attachmentSummary() {
   const now = Date.now()
-  const sum = { total: 0, byStatus: { OK: 0, LOW: 0, FAILED: 0, RUNNING: 0 }, byMethod: { TEXT: 0, OCR: 0 }, check: 0, running: 0, noFile: 0, lastExtractAt: db.expApplicantSync?.at || null }
+  const sum = { total: 0, byStatus: { OK: 0, LOW: 0, FAILED: 0, RUNNING: 0 }, byMethod: { TEXT: 0, OCR: 0 }, check: 0, running: 0, noFile: 0, locked: 0, lockedIssues: 0, lastExtractAt: db.expApplicantSync?.at || null }
   exRows('exp_applicant').forEach((a) => {
     const files = attachmentsOf(a.applicant_id, now)
     files.forEach((f) => {
@@ -230,6 +278,9 @@ function attachmentSummary() {
     if (b.state === 'CHECK') sum.check += 1
     if (b.state === 'RUNNING') sum.running += 1
     if (b.state === 'NONE') sum.noFile += 1
+    // 면접일이 지나 잠긴 지원자 수와, 그 가운데 잘못 추출된 파일이 남아 있는 지원자 수
+    if (b.locked) sum.locked += 1
+    if (b.locked && b.issues) sum.lockedIssues += 1
   })
   return sum
 }
@@ -239,6 +290,7 @@ const startExtractJob = (id, seq, delay = 0) => {
 }
 /** 지원자 한 명의 첨부파일을 다시 추출한다. seq 를 주면 그 파일(정상이어도), 안 주면 확인이 필요한 파일 모두. 돌려주는 값: 다시 추출을 건 파일 수 */
 function reextractAttachments(id, seq) {
+  if (applicantClosed('EXPERIENCED', id).closed) throw new ApiError(409, 'APPLICANT_CLOSED', '면접일이 지난 지원자의 정보는 고칠 수 없습니다.')
   const files = attachmentsOf(id)
   if (seq) {
     const f = files.find((x) => x.seq === Number(seq))
@@ -410,8 +462,33 @@ function myExpInterview(id) {
 }
 const ym = (d) => String(d || '').slice(0, 7)
 const monthsBetween = (a, b) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7))
+/**
+ * 사전 리포트를 마지막으로 다시 만든 기록. 관리자가 질문을 다시 만들면 사전 리포트도 함께 다시 만든다(2026-11-27 사용자 결정).
+ * 그 지원자의 질문 다시 만들기 작업 가운데 가장 늦게 끝난 것을 본다. 없으면 null(처음 만든 그대로).
+ */
+function briefRedo(track, id) {
+  const now = Date.now()
+  let last = null
+  QUESTION_TYPES_ALL.forEach((type) => {
+    const job = db.questionJobs.get(questionKey(track, id, type))
+    if (!job) return
+    const doneAt = job.startedAt + job.runMs
+    if (doneAt <= now && (!last || doneAt > last.doneAt)) last = { doneAt, by: job.by }
+  })
+  return last
+}
+/** 팝업에 붙이는 사전 리포트의 기록. stale: 사전 리포트를 만든 뒤에 다시 추출된 첨부파일이 있다(경력) */
+function briefInfo(track, id) {
+  const redo = briefRedo(track, id)
+  const at = redo ? redo.doneAt : 0
+  const now = Date.now()
+  const changed = track === 'EXPERIENCED' ? exOf('exp_attachment', id).filter((row) => { const s = extractStateAt(row, now); return s.redone && s.doneAt > at && s.status !== 'FAILED' }).map((row) => row.doc_type) : []
+  return { regeneratedAt: redo ? iso(redo.doneAt) : null, regeneratedBy: redo ? redo.by : '', changedAttachments: changed, stale: changed.length > 0 }
+}
 /** 경력 지원자 정보(테이블 7개)로 만든 사전 리포트 */
 function expBrief(applicantId) {
+  // 사전 리포트는 만든 때의 첨부파일 추출 결과를 담는다. 그 뒤에 다시 추출해도 질문을 다시 만들기 전에는 바뀌지 않는다
+  const madeAt = briefRedo('EXPERIENCED', applicantId)?.doneAt || 0
   const a = exRows('exp_applicant').find((x) => x.applicant_id === applicantId)
   if (!a) return null
   const edus = exOf('exp_education', applicantId)
@@ -441,7 +518,7 @@ function expBrief(applicantId) {
       ...works.map((w) => ({ label: '근무경력', text: `${w.company_name} · ${w.job_duty} · ${ym(w.join_date)} ~ ${w.leave_date ? ym(w.leave_date) : '재직 중'} · ${w.responsibilities}` })),
       ...research.map((x) => ({ label: '연구경력', text: `${x.research_org} · ${x.research_title}(${ym(x.start_date)} ~ ${ym(x.end_date)})` })),
       ...acts.map((x) => ({ label: '활동', text: `${x.activity_name} · ${x.activity_detail}` })),
-      ...(docs.length ? [{ label: '첨부문서', text: docs.map((d) => `${d.doc_type}${extractStateAt(d, Date.now()).status === 'FAILED' ? '(추출 실패)' : ''}`).join(', ') }] : []),
+      ...(docs.length ? [{ label: '첨부문서', text: docs.map((d) => `${d.doc_type}${extractStateAt(d, madeAt).status === 'FAILED' ? '(추출 실패)' : ''}`).join(', ') }] : []),
     ],
     excluded: ['성별', '국적', '병역'],
   }
@@ -654,11 +731,16 @@ function saveNgGroup(code, body) {
 /** 경력 지원자 정보(테이블 7개 + 면접 일정)를 견본으로 채우고 작업 견본을 다시 정한다. by: 가져온 사람 */
 function expSync(by) {
   const before = new Set(exRows('exp_applicant').map((r) => r.applicant_id))
-  EX.EXP_TABLES.forEach((t) => { db.expTables[t.key] = EX.expSampleRows(t.key) })
+  // 면접일이 지난 지원자의 정보는 바꾸지 않는다(2026-11-27 사용자 결정). 그 지원자의 줄 · 면접 방 · 다시 추출한 기록을 그대로 둔다
+  const closed = new Set([...before].filter((id) => applicantClosed('EXPERIENCED', id).closed))
+  const closedInterviews = new Set(exRows('exp_interview').filter((r) => closed.has(r.applicant_id)).map((r) => r.interview_id))
+  const old = { ...db.expTables }
+  EX.EXP_TABLES.forEach((t) => { db.expTables[t.key] = keepClosedRows(EX.expSampleRows(t.key), old[t.key], 'applicant_id', closed).rows })
   const now = exRows('exp_applicant')
-  db.expApplicantSync = { at: new Date().toISOString(), by, applicants: now.length, added: now.filter((r) => !before.has(r.applicant_id)).length, interviews: exRows('exp_interview').length }
-  db.expRooms = new Map()
-  db.extractJobs = new Map() // 새 원본 파일이 들어오므로 다시 추출한 기록을 비운다
+  db.expApplicantSync = { at: new Date().toISOString(), by, applicants: now.length, added: now.filter((r) => !before.has(r.applicant_id)).length, interviews: exRows('exp_interview').length, kept: closed.size }
+  db.expRooms = new Map([...db.expRooms].filter(([interviewId]) => closedInterviews.has(interviewId)))
+  // 새 원본 파일이 들어오므로 다시 추출한 기록을 비운다(그대로 둔 지원자의 것은 남긴다)
+  db.extractJobs = new Map([...db.extractJobs].filter(([key]) => closed.has(key.split(':')[0])))
   db.expJobs = buildExpJobs(Date.now())
 }
 /**
@@ -929,13 +1011,13 @@ function applicantDetail(track, id) {
     const r = ngRows('applicant').find((x) => x.applicant_no === id)
     if (!r) throw new ApiError(404, 'APPLICANT_NOT_FOUND', '지원자를 찾을 수 없습니다.')
     const sets = QUESTION_TYPES_ALL.map((type) => questionSet(track, id, r.applicant_type || 'OPEN', type))
-    return { applicant: applicantRow(r), brief: ngBrief(id), interviews: sets.map((s) => ({ ...s, check: needsCheck(s) })), questionState: questionStateOf(sets) }
+    return { applicant: applicantRow(r), brief: ngBrief(id), briefInfo: briefInfo(track, id), interviews: sets.map((s) => ({ ...s, check: needsCheck(s) })), questionState: questionStateOf(sets) }
   }
   const r = exRows('exp_applicant').find((x) => x.applicant_id === id)
   if (!r) throw new ApiError(404, 'APPLICANT_NOT_FOUND', '지원자를 찾을 수 없습니다.')
   const sets = QUESTION_TYPES_ALL.map((type) => questionSet(track, id, r.career_type, type))
   const files = attachmentsOf(id)
-  return { applicant: expApplicantRow(r), brief: expBrief(id), interviews: sets.map((s) => ({ ...s, check: needsCheck(s) })), questionState: questionStateOf(sets), attachments: files, attachmentState: attachmentBrief(files).state }
+  return { applicant: expApplicantRow(r), brief: expBrief(id), briefInfo: briefInfo(track, id), interviews: sets.map((s) => ({ ...s, check: needsCheck(s) })), questionState: questionStateOf(sets), attachments: files, attachmentState: attachmentBrief(files).state }
 }
 /** 면접위원 화면에서 질문이 비어 있을 때 보여 줄 까닭 */
 const questionNote = (s) => (s.questions.length ? '' : s.status === 'RUNNING' ? '관리자가 질문을 다시 만드는 중입니다. 잠시 뒤에 다시 열어 주세요.' : s.status === 'NONE' ? '아직 이 지원자의 질문을 만들지 않았습니다. 다음 자동 생성 때 만들어집니다.' : s.reason ? `${s.reason} 관리자가 질문을 다시 만들면 여기에 나옵니다.` : '')
@@ -1137,8 +1219,10 @@ const routes = [
     const table = String(form.get('table') || '')
     const meta = NG.APPLICANT_TABLES.find((t) => t.key === table)
     if (!meta) throw new ApiError(400, 'VALIDATION', '어느 정보의 파일인지 골라 주세요.')
-    // 같은 정보를 다시 올리면 그 테이블 전체가 새 파일의 내용으로 바뀐다
-    db.newGradTables[table] = { fileName, rows: NG.sampleRows(table), uploadedAt: new Date().toISOString(), uploadedBy: me().name }
+    // 같은 정보를 다시 올리면 그 테이블이 새 파일의 내용으로 바뀐다. 다만 면접일이 지난 지원자의 줄은 앞의 것을 그대로 둔다(2026-11-27 사용자 결정)
+    const closed = new Set(ngRows('applicant').map((r) => r.applicant_no).filter((no) => applicantClosed('NEW_GRAD', no).closed))
+    const kept = keepClosedRows(NG.sampleRows(table), db.newGradTables[table]?.rows, 'applicant_no', closed)
+    db.newGradTables[table] = { fileName, rows: kept.rows, uploadedAt: new Date().toISOString(), uploadedBy: me().name, kept: kept.kept }
     return { table, name: meta.name, ...uploadView(db.newGradTables[table]) }
   }],
   ['GET', '/new-grad/applicants', (_, { params }) => {

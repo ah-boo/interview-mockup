@@ -142,19 +142,19 @@ function activityRows() {
 
 // 첨부문서: 채용 시스템은 원본 파일(워드 · PPT · 이미지)을 넘겨준다(2026-11-27 사용자 말). 우리 시스템이 글자를 뽑아 content 에 넣는다(워드 · PPT는 텍스트 추출, 이미지는 OCR).
 // 견본의 content 는 "제대로 뽑혔을 때의 글"이다. 잘못 뽑힌 견본(글자 적음 · 실패)은 가짜 서버가 지원자 번호로 정한다(mocks/server.js 의 EXTRACT_ISSUES).
-// 파일 형식: 이력서는 워드(넷에 한 명은 스캔한 이미지), 경력기술서는 워드(셋에 한 명은 PPT), 연구실적은 PPT, 포트폴리오(다섯에 한 명)는 이미지.
+// 파일 형식(이미지 · PDF · PPT · 워드는 꼭 되어야 한다. 2026-11-27 사용자 결정): 이력서는 워드 · PDF · 스캔한 이미지, 경력기술서는 워드 · PDF · PPT, 연구실적은 PPT · PDF, 포트폴리오(다섯에 한 명)는 이미지.
 function attachmentRows() {
   const works = workRows()
   return PEOPLE.flatMap((p) => {
     const mine = works.filter((w) => w.applicant_id === p.id)
     const doc = (seq, type, ext, text) => ({ applicant_id: p.id, seq, doc_type: type, file_name: `${p.id}_${type}.${ext}`, file_size: 180000 + ((p.i * 7919 + seq * 331) % 900000), content: text })
-    const rows = [doc(1, '이력서', p.i % 4 === 3 ? 'jpg' : 'docx', [
+    const rows = [doc(1, '이력서', p.i % 4 === 3 ? 'jpg' : p.i % 4 === 1 ? 'pdf' : 'docx', [
       `이 력 서`, `성명: ${p.name}`, `지원 부서: ${p.dept[1]} · 지원 직무: ${p.field[2]}`, '',
       '[학력]', `${pick(SCHOOLS, p.i + 1)} ${p.field[1]} 학사 졸업${hasMaster(p.type) ? ` · ${pick(SCHOOLS, p.i + 2)} ${p.field[1]} 석사 졸업` : ''}${hasPhd(p.type) ? ` · ${p.field[1]} 박사 졸업` : ''}`, '',
       '[경력]', ...(mine.length ? mine.map((w) => `${w.company_name} ${w.job_title} (${w.join_date.slice(0, 7)} ~ ${w.leave_date ? w.leave_date.slice(0, 7) : '재직 중'}) ${w.job_duty}`) : ['근무경력 없음. 학위 과정에서 연구 과제를 수행했습니다.']), '',
       '[보유 기술]', `${p.field[2]} 실무, 데이터 분석과 보고서 작성, 유관 부서 협업`,
     ].join('\n'))]
-    if (hasWork(p.type)) rows.push(doc(2, '경력기술서', p.i % 3 === 0 ? 'pptx' : 'docx', [
+    if (hasWork(p.type)) rows.push(doc(2, '경력기술서', p.i % 3 === 0 ? 'pptx' : p.i % 3 === 1 ? 'pdf' : 'docx', [
       '경 력 기 술 서', `${p.name} · ${p.field[2]}`, '',
       ...mine.flatMap((w, k) => [
         `${k + 1}. ${w.company_name} (${w.join_date.slice(0, 7)} ~ ${w.leave_date ? w.leave_date.slice(0, 7) : '재직 중'})`,
@@ -163,7 +163,7 @@ function attachmentRows() {
         `- 성과: ${pick(['불량률을 낮추고 재작업 시간을 줄였습니다', '양산 이관 일정을 앞당겼습니다', '검증 절차를 자동화했습니다'], p.i + k * 2)}.`, '',
       ]),
     ].join('\n').trim()))
-    if (hasPhd(p.type)) rows.push(doc(rows.length + 1, '연구실적', 'pptx', [
+    if (hasPhd(p.type)) rows.push(doc(rows.length + 1, '연구실적', p.i % 2 ? 'pdf' : 'pptx', [
       '연 구 실 적', `${p.name} · ${p.field[1]}`, '',
       `[학위 논문] ${p.field[3]}`, `[학술지] ${p.field[3]}에 관한 실험 결과 (제1저자)`, `[학회 발표] ${p.field[3]}의 양산 적용성 검토`, '',
       '연구에서 맡은 부분: 실험 설계, 측정 장비 구성, 결과 분석과 논문 작성',

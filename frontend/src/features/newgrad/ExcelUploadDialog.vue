@@ -57,7 +57,8 @@ async function run() {
     jobs.value[i].state = 'UPLOADING'
     try {
       const res = await props.upload(order[i].kind, order[i].file)
-      Object.assign(jobs.value[i], { state: 'DONE', rows: res.rows })
+      // kept: 면접일이 지나 앞의 내용을 그대로 둔 지원자 수(지원자 정보 파일을 다시 올릴 때. 2026-11-27 사용자 결정)
+      Object.assign(jobs.value[i], { state: 'DONE', rows: res.rows, kept: res.kept || 0 })
     } catch (e) {
       Object.assign(jobs.value[i], { state: 'FAILED', error: e.message })
     }
@@ -131,7 +132,7 @@ const close = () => !busy.value && emit('close')
             <span class="min-w-0 flex-1 truncate text-[0.88rem] text-sub" :title="j.fileName">{{ j.fileName }}</span>
             <span v-if="j.state === 'WAITING'" class="shrink-0 text-[0.82rem] text-faint">기다리는 중</span>
             <span v-else-if="j.state === 'UPLOADING'" class="shrink-0 text-[0.82rem] font-semibold text-brand">올리는 중…</span>
-            <span v-else-if="j.state === 'DONE'" class="shrink-0 text-[0.84rem] tabular-nums text-sub"><b class="text-ok">{{ j.rows }}</b>행 올림</span>
+            <span v-else-if="j.state === 'DONE'" class="shrink-0 text-[0.84rem] tabular-nums text-sub" :title="j.kept ? '면접일이 지난 지원자의 정보는 바꾸지 않습니다' : ''"><b class="text-ok">{{ j.rows }}</b>행 올림<template v-if="j.kept"> · 면접일이 지난 {{ j.kept }}명은 그대로 둠</template></span>
             <span v-else class="shrink-0 text-[0.84rem] font-semibold text-bad">올리지 못함</span>
           </div>
           <p v-if="j.state === 'FAILED'" class="border-t border-line bg-bad-soft/40 px-3 py-2 text-[0.88rem] text-bad">{{ j.error }}</p>

@@ -36,7 +36,7 @@ export function useQuestionCheck({ list, loadList, idOf, api }) {
     await refresh()
     const q = questionRunning()
     const x = extractRunning()
-    if (was.question && !q) ui.toast(summary.value?.check ? `질문을 다시 만들었습니다. 확인이 필요한 지원자가 ${summary.value.check}명 남았습니다.` : '질문을 다시 만들었습니다. 모든 지원자의 질문이 정상입니다.', 'ok')
+    if (was.question && !q) ui.toast(summary.value?.check ? `질문과 사전 리포트를 다시 만들었습니다. 확인이 필요한 지원자가 ${summary.value.check}명 남았습니다.` : '질문과 사전 리포트를 다시 만들었습니다. 모든 지원자의 질문이 정상입니다.', 'ok')
     if (was.extract && !x) ui.toast(attachmentSummary.value?.check ? `첨부파일을 다시 추출했습니다. 확인이 필요한 지원자가 ${attachmentSummary.value.check}명 남았습니다.` : '첨부파일을 다시 추출했습니다. 모든 첨부파일이 정상입니다.', 'ok')
     was.question = q
     was.extract = x
@@ -58,7 +58,7 @@ export function useQuestionCheck({ list, loadList, idOf, api }) {
   /** 줄의 "다시 만들기": 그 지원자의 확인이 필요한 면접 종류 모두 */
   const regenerateRow = (a) => run(async () => {
     await api.regenerate(idOf(a))
-    ui.toast(`${a.name} 지원자의 질문을 다시 만들기 시작했습니다.`)
+    ui.toast(`${a.name} 지원자의 질문과 사전 리포트를 다시 만들기 시작했습니다.`)
   })
   /** 팝업의 "질문 다시 만들기": 보고 있는 면접 종류(정상이어도) */
   const regenerateOne = (interviewType) => run(async () => {
@@ -67,7 +67,7 @@ export function useQuestionCheck({ list, loadList, idOf, api }) {
   /** 제목 줄의 "확인 필요 n명 다시 만들기" */
   const regenerateCheck = () => run(async () => {
     const r = await api.regenerateCheck()
-    ui.toast(`확인이 필요한 지원자 ${r.applicants}명의 질문 ${r.sets}건을 다시 만들기 시작했습니다.`)
+    ui.toast(`확인이 필요한 지원자 ${r.applicants}명의 질문 ${r.sets}건과 사전 리포트를 다시 만들기 시작했습니다.`)
   })
 
   /** 줄의 "다시 추출": 그 지원자의 확인이 필요한 첨부파일 모두 */

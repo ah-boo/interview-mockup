@@ -44,7 +44,7 @@ export const EXTRACT_RESULT = {
   FAILED: { label: '실패', tone: 'bad' },
   RUNNING: { label: '추출 중', tone: 'brand' },
 }
-// 글자를 뽑는 방법: 워드 · PPT는 텍스트 추출, 이미지는 OCR
+// 글자를 뽑는 방법: 워드 · PPT · PDF는 텍스트 추출, 이미지와 스캔한 PDF는 OCR
 export const EXTRACT_METHOD = {
   TEXT: { label: '텍스트 추출' },
   OCR: { label: 'OCR' },
@@ -53,6 +53,7 @@ export const EXTRACT_METHOD = {
 export const FILE_KIND = {
   WORD: { label: '워드' },
   PPT: { label: 'PPT' },
+  PDF: { label: 'PDF' },
   IMAGE: { label: '이미지' },
   OTHER: { label: '기타' },
 }
