@@ -77,10 +77,10 @@ async function choose(o) {
           <section class="card">
             <CardHead :icon="Drama" title="내 페르소나"><span class="text-[0.82rem] text-faint">면접위원마다 따로 고릅니다</span></CardHead>
             <div class="space-y-3 p-4">
-              <p class="text-[0.86rem] leading-relaxed text-sub">고르면 준비된 질문의 표현이 내 화면에서만 바뀝니다. 같은 면접의 다른 면접위원은 각자 고릅니다.</p>
+              <p class="text-[0.86rem] leading-relaxed text-sub">고르면 준비된 질문의 표현이 내 화면에서만 바뀝니다. 같은 면접의 다른 면접위원은 각자 고릅니다.<template v-if="it.agentPersona"> 고르지 않으면 이 면접의 에이전트가 정한 기본 페르소나 ‘{{ it.agentPersona.name }}’(으)로 보입니다.</template></p>
               <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-3" role="radiogroup" aria-label="내 페르소나">
                 <button v-for="o in options" :key="o.id ?? 'none'" type="button" role="radio" :aria-checked="o.id === it.myPersonaId" :disabled="busy || it.personaLocked" class="rounded-md border p-3 text-left transition-colors disabled:cursor-not-allowed" :class="[o.id === it.myPersonaId ? 'border-brand bg-brand-soft' : 'border-line hover:bg-sunken', it.personaLocked && o.id !== it.myPersonaId ? 'opacity-60' : '']" @click="choose(o)">
-                  <span class="flex items-center justify-between gap-2"><span class="badge" :class="`tone-${o.tone}`">{{ o.name }}</span><span v-if="o.id === it.myPersonaId" class="text-[0.78rem] font-semibold text-brand">선택됨</span></span>
+                  <span class="flex items-center justify-between gap-2"><span class="badge" :class="`tone-${o.tone}`">{{ o.name }}</span><span v-if="o.id === it.myPersonaId" class="text-[0.78rem] font-semibold text-brand">{{ it.personaFrom === 'AGENT' ? '에이전트 기본' : '선택됨' }}</span><span v-else-if="o.id && o.id === it.agentPersona?.id" class="text-[0.78rem] text-faint">에이전트 기본</span></span>
                   <span class="mt-1.5 block text-[0.84rem] leading-snug text-sub">{{ o.description }}</span>
                   <span v-if="o.note" class="mt-1 block text-[0.8rem] leading-snug text-faint">{{ o.note }}</span>
                 </button>

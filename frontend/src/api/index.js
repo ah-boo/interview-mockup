@@ -63,6 +63,8 @@ export const agentApi = {
   removeQuestionType: (id, questionTypeId) => http.del(`/agents/${id}/question-types/${questionTypeId}`),
   orderQuestionTypes: (id, ids) => http.post(`/agents/${id}/question-types/order`, { ids }),
   saveQuestionBan: (id, ban) => http.put(`/agents/${id}/question-ban`, { ban }),
+  // 질문 생성 설정: { maxQuestions(1~10), maxFollowUps(0~4. 질문마다 예상 꼬리 질문), personaId(기본 페르소나. null 이면 없음) }. 답은 questionTypes 와 같은 모양(setting · limits 가 들어 있다)
+  saveQuestionSetting: (id, body) => http.put(`/agents/${id}/question-setting`, body),
   // 꼬리 질문 추천: 면접 중 실시간 꼬리 질문의 지침
   followUp: (id) => http.get(`/agents/${id}/follow-up`),
   followUpDefault: (id) => http.get(`/agents/${id}/follow-up/default`),

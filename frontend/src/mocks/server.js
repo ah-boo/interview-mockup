@@ -538,7 +538,10 @@ function myExpInterviewView(r) {
   const s = expJobState(r, now)
   const body = expReportBody(r, s)
   const a = expAgentOf(r)
-  const personaId = db.expMyPersona.get(myPersonaKey(r)) ?? null
+  // 내 페르소나: 고른 적이 없으면(undefined) 에이전트의 기본 페르소나, "기본 질문"을 직접 골랐으면(0) 페르소나 없음, 아니면 고른 것
+  const chosen = db.expMyPersona.get(myPersonaKey(r))
+  const agentDefault = a ? agentPersona(a) : null
+  const personaId = chosen === undefined ? agentDefault?.id ?? null : chosen || null
   const persona = db.personas.find((p) => p.id === personaId && p.enabled) || null
   const rewrite = (persona && PERSONA_REWRITE[persona.id]) || null
   const mine = r.interviewers.findIndex((v) => v.employee_no === me().employeeNo)
@@ -548,6 +551,9 @@ function myExpInterviewView(r) {
     brief: expBrief(r.applicant_id),
     myPersonaId: persona ? persona.id : null,
     myPersona: persona ? { id: persona.id, name: persona.name, tone: persona.tone } : null,
+    // personaFrom: MINE(내가 골랐다) · AGENT(고르지 않아 에이전트의 기본 페르소나가 쓰인다) · NONE(페르소나 없음). agentPersona: 그 에이전트의 기본 페르소나
+    personaFrom: chosen !== undefined && (chosen === 0 || persona) ? (persona ? 'MINE' : 'NONE') : persona ? 'AGENT' : 'NONE',
+    agentPersona: agentDefault,
     durationMinutes: Math.round((expIvAt(r, r.end_time) - expIvAt(r, r.start_time)) / 60000),
     // 면접 방의 꼬리 질문 추천: pick = 한 번에 추천하는 수(에이전트의 꼬리 질문 추천 설정), max = 질문 하나에 자동으로 추천하는 횟수
     followUp: { pick: a ? followUpOf(a).count : 0, max: EXP_FOLLOWUP_MAX },
@@ -778,24 +784,26 @@ function ngApplicantView(code, no) {
     interviews: ['PERSONALITY', 'JOB'].map((interviewType) => {
       const a = db.agents.find((x) => x.track === 'NEW_GRAD' && x.applicantType === applicantType && x.interviewType === interviewType)
       const agent = a ? { id: a.id, track: a.track, applicantType: a.applicantType, interviewType: a.interviewType, enabled: a.enabled, liveEnabled: a.liveEnabled } : null
-      if (!a || !a.enabled) return { interviewType, agent, questions: [], regen: null, note: '' }
+      if (!a || !a.enabled) return { interviewType, agent, questions: [], regen: null, note: '', defaultPersona: null }
       const mine = db.ngMyQuestions.get(ngMyQuestionKey(code, no, interviewType))
+      // 에이전트의 기본 페르소나(질문 준비 탭의 질문 생성 설정). 내가 질문을 다시 만들지 않았으면 이 말투로 보인다
+      const defaultPersona = agentPersona(a)
+      const base = (defaultPersona && PERSONA_REWRITE[defaultPersona.id]) || null
       // 처음 질문: 관리자 화면(신입 > 지원자 · 질문)의 생성 결과와 같은 것이다
       const qset = questionSet('NEW_GRAD', no, applicantType, interviewType)
-      if (!mine) return { interviewType, agent, questions: qset.questions, regen: null, note: questionNote(qset) }
+      if (!mine) return { interviewType, agent, questions: qset.questions.map((q) => ({ ...q, text: base ? base(q.text) : q.text })), regen: null, note: questionNote(qset), defaultPersona }
       // 다시 만든 질문: 견본은 질문 유형을 고르는 자리를 옮겨 다른 묶음이 나오게 하고, 페르소나의 표현을 입힌다
       const persona = db.personas.find((p) => p.id === mine.personaId && p.enabled) || null
       const rewrite = (persona && PERSONA_REWRITE[persona.id]) || null
       return {
-        interviewType, agent,
+        interviewType, agent, defaultPersona,
         note: '',
-        questions: sampleQuestions(a, Number(no.slice(-4)) + 7 + mine.round * 2).map((q) => ({ ...q, text: rewrite ? rewrite(q.text) : q.text })),
+        questions: sampleQuestions(a, Number(no.slice(-4)) + 7 + mine.round * 2, false, prepSetting(a)).map((q) => ({ ...q, text: rewrite ? rewrite(q.text) : q.text })),
         regen: { personaId: persona ? persona.id : null, personaName: persona ? persona.name : '', personaTone: persona ? persona.tone : 'neutral', reasons: mine.reasons, note: mine.note, at: mine.at, round: mine.round },
       }
     }),
   }
 }
-const NG_QUESTION_COUNT = 5 // 지원자 한 명에게 보여 주는 질문 수(임의. 관리자 화면에 이 값을 정하는 곳이 아직 없다). 신입 조 면접과 경력 사전 리포트가 같이 쓴다
 /** 내가 평가위원으로 들어 있는 조. 아니면 404 */
 function myGroup(code) {
   const no = me().employeeNo
@@ -846,14 +854,18 @@ function ngBrief(applicantNo) {
   }
 }
 /** 그 에이전트의 질문 유형으로 만든 질문 견본. 우선순위 순으로 보되, 지원자에 따라 몇 개를 건너뛰어(조건에 맞지 않는 것처럼) 사람마다 조금씩 다르게 한다 */
-function sampleQuestions(a, seed, onlyFallback = false) {
+// 예상 꼬리 질문의 견본이 모자랄 때 채우는 일반 질문(질문 유형의 예시에는 꼬리 질문이 한두 개뿐이다)
+const GENERIC_FOLLOWUPS = ['그때 본인이 직접 한 일은 무엇이었나요?', '결과를 어떻게 확인했나요?', '다시 한다면 무엇을 다르게 하겠습니까?', '그 경험에서 배운 것을 이후에 어디에 썼나요?']
+function sampleQuestions(a, seed, onlyFallback = false, setting = PREP_DEFAULT) {
   const names = Object.fromEntries([...NG.APPLICANT_TABLES, ...EX.EXP_TABLES].map((t) => [t.key, t.name]))
   const types = prepOf(a).items.map((t, i) => ({ ...t, priority: i + 1 })).filter((t) => t.enabled).filter((t) => (seed + t.priority) % 4 !== 3)
-  return types.slice(0, NG_QUESTION_COUNT).map((t, i) => {
+  return types.slice(0, setting.maxQuestions).map((t, i) => {
     const lines = t.examples.split('\n').map((s) => s.trim()).filter(Boolean)
     const fallback = onlyFallback || !lines.length
+    // 예상 꼬리 질문: 질문 유형의 예시에 있는 것을 먼저 쓰고, 모자라면 일반 질문으로 설정의 개수까지 채운다
+    const follow = [...lines.slice(1), ...GENERIC_FOLLOWUPS].slice(0, setting.maxFollowUps)
     return {
-      id: `${a.id}-${t.id}`, order: i + 1, text: fallback ? t.fallback : lines[0], followUps: fallback ? [] : lines.slice(1, 3),
+      id: `${a.id}-${t.id}`, order: i + 1, text: fallback ? t.fallback : lines[0], followUps: fallback ? [] : follow,
       typeName: t.name, priority: t.priority, basis: [...new Set(t.conditions.map((c) => names[c.source] || c.source))], fallback,
     }
   }).filter((q) => q.text)
@@ -902,7 +914,10 @@ const questionKey = (track, id, interviewType) => `${track}:${id}:${interviewTyp
  * status: OK(정상) · SHORT(개수 부족) · FALLBACK(대체 질문) · FAILED(실패) · NONE(만들기 전) · RUNNING(만드는 중) · SKIPPED(만들지 않음: 에이전트의 사용 여부가 N)
  */
 function questionSet(track, id, applicantType, interviewType) {
-  const s = questionSetBase(track, id, applicantType, interviewType)
+  const s0 = questionSetBase(track, id, applicantType, interviewType)
+  // 면접위원 화면에서 따로 고르지 않으면 쓰이는 그 에이전트의 기본 페르소나(지금 설정)
+  const agentRow = s0.agent ? db.agents.find((x) => x.id === s0.agent.id) : null
+  const s = { ...s0, defaultPersona: agentRow ? agentPersona(agentRow) : null }
   // 경력: 질문을 만들 때 첨부파일을 쓰지 못했는지, 그 뒤에 첨부파일이 다시 추출됐는지(2026-11-27 사용자 결정: 실패한 첨부파일 없이 만들고 표시한다, 다시 추출해도 질문은 저절로 바꾸지 않는다)
   if (track !== 'EXPERIENCED' || !s.questions.length) return { ...s, missingAttachments: [], changedAttachments: [] }
   const use = attachmentUse(id, s.generatedAt)
@@ -915,9 +930,11 @@ function questionSetBase(track, id, applicantType, interviewType) {
   const a = db.agents.find((x) => x.track === track && x.applicantType === applicantType && x.interviewType === interviewType) || null
   const lock = questionLock(track, id, interviewType)
   const job = db.questionJobs.get(questionKey(track, id, interviewType)) || null
+  // 질문을 만든 때의 설정: 다시 만든 것은 그때의 에이전트 설정, 자동 생성으로 만든 견본은 처음 값(질문 5개 · 꼬리 질문 2개)
+  const setting = job?.setting || PREP_DEFAULT
   const base = {
     interviewType, agent: a ? { id: a.id, track: a.track, applicantType: a.applicantType, interviewType: a.interviewType, enabled: a.enabled, liveEnabled: a.liveEnabled } : null,
-    target: NG_QUESTION_COUNT, locked: lock.locked, interviewDate: lock.date, round: job ? job.round : 0, regeneratedBy: job ? job.by : '', generatedAt: null, reason: '', questions: [],
+    target: setting.maxQuestions, maxFollowUps: setting.maxFollowUps, locked: lock.locked, interviewDate: lock.date, round: job ? job.round : 0, regeneratedBy: job ? job.by : '', generatedAt: null, reason: '', questions: [],
   }
   if (!a) return { ...base, status: 'FAILED', reason: '맞는 에이전트가 없습니다.' }
   if (!a.enabled) return { ...base, status: 'SKIPPED', reason: '에이전트의 사용 여부가 N이라 질문을 만들지 않습니다.' }
@@ -929,14 +946,16 @@ function questionSetBase(track, id, applicantType, interviewType) {
   if (issue === 'NONE') return { ...base, status: 'NONE', reason: '지난 자동 생성 뒤에 들어온 지원자입니다. 다음 자동 생성 때 만들어집니다.' }
   if (issue === 'FAILED') return { ...base, status: 'FAILED', reason: 'AI 응답 형식이 맞지 않아 질문을 만들지 못했습니다.' }
   // 다시 만들면 질문 유형을 고르는 자리를 옮겨 다른 묶음이 나오게 한다(견본)
-  let questions = sampleQuestions(a, seed + (job ? job.round * 2 + 1 : 0), issue === 'FALLBACK')
-  if (issue === 'SHORT') questions = questions.slice(0, 3)
+  let questions = sampleQuestions(a, seed + (job ? job.round * 2 + 1 : 0), issue === 'FALLBACK', setting)
+  if (issue === 'SHORT') questions = questions.slice(0, Math.max(1, base.target - 2))
   // 만든 때: 다시 만들었으면 그때, 아니면 지난 자동 생성. 면접일이 있으면 면접일 이틀 전의 자동 생성보다 늦지 않게 한다(지난 면접의 질문이 면접 뒤에 만들어진 것으로 보이지 않게)
   const beforeInterview = lock.date ? new Date(`${lock.date}T02:00:00`).getTime() - 2 * 86400000 : Infinity
   const generatedAt = iso(job ? job.startedAt + job.runMs : Math.min(lastBatchAt(), beforeInterview))
   if (!questions.length) return { ...base, status: 'FAILED', reason: prepOf(a).items.some((x) => x.enabled) ? '조건을 만족하는 질문 유형이 없습니다.' : '사용 중인 질문 유형이 없습니다.' }
   if (issue === 'FALLBACK') return { ...base, status: 'FALLBACK', reason: 'AI 응답 시간이 초과되어 대체 질문을 넣었습니다.', generatedAt, questions }
-  if (questions.length < base.target) return { ...base, status: 'SHORT', reason: issue === 'SHORT' ? `AI가 질문 ${base.target}개 가운데 ${questions.length}개만 만들었습니다.` : `조건을 만족하는 질문 유형이 ${questions.length}개뿐입니다.`, generatedAt, questions }
+  if (issue === 'SHORT' && questions.length < base.target) return { ...base, status: 'SHORT', reason: `AI가 질문 ${base.target}개 가운데 ${questions.length}개만 만들었습니다.`, generatedAt, questions }
+  // 질문 수는 "최대"다. 조건을 만족하는 질문 유형이 모자라 덜 만들어진 것은 정상으로 보고 까닭만 적는다
+  if (questions.length < base.target) return { ...base, status: 'OK', reason: `조건을 만족하는 질문 유형이 ${questions.length}개라 최대 ${base.target}개 가운데 ${questions.length}개를 만들었습니다.`, generatedAt, questions }
   return { ...base, status: 'OK', generatedAt, questions }
 }
 const QUESTION_TYPES_ALL = ['PERSONALITY', 'JOB']
@@ -958,9 +977,12 @@ function questionSummary(track, people) {
   return sum
 }
 /** 다시 만들기 작업을 건다. delay: 여러 명을 한꺼번에 걸 때 조금씩 늦게 끝나게 */
-function startQuestionJob(track, id, interviewType, delay = 0) {
+function startQuestionJob(track, id, interviewType, delay = 0, agentId = null) {
   const key = questionKey(track, id, interviewType)
-  db.questionJobs.set(key, { round: (db.questionJobs.get(key)?.round || 0) + 1, startedAt: Date.now(), runMs: QUESTION_RUN_MS + delay, by: me().name })
+  // 다시 만들 때의 에이전트 설정(최대 질문 수 · 예상 꼬리 질문 수)을 적어 둔다. 그 뒤에 설정을 바꿔도 이 질문은 바뀌지 않는다
+  const a = agentId ? db.agents.find((x) => x.id === agentId) : null
+  const s = a ? prepSetting(a) : PREP_DEFAULT
+  db.questionJobs.set(key, { round: (db.questionJobs.get(key)?.round || 0) + 1, startedAt: Date.now(), runMs: QUESTION_RUN_MS + delay, by: me().name, setting: { maxQuestions: s.maxQuestions, maxFollowUps: s.maxFollowUps } })
 }
 /**
  * 지원자 한 명의 질문을 다시 만든다. interviewType 을 주면 그 면접 종류(정상이어도), 안 주면 확인이 필요한 면접 종류 모두.
@@ -974,12 +996,12 @@ function regenerateQuestions(track, id, applicantType, interviewType) {
     if (s.locked) throw new ApiError(409, 'QUESTION_LOCKED', '면접일부터는 질문을 다시 만들 수 없습니다.')
     if (s.status === 'SKIPPED' || !s.agent) throw new ApiError(409, 'QUESTION_NO_AGENT', '이 면접 종류는 질문을 만드는 에이전트가 없거나 사용하지 않습니다.')
     if (s.status === 'RUNNING') throw new ApiError(409, 'QUESTION_RUNNING', '이미 질문을 만드는 중입니다.')
-    startQuestionJob(track, id, interviewType)
+    startQuestionJob(track, id, interviewType, 0, s.agent.id)
     return 1
   }
   const targets = sets.filter((s) => needsCheck(s) && s.agent)
   if (!targets.length) throw new ApiError(409, 'QUESTION_NOTHING', '다시 만들 질문이 없습니다.')
-  targets.forEach((s) => startQuestionJob(track, id, s.interviewType))
+  targets.forEach((s) => startQuestionJob(track, id, s.interviewType, 0, s.agent.id))
   return targets.length
 }
 /** 확인이 필요한 지원자 모두의 질문을 다시 만든다. 돌려주는 값 { applicants, sets } */
@@ -989,7 +1011,7 @@ function regenerateCheckQuestions(track, people) {
   people.forEach((p) => {
     const targets = QUESTION_TYPES_ALL.map((type) => questionSet(track, p.id, p.applicantType, type)).filter((s) => needsCheck(s) && s.agent)
     if (!targets.length) return
-    targets.forEach((s) => startQuestionJob(track, p.id, s.interviewType, Math.min(applicants, 20) * 350))
+    targets.forEach((s) => startQuestionJob(track, p.id, s.interviewType, Math.min(applicants, 20) * 350, s.agent.id))
     applicants += 1
     count += targets.length
   })
@@ -1029,14 +1051,32 @@ const agent = (id) => {
   if (!a) throw new ApiError(404, 'AGENT_NOT_FOUND', '에이전트를 찾을 수 없습니다.')
   return a
 }
+// 질문 생성 설정(2026-11-27 사용자 결정): 지원자 한 명에게 만드는 질문의 최대 수(1~10), 질문마다 붙이는 예상 꼬리 질문의 최대 수(0~4), 기본 페르소나.
+// 저장한 뒤에 만드는 질문부터 쓴다. 이미 만든 질문은 바뀌지 않고, 다시 만들 때 새 값이 쓰인다.
+const PREP_DEFAULT = { maxQuestions: 5, maxFollowUps: 2, personaId: null }
+const PREP_LIMIT = { maxQuestions: { min: 1, max: 10 }, maxFollowUps: { min: 0, max: 4 } }
 function prepOf(a) {
   // 처음 읽을 때 견본 질문 유형을 넣는다(신입 에이전트만 있다. mocks/question-types.js)
   if (!db.agentPrep.has(a.id)) {
     const items = questionTypeSeeds(a).map((x) => ({ id: nextId(), ...x, updatedAt: '2026-11-26T10:00:00', updatedBy: '김서연' }))
-    db.agentPrep.set(a.id, { ban: '', banAt: null, banBy: null, items })
+    db.agentPrep.set(a.id, { ban: '', banAt: null, banBy: null, items, setting: { ...PREP_DEFAULT, savedAt: null, savedBy: null } })
   }
   return db.agentPrep.get(a.id)
 }
+/** 그 에이전트의 기본 페르소나(사용 중인 것만). 정하지 않았거나 꺼 두었으면 null */
+function agentPersona(a) {
+  const id = a ? prepOf(a).setting.personaId : null
+  const p = id ? db.personas.find((x) => x.id === id && x.enabled) : null
+  return p ? { id: p.id, name: p.name, tone: p.tone } : null
+}
+/** 질문 생성 설정의 지금 값. personaOff: 기본 페르소나로 정해 둔 것이 지워졌거나 꺼져 있어 쓰이지 않는다 */
+function prepSetting(a) {
+  const s = prepOf(a).setting
+  const p = agentPersona(a)
+  return { maxQuestions: s.maxQuestions, maxFollowUps: s.maxFollowUps, personaId: p ? p.id : null, personaOff: !!s.personaId && !p, savedAt: s.savedAt, savedBy: s.savedBy }
+}
+/** 질문 준비 탭의 응답: 공통 금지 질문 · 질문 유형 · 질문 생성 설정과 그 범위 */
+const prepView = (a) => ({ ...prepOf(a), setting: prepSetting(a), limits: PREP_LIMIT })
 function followUpOf(a) {
   if (!db.agentFollowUp.has(a.id)) db.agentFollowUp.set(a.id, { ...D.followUpDefault(a), updatedAt: null, updatedBy: null })
   return db.agentFollowUp.get(a.id)
@@ -1117,13 +1157,26 @@ const routes = [
   // 질문 준비
   ['GET', '/agents/:id/question-types', ([id]) => {
     adminOnly()
-    return prepOf(agent(id))
+    return prepView(agent(id))
   }],
   ['PUT', '/agents/:id/question-ban', ([id], { body }) => {
     adminOnly()
     const p = prepOf(agent(id))
     Object.assign(p, { ban: txt(body?.ban), banAt: new Date().toISOString(), banBy: me().name })
-    return p
+    return prepView(agent(id))
+  }],
+  // 질문 생성 설정: 최대 질문 수 · 질문마다 예상 꼬리 질문 수 · 기본 페르소나(null 이면 페르소나 없음)
+  ['PUT', '/agents/:id/question-setting', ([id], { body }) => {
+    adminOnly()
+    const a = agent(id)
+    const inRange = (v, lim) => Number.isInteger(v) && v >= lim.min && v <= lim.max
+    const maxQuestions = Number(body?.maxQuestions)
+    const maxFollowUps = Number(body?.maxFollowUps)
+    if (!inRange(maxQuestions, PREP_LIMIT.maxQuestions) || !inRange(maxFollowUps, PREP_LIMIT.maxFollowUps)) throw new ApiError(400, 'VALIDATION', '질문은 1~10개, 예상 꼬리 질문은 0~4개 사이에서 정해 주세요.')
+    const personaId = body?.personaId == null ? null : Number(body.personaId)
+    if (personaId && !db.personas.some((p) => p.id === personaId && p.enabled)) throw new ApiError(400, 'PERSONA_NOT_AVAILABLE', '쓸 수 없는 페르소나입니다.')
+    prepOf(a).setting = { maxQuestions, maxFollowUps, personaId, savedAt: new Date().toISOString(), savedBy: me().name }
+    return prepView(a)
   }],
   ['POST', '/agents/:id/question-types', ([id], { body }) => {
     adminOnly()
@@ -1499,7 +1552,8 @@ const routes = [
   ['PUT', '/me/experienced/interviews/:id/persona', ([id], { body }) => {
     const r = myExpInterview(id)
     if (expIvStatus(r, Date.now()) !== 'SCHEDULED') throw new ApiError(409, 'PERSONA_LOCKED', '면접이 시작된 뒤에는 페르소나를 바꿀 수 없습니다.')
-    if (body.personaId == null) db.expMyPersona.delete(myPersonaKey(r))
+    // "기본 질문"을 직접 고른 것은 0으로 적는다(고른 적이 없는 것과 다르다: 에이전트의 기본 페르소나를 쓰지 않는다)
+    if (body.personaId == null) db.expMyPersona.set(myPersonaKey(r), 0)
     else {
       if (!db.personas.some((p) => p.id === Number(body.personaId) && p.enabled)) throw new ApiError(400, 'PERSONA_NOT_AVAILABLE', '쓸 수 없는 페르소나입니다.')
       db.expMyPersona.set(myPersonaKey(r), Number(body.personaId))

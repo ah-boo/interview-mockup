@@ -300,7 +300,7 @@ async function finish() {
                 <span class="tabular-nums text-faint">{{ mdhm(regen.at) }}<template v-if="regen.round > 1"> · {{ regen.round }}번째</template></span>
                 <button type="button" class="btn btn-sm ml-auto" :disabled="regenBusy" @click="resetQuestions">처음 질문으로</button>
               </div>
-              <p v-if="interview?.agent" class="border-b border-line px-4 py-2 text-[0.82rem] text-faint">{{ agentLabel(interview.agent) }} 에이전트의 질문 유형으로 {{ regen ? '다시 만든 질문입니다. 같은 조의 다른 면접위원에게는 처음 질문이 보입니다' : '미리 만든 질문입니다' }}</p>
+              <p v-if="interview?.agent" class="border-b border-line px-4 py-2 text-[0.82rem] text-faint">{{ agentLabel(interview.agent) }} 에이전트의 질문 유형으로 {{ regen ? '다시 만든 질문입니다. 같은 조의 다른 면접위원에게는 처음 질문이 보입니다' : '미리 만든 질문입니다' }}<template v-if="!regen && interview.defaultPersona"> · 에이전트의 기본 페르소나 ‘{{ interview.defaultPersona.name }}’의 말투입니다</template></p>
               <EmptyState v-if="!interview?.agent" title="맞는 에이전트가 없습니다" hint="이 지원자의 유형과 면접 종류에 맞는 에이전트를 찾지 못했습니다.">
                 <template #icon><ListChecks :size="22" /></template>
               </EmptyState>
@@ -351,6 +351,6 @@ async function finish() {
       </template>
     </template>
 
-    <RegenerateDialog v-if="regenOpen" :applicant-name="current.name" :interview-label="labelOf(INTERVIEW_TYPE, interviewType)" :count="questions.length" :personas="personas" :persona-id="regen?.personaId ?? null" :busy="regenBusy" @submit="regenerate" @close="regenOpen = false" />
+    <RegenerateDialog v-if="regenOpen" :applicant-name="current.name" :interview-label="labelOf(INTERVIEW_TYPE, interviewType)" :count="questions.length" :personas="personas" :persona-id="regen ? regen.personaId : interview?.defaultPersona?.id ?? null" :busy="regenBusy" @submit="regenerate" @close="regenOpen = false" />
   </div>
 </template>
