@@ -25,6 +25,8 @@ const TABS = [
   { key: 'follow-up', label: '꼬리 질문 추천', icon: MessagesSquare },
   { key: 'report', label: '리포트 작성', icon: FileText },
 ]
+// 면접 AI 사용 여부가 N이면 꼬리 질문 추천 · 리포트 작성 탭을 숨긴다(2026-11-27 사용자 결정. 실시간 꼬리 질문도 AI 리포트도 없는 면접이다)
+const tabs = computed(() => (props.agent && !props.agent.liveEnabled ? TABS.filter((t) => t.key === 'prep') : TABS))
 const go = (key) => {
   if (key !== props.tab) router.push({ name: 'agent-detail', params: { id: props.agent.id }, query: key === 'prep' ? {} : { tab: key } })
 }
@@ -37,7 +39,7 @@ async function set(field, value) {
   busy.value = field
   try {
     await agentApi.update(props.agent.id, { [field]: value })
-    ui.toast(field === 'liveEnabled' ? `면접 AI 사용을 ${value ? '켰습니다' : '껐습니다'}.` : `사용 여부를 ${value ? 'Y로' : 'N으로'} 바꿨습니다.${value ? ' 이 유형의 지원자에게 이 면접 종류의 질문을 만듭니다.' : ''}`, 'ok')
+    ui.toast(field === 'liveEnabled' ? (value ? '면접 AI 사용을 켰습니다. 꼬리 질문 추천 · 리포트 작성 탭이 다시 보입니다.' : '면접 AI 사용을 껐습니다. 꼬리 질문 추천 · 리포트 작성 탭을 숨겼습니다(설정은 그대로 남습니다).') : `사용 여부를 ${value ? 'Y로' : 'N으로'} 바꿨습니다.${value ? ' 이 유형의 지원자에게 이 면접 종류의 질문을 만듭니다.' : ''}`, 'ok')
     emit('changed')
   } catch (e) {
     ui.fail(e)
@@ -152,7 +154,7 @@ async function remove() {
           </div>
         </div>
         <nav class="mt-2 flex border-b border-line" aria-label="에이전트 하위 메뉴">
-          <button v-for="t in TABS" :key="t.key" type="button" class="tab" :class="{ 'tab-on': tab === t.key }" :aria-current="tab === t.key ? 'page' : undefined" :disabled="!agent" @click="go(t.key)">
+          <button v-for="t in tabs" :key="t.key" type="button" class="tab" :class="{ 'tab-on': tab === t.key }" :aria-current="tab === t.key ? 'page' : undefined" :disabled="!agent" @click="go(t.key)">
             <component :is="t.icon" :size="15" />{{ t.label }}
           </button>
         </nav>

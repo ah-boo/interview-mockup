@@ -177,7 +177,7 @@ function saved() {
               <div>
                 <p class="label mb-1">질문마다 예상 꼬리 질문 수</p>
                 <div class="flex items-center gap-2"><NumberStepper v-model="form.maxFollowUps" :min="limits.maxFollowUps.min" :max="limits.maxFollowUps.max" :disabled="settingBusy" /><span class="text-[0.9rem] text-sub">개</span></div>
-                <p class="mt-1 text-[0.82rem] leading-snug text-faint">질문을 만들 때 미리 붙이는 꼬리 질문의 최대 개수입니다. 0이면 만들지 않습니다. ({{ limits.maxFollowUps.min }}~{{ limits.maxFollowUps.max }}) 면접 중에 추천하는 실시간 꼬리 질문은 ‘꼬리 질문 추천’ 탭에서 정합니다.</p>
+                <p class="mt-1 text-[0.82rem] leading-snug text-faint">질문을 만들 때 미리 붙이는 꼬리 질문의 최대 개수입니다. 0이면 만들지 않습니다. ({{ limits.maxFollowUps.min }}~{{ limits.maxFollowUps.max }}) <template v-if="agent?.liveEnabled">면접 중에 추천하는 실시간 꼬리 질문은 ‘꼬리 질문 추천’ 탭에서 정합니다.</template><template v-else>이 면접 종류는 면접 AI를 쓰지 않아, 면접 중에는 이 예상 꼬리 질문을 씁니다.</template></p>
               </div>
               <div>
                 <label class="label mb-1 block" for="prep-persona">기본 페르소나</label>

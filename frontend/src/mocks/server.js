@@ -1218,8 +1218,8 @@ function agentView(a) {
   const p = prepOf(a)
   return {
     ...a, questionTypes: p.items.map((q) => ({ id: q.id, name: q.name, enabled: q.enabled })),
-    // 에이전트 관리 목록의 면접 종류 카드에 쓴다(제안 값): 예상 꼬리 질문 수, 리포트 항목 수
-    maxFollowUps: p.setting.maxFollowUps, reportItemCount: reportOf(a).items.length,
+    // 에이전트 관리 목록의 면접 종류 카드에 쓴다(제안 값): 최대 질문 수, 예상 꼬리 질문 수, 실시간 꼬리 질문을 한 번에 추천하는 수, 리포트 항목 수
+    maxQuestions: p.setting.maxQuestions, maxFollowUps: p.setting.maxFollowUps, followUpCount: followUpOf(a).count, reportItemCount: reportOf(a).items.length,
     // 지울 수 있는가: 이 면접 종류로 만든 질문 · 면접 일정 · 리포트가 있으면 지울 수 없다(대신 사용 여부 N). 유형의 마지막 면접 종류도 지울 수 없다
     use: agentUse(a), last: db.agents.filter((x) => x.track === a.track && x.applicantType === a.applicantType).length <= 1,
   }

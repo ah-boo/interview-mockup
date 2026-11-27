@@ -56,7 +56,6 @@ watch(type, (t) => {
 const pickTrack = (key) => router.push({ query: { track: key } })
 const pickType = (key) => router.push({ query: { track: track.value, type: key } })
 const open = (a, tab) => router.push({ name: 'agent-detail', params: { id: a.id }, query: tab ? { tab } : {} })
-const followText = (a) => (a.liveEnabled ? '실시간 추천' : `예상 꼬리 질문 ${a.maxFollowUps}개`)
 // 면접 종류를 더하면 그 설정 화면으로 간다
 function added(a) {
   adding.value = false
@@ -67,15 +66,19 @@ function added(a) {
 
 <template>
   <div class="space-y-4">
-    <!-- 머리는 신입 · 시스템 관리 화면과 같은 구조(탭 밑줄은 탭 너비만큼) -->
-    <div class="min-w-0">
-      <h1 class="h-page">에이전트 관리</h1>
-      <p class="text-[0.9rem] text-sub">유형마다 면접 종류가 있고, 면접 종류마다 질문 유형 · 꼬리 질문 · 리포트를 정합니다.</p>
-      <nav class="mt-2 inline-flex border-b border-line" aria-label="구분">
-        <button v-for="t in TRACKS" :key="t.key" type="button" class="tab" :class="{ 'tab-on': track === t.key }" :aria-current="track === t.key ? 'page' : undefined" @click="pickTrack(t.key)">
-          <component :is="t.icon" :size="15" />{{ t.label }}
-        </button>
-      </nav>
+    <!-- 머리는 신입 · 시스템 관리 화면과 같은 구조(탭 밑줄은 탭 너비만큼, 오른쪽 위에 주요 단추) -->
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div class="min-w-0">
+        <h1 class="h-page">에이전트 관리</h1>
+        <p class="text-[0.9rem] text-sub">유형마다 면접 종류가 있고, 면접 종류마다 질문 유형 · 꼬리 질문 · 리포트를 정합니다.</p>
+        <nav class="mt-2 flex border-b border-line" aria-label="구분">
+          <button v-for="t in TRACKS" :key="t.key" type="button" class="tab" :class="{ 'tab-on': track === t.key }" :aria-current="track === t.key ? 'page' : undefined" @click="pickTrack(t.key)">
+            <component :is="t.icon" :size="15" />{{ t.label }}
+          </button>
+        </nav>
+      </div>
+      <!-- 면접 종류 추가(2026-11-27 사용자 결정: 다른 화면처럼 제목 줄 오른쪽의 단추로). 고른 유형에 더한다 -->
+      <button v-if="type" type="button" class="btn btn-primary" :title="`${labelOf(APPLICANT_TYPE, type.key)} 유형에 면접 종류를 더합니다`" @click="adding = true"><Plus :size="16" />면접 종류 추가</button>
     </div>
 
     <div v-if="types.length" class="grid items-start gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
@@ -109,40 +112,39 @@ function added(a) {
               <button type="button" class="h-sec flex min-w-0 items-center gap-2 hover:text-brand" title="눌러서 설정 보기" @click="open(a)">
                 <Bot :size="17" class="shrink-0 text-brand" /><span class="truncate">{{ kindName(a.interviewType, a.name) }}</span><ChevronRight :size="16" class="shrink-0 text-faint" />
               </button>
-              <span class="flex shrink-0 items-center gap-1.5 text-[0.84rem] text-sub">사용 여부 <YnBadge :value="a.enabled" /></span>
+              <span class="flex shrink-0 items-center gap-3 text-[0.84rem] text-sub">
+                <span class="flex items-center gap-1.5">면접 AI <YnBadge :value="a.liveEnabled" /></span>
+                <span class="flex items-center gap-1.5">사용 여부 <YnBadge :value="a.enabled" /></span>
+              </span>
             </header>
-            <button type="button" class="flex w-full items-start gap-3 border-b border-line px-4 py-2.5 text-left hover:bg-sunken" @click="open(a)">
+            <!-- 카드의 줄 = 상세의 탭(2026-11-27: 면접 AI가 N이면 꼬리 질문 추천 · 리포트 작성 탭이 없으므로 그 줄도 없다) -->
+            <button type="button" class="flex w-full items-start gap-3 px-4 py-2.5 text-left hover:bg-sunken" :class="a.liveEnabled ? 'border-b border-line' : ''" @click="open(a)">
               <ListChecks :size="16" class="mt-0.5 shrink-0 text-sub" />
-              <span class="w-[84px] shrink-0 font-semibold">질문 유형</span>
-              <span class="min-w-0 flex-1">
+              <span class="w-[104px] shrink-0 font-semibold">질문 준비</span>
+              <span class="min-w-0 flex-1 space-y-1">
                 <NameChips v-if="a.questionTypes?.length" :names="a.questionTypes.map((q) => q.name)" :max="2" />
                 <span v-else class="flex items-center gap-1 text-[0.86rem] text-warn"><TriangleAlert :size="14" />질문 유형 없음</span>
+                <span class="block text-[0.82rem] tabular-nums text-faint">질문 유형 {{ a.questionTypes?.length || 0 }}개 · 질문 최대 {{ a.maxQuestions }}개 · 예상 꼬리 질문 {{ a.maxFollowUps }}개</span>
               </span>
-              <span class="shrink-0 tabular-nums text-sub">{{ a.questionTypes?.length || 0 }}개</span>
-              <ChevronRight :size="16" class="shrink-0 text-faint" />
+              <ChevronRight :size="16" class="mt-0.5 shrink-0 text-faint" />
             </button>
-            <button type="button" class="flex w-full items-center gap-3 border-b border-line px-4 py-2.5 text-left hover:bg-sunken" @click="open(a, 'follow-up')">
-              <MessagesSquare :size="16" class="shrink-0 text-sub" />
-              <span class="w-[84px] shrink-0 font-semibold">꼬리 질문</span>
-              <span class="flex-1 text-[0.9rem]" :class="a.liveEnabled ? 'text-ink' : 'text-faint'">{{ followText(a) }}</span>
-              <span class="flex shrink-0 items-center gap-1.5 text-[0.84rem] text-sub">면접 AI <YnBadge :value="a.liveEnabled" /></span>
-              <ChevronRight :size="16" class="shrink-0 text-faint" />
-            </button>
-            <button type="button" class="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-sunken" @click="open(a, 'report')">
-              <FileText :size="16" class="shrink-0 text-sub" />
-              <span class="w-[84px] shrink-0 font-semibold">리포트</span>
-              <span class="flex-1 text-[0.9rem]">리포트 항목 {{ a.reportItemCount }}개</span>
-              <ChevronRight :size="16" class="shrink-0 text-faint" />
-            </button>
+            <template v-if="a.liveEnabled">
+              <button type="button" class="flex w-full items-center gap-3 border-b border-line px-4 py-2.5 text-left hover:bg-sunken" @click="open(a, 'follow-up')">
+                <MessagesSquare :size="16" class="shrink-0 text-sub" />
+                <span class="w-[104px] shrink-0 font-semibold">꼬리 질문 추천</span>
+                <span class="flex-1 text-[0.9rem] tabular-nums">실시간 추천 · 한 번에 {{ a.followUpCount }}개</span>
+                <ChevronRight :size="16" class="shrink-0 text-faint" />
+              </button>
+              <button type="button" class="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-sunken" @click="open(a, 'report')">
+                <FileText :size="16" class="shrink-0 text-sub" />
+                <span class="w-[104px] shrink-0 font-semibold">리포트 작성</span>
+                <span class="flex-1 text-[0.9rem] tabular-nums">리포트 항목 {{ a.reportItemCount }}개</span>
+                <ChevronRight :size="16" class="shrink-0 text-faint" />
+              </button>
+            </template>
           </article>
-          <!-- 면접 종류 추가(2026-11-27 사용자 결정): 카드 목록 끝의 같은 크기 점선 칸 -->
-          <button type="button" class="flex min-h-[176px] flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed border-line text-sub transition-colors hover:border-brand hover:text-brand" @click="adding = true">
-            <Plus :size="22" />
-            <span class="font-semibold">면접 종류 추가</span>
-            <span class="text-[0.82rem] text-faint">다른 면접 종류의 설정을 복사해 시작할 수 있습니다</span>
-          </button>
         </div>
-        <p class="mt-2 text-[0.8rem] leading-snug text-faint">면접 종류 이름을 누르면 설정 화면으로, 줄을 누르면 그 탭(질문 준비 · 꼬리 질문 추천 · 리포트 작성)으로 바로 갑니다. 지원자의 질문은 그 유형에서 사용 여부가 Y인 면접 종류마다 만듭니다.</p>
+        <p class="mt-2 text-[0.8rem] leading-snug text-faint">면접 종류 이름을 누르면 설정 화면으로, 줄을 누르면 그 탭으로 바로 갑니다. 면접 AI가 N이면 꼬리 질문 추천 · 리포트 작성이 없고 질문 준비만 있습니다. 지원자의 질문은 그 유형에서 사용 여부가 Y인 면접 종류마다 만듭니다.</p>
       </section>
     </div>
     <section v-else-if="loaded" class="card">
