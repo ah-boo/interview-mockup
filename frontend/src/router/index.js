@@ -1,15 +1,9 @@
-import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router'
+import { NavigationFailureType, createRouter, createWebHashHistory, createWebHistory, isNavigationFailure } from 'vue-router'
 import { useAuth } from '@/stores/auth.js'
 
 // 화면을 더할 때: features/<기능>/<Page>.vue를 만들고 여기에 한 줄, components/AppShell.vue의 allNav에 한 줄.
 // meta.admin: 관리자만, meta.interviewer: 면접위원만. 실제 권한 검사는 백엔드가 한다.
-// 메뉴만 있고 화면을 아직 만들지 않은 곳은 NotYet(목업 전용 안내)을 component 로 두고 meta.title 에 메뉴 이름을 적는다.
-//
-// 남아 있는 화면 파일(주소에 이어져 있지 않다. 2026-11-26 메뉴를 지울 때 뺌):
-//   오늘:            () => import('@/features/today/TodayPage.vue')
-//   채용 시즌 목록:  () => import('@/features/seasons/SeasonListPage.vue')
-// 지금은 자리 화면을 쓰는 주소가 없다. 다시 쓸 때 아래 줄을 푼다
-// const NotYet = () => import('@/features/notyet/NotYetPage.vue')
+// 주소에 이어져 있지 않던 화면 파일 셋(오늘 · 채용 시즌 목록 · 자리 화면)은 2026-11-27 사용자 지시로 지웠다. 필요하면 git 기록에서 되살린다.
 
 const routes = [
   { path: '/login', name: 'login', component: () => import('@/features/auth/LoginPage.vue'), meta: { public: true, bare: true } },
@@ -36,7 +30,8 @@ const routes = [
 
   // 주소 없이 열면 자기 역할의 처음 화면으로 간다(관리자: 신입, 면접위원: 신입)
   { path: '/', redirect: () => (useAuth().isLoggedIn ? { name: useAuth().home } : { name: 'login' }) },
-  { path: '/:rest(.*)*', redirect: '/' },
+  // 없는 주소는 처음 화면으로 보낸다. 주소에 붙어 있던 ?값과 #값은 버린다(처음 화면의 것이 아니다)
+  { path: '/:rest(.*)*', redirect: () => ({ path: '/', query: {}, hash: '' }) },
 ]
 
 // 파일로 여는 목업 빌드(VITE_ROUTER=hash)는 서버가 없으므로 주소의 # 뒤로 화면을 구분한다
@@ -51,4 +46,12 @@ router.beforeEach((to) => {
   // 자기 역할의 화면이 아니면 처음 화면으로 보낸다
   if ((to.meta.admin && !auth.isAdmin) || (to.meta.interviewer && auth.isAdmin)) return { name: auth.home }
   return true
+})
+
+// 없는 주소나 자기 역할이 아닌 주소로 오면 처음 화면으로 보내는데, 그 화면이 이미 열려 있던 화면이면
+// 라우터가 "같은 화면"이라며 이동을 멈춰 주소창에 잘못된 주소가 그대로 남는다. 그때 주소를 지금 화면의 주소로 바로잡는다(2026-11-27 사용자 결정).
+router.afterEach((to, from, failure) => {
+  if (!failure || !isNavigationFailure(failure, NavigationFailureType.duplicated)) return
+  const href = router.resolve(router.currentRoute.value.fullPath).href
+  if (new URL(href, window.location.href).href !== window.location.href) window.history.replaceState(window.history.state, '', href)
 })

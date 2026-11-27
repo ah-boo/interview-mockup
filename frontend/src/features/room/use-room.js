@@ -5,7 +5,8 @@ import { FINAL_CLOSE_CODES, openRoomSocket } from './room-socket.js'
 
 // 가져온 곳: 개발팀 interview-frontend 의 features/room/use-room.js.
 // 바꾼 것: 추천한 꼬리 질문의 출처(origin)를 함께 읽는다 / 미리 만든 예상 꼬리 질문을 채택하면 숨겨 둔 그 질문을 보이게 바꾼다 /
-//          "질문 직접 추가"를 뺐다(기존 목업에서 숨겨 둔 기능) / 낱말(면접위원, 꼬리 질문).
+//          "질문 직접 추가"를 뺐다(기존 목업에서 숨겨 둔 기능) / 낱말(면접위원, 꼬리 질문) /
+//          물었음 · 채택한 꼬리 질문은 면접위원마다 따로이고, 받아 적은 대화로 저절로 붙는 것은 마이크를 맡은 면접위원(메인)만이다(2026-11-27 사용자 결정).
 /**
  * 면접 방 하나의 데이터와 연결을 맡는다.
  * - 백엔드: 방 · 질문 · 받아 적은 말 · 꼬리 질문(새로 고침 · 재접속 복구)
@@ -58,6 +59,9 @@ export function useRoom(interviewId) {
         onEvent: (e) => {
           if (e.type === 'ready') fillGap(e.lastSeq)
           if (e.type === 'error' && e.code === 'AUDIO_ALREADY_CONNECTED') audioOwner.value = false
+          // 받아 적은 대화로 저절로 붙는 물었음 · 채택은 마이크를 맡은 면접위원(메인)의 질문 목록에만 붙는다(2026-11-27 사용자 결정).
+          // 듣기 전용 단말은 이 두 이벤트를 쓰지 않는다. 자기 목록은 손으로 표시한다
+          if (!audioOwner.value && (e.type === 'question.matched' || e.type === 'followup.matched')) return
           applyEvent(state, e)
           if (e.type === 'followup.matched') onFollowUpSpoken(e)
         },
@@ -151,20 +155,12 @@ export function useRoom(interviewId) {
   }
   /**
    * 면접위원이 추천된 꼬리 질문을 누르지 않고 말로 물었다(Agent 의 followup.matched).
-   * 누른 것과 똑같이 질문 목록에 올리고 "물었음"으로 표시한다.
-   * 저장은 마이크를 보내는 단말 하나만 한다(여러 단말이 동시에 올려 질문이 겹치지 않게). 나머지는 잠시 뒤 목록을 다시 읽는다.
+   * 누른 것과 똑같이 질문 목록에 올리고 "물었음"으로 표시한다. 마이크를 맡은 단말(메인 면접위원)만 이 일을 하고, 그 사람의 목록에만 올라간다(위의 onEvent).
    */
   async function onFollowUpSpoken(e) {
     const item = state.followUps.flatMap((g) => g.items).find((f) => String(f.id) === String(e.id))
-    if (!item) return
+    if (!item || !audioOwner.value) return
     try {
-      if (!audioOwner.value) {
-        item.used = true
-        setTimeout(async () => {
-          if (!disposed) state.questions = (await interviewApi.questions(interviewId)).items
-        }, 1500)
-        return
-      }
       const q = (await adoptFollowUp(item)) || state.questions.find((x) => x.text === item.text)
       if (q && !q.asked) await toggleAsked(q)
     } catch {

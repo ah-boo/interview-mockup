@@ -92,10 +92,13 @@ export class MockRoomSocket {
     this.offered = new Set(ctx.room.followUps.map((f) => f.questionId).filter(Boolean)) // 이미 추천한 예상 꼬리 질문
     this.currentRoot = null
     this.lastOffer = [] // 가장 최근에 추천한 것(말로 묻는 장면에서 쓴다)
+    // 다른 면접위원이 마이크를 맡고 있으면 듣기 전용이다: 오디오를 받지 않고(대본을 틀지 않는다) 화면에 알린다(2026-11-27: 메인 면접위원만 말로 물어 저절로 표시된다)
+    this.listenOnly = mockStore.audioTaken(this.roomId)
     this.ticker = setInterval(() => this.tick(), TICK)
     this.later(() => {
-      this.emit({ type: 'ready', roomId: this.roomId, audio: true, sttModel: 'mock-whisper', llmModel: 'mock-llm', lastSeq: this.seq })
+      this.emit({ type: 'ready', roomId: this.roomId, audio: !this.listenOnly, sttModel: 'mock-whisper', llmModel: 'mock-llm', lastSeq: this.seq })
       this.emit({ type: 'status', stt: 'OK', llm: 'OK', queueDepth: 0, audioConnected: true })
+      if (this.listenOnly) this.emit({ type: 'error', code: 'AUDIO_ALREADY_CONNECTED', message: '다른 단말이 마이크를 보내고 있습니다.' })
     }, 200)
   }
 
@@ -117,7 +120,7 @@ export class MockRoomSocket {
 
   /** 마이크가 켜지면(첫 오디오 프레임) 대본을 시작한다 */
   sendAudio() {
-    if (this.running) return
+    if (this.running || this.listenOnly) return
     this.running = true
     this.next()
   }

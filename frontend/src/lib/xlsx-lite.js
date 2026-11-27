@@ -50,9 +50,12 @@ function colName(i) {
 
 /**
  * 엑셀 파일을 만든다. columns: 첫 행의 열 이름들, rows: 줄마다 값의 배열(숫자는 숫자 칸, 그 밖은 글자 칸).
+ * opt.widths: 열마다 너비(글자 수). opt.freeze: 첫 행(열 이름)을 고정한다.
  * @returns {Blob}
  */
-export function makeXlsx(sheetName, columns, rows) {
+export function makeXlsx(sheetName, columns, rows, opt = {}) {
+  const view = opt.freeze ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' : ''
+  const cols = opt.widths?.length ? `<cols>${opt.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : ''
   const cell = (v, r, c) => {
     const ref = `${colName(c)}${r}`
     if (typeof v === 'number' && Number.isFinite(v)) return `<c r="${ref}"><v>${v}</v></c>`
@@ -66,7 +69,7 @@ export function makeXlsx(sheetName, columns, rows) {
     { name: '_rels/.rels', text: `${xml}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
     { name: 'xl/workbook.xml', text: `${xml}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${esc(sheetName).slice(0, 31)}" sheetId="1" r:id="rId1"/></sheets></workbook>` },
     { name: 'xl/_rels/workbook.xml.rels', text: `${xml}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>` },
-    { name: 'xl/worksheets/sheet1.xml', text: `${xml}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${lines}</sheetData></worksheet>` },
+    { name: 'xl/worksheets/sheet1.xml', text: `${xml}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${view}${cols}<sheetData>${lines}</sheetData></worksheet>` },
   ])
 }
 

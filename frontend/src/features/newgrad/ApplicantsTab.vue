@@ -5,9 +5,10 @@
 // 질문은 화면에서 만들지 않는다. 정해진 때에 도는 자동 작업이 한꺼번에 만들고(4차 미팅: 신입은 야간 일괄 생성), 이 화면은 결과만 본다.
 // 질문 확인 부분은 기존 목업의 "질문 생성" 탭(생성 결과, 확인 필요, 줄의 다시 만들기, 확인 필요 n명 다시 만들기)과 "면접자 팝업"의 질문 탭을 본보기로 썼다. 경력 탭과 같은 부품을 쓴다.
 import { computed, onMounted, ref, watch } from 'vue'
-import { ChevronRight, CircleCheckBig, CircleOff, Lock, RefreshCw, TriangleAlert, Upload, Users } from 'lucide-vue-next'
+import { ChevronRight, CircleCheckBig, CircleOff, Download, Lock, RefreshCw, TriangleAlert, Upload, Users } from 'lucide-vue-next'
 import NewGradHead from './NewGradHead.vue'
 import ExcelUploadDialog from './ExcelUploadDialog.vue'
+import QuestionExportDialog from './QuestionExportDialog.vue'
 import CardHead from '@/components/CardHead.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import SearchBox from '@/components/SearchBox.vue'
@@ -69,6 +70,9 @@ watch([q, type, () => onlyCheck.value], () => {
 })
 watch(page, () => loadList().catch((e) => ui.fail(e)))
 
+// 질문 엑셀 내려받기(2026-11-27 사용자 요청): 정상으로 만들어진 지원자 × 면접 종류가 하나라도 있어야 켜진다
+const exportOpen = ref(false)
+const okSets = computed(() => summary.value?.byStatus?.OK || 0)
 const uploadedCount = computed(() => (files.value?.items || []).filter((t) => t.upload).length)
 const total = computed(() => files.value?.applicantCount || 0)
 // 면접일이 지난 지원자: 정보를 고칠 수 없다(이름 옆 자물쇠의 도움말. 2026-11-27 사용자 결정). 엑셀을 다시 올려도 그 지원자의 줄은 바뀌지 않는다
@@ -86,8 +90,9 @@ const infoOf = (a) => [['학력', a.counts.education], ['과목', a.counts.cours
 const stats = computed(() => [
   { label: '지원자', value: summary.value?.total ?? 0, unit: '명' },
   { label: '질문 정상', value: summary.value?.ok ?? 0, unit: '명' },
-  { label: '확인 필요', value: summary.value?.check ?? 0, unit: '명', tone: summary.value?.check ? 'text-bad' : '' },
-  ...(summary.value?.running ? [{ label: '만드는 중', value: summary.value.running, unit: '명', tone: 'text-brand' }] : []),
+  // 이름은 경력 탭과 같게 쓴다(2026-11-27 전체 점검: 같은 단추 · 숫자의 이름이 신입과 경력에서 달랐다)
+  { label: '질문 확인 필요', value: summary.value?.check ?? 0, unit: '명', tone: summary.value?.check ? 'text-bad' : '' },
+  ...(summary.value?.running ? [{ label: '질문 만드는 중', value: summary.value.running, unit: '명', tone: 'text-brand' }] : []),
 ])
 // 확인이 필요한 면접 종류의 까닭(첫 번째 것)
 const reasonOf = (a) => a.questions.find((x) => x.check)?.reason || ''
@@ -104,7 +109,8 @@ const infoSummary = (a) => {
     <NewGradHead tab="applicants">
       <template #actions>
         <div class="flex flex-wrap items-center justify-end gap-2">
-        <button v-if="summary?.check" type="button" class="btn" :disabled="busy" title="질문이 정상적으로 만들어지지 않은 지원자 모두의 질문을 다시 만듭니다" @click="regenerateCheck"><RefreshCw :size="16" />확인 필요 {{ summary.check }}명 다시 만들기</button>
+        <button v-if="summary?.check" type="button" class="btn" :disabled="busy" title="질문이 정상적으로 만들어지지 않은 지원자 모두의 질문을 다시 만듭니다" @click="regenerateCheck"><RefreshCw :size="16" />질문 {{ summary.check }}명 다시 만들기</button>
+        <button v-if="total" type="button" class="btn" :disabled="!okSets" :title="okSets ? '정상적으로 만들어진 면접 질문을 엑셀 파일로 받습니다' : '정상적으로 만들어진 질문이 없습니다'" @click="exportOpen = true"><Download :size="16" />질문 엑셀 내려받기</button>
         <button class="btn" :class="{ 'btn-primary': loaded && !total }" :disabled="!files" @click="dialog = true"><Upload :size="16" />지원자 파일 올리기</button>
         </div>
       </template>
@@ -215,6 +221,8 @@ const infoSummary = (a) => {
       @uploaded="uploaded"
       @close="dialog = false"
     />
+
+    <QuestionExportDialog v-if="exportOpen" @close="exportOpen = false" />
 
     <ApplicantQuestionDialog
       v-if="openId"

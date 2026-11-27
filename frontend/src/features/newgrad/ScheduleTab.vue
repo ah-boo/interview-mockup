@@ -14,7 +14,7 @@
 // 끌어다 놓아 고치기, 조의 날짜 바꾸기, 조 만들기 · 지우기, "다음 문제로"는 넣지 않았다.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { CalendarDays, Download, LayoutDashboard, LayoutGrid, List, Lock, TriangleAlert, Upload, UserCheck, UserX, Users } from 'lucide-vue-next'
+import { CalendarDays, Download, LayoutGrid, List, Lock, Table2, TriangleAlert, Upload, UserCheck, UserX, Users } from 'lucide-vue-next'
 import NewGradHead from './NewGradHead.vue'
 import ExcelUploadDialog from './ExcelUploadDialog.vue'
 import GroupEditor from './GroupEditor.vue'
@@ -43,7 +43,7 @@ const exporting = ref(false) // 엑셀 내려받기 팝업
 const assigning = ref(false) // 조가 없는 지원자를 조에 넣는 중
 
 // 보기: 목록 / 카드 / 현황판
-const VIEWS = [{ key: 'list', label: '목록', icon: List }, { key: 'cards', label: '카드', icon: LayoutGrid }, { key: 'board', label: '현황판', icon: LayoutDashboard }]
+const VIEWS = [{ key: 'list', label: '목록', icon: List }, { key: 'cards', label: '카드', icon: LayoutGrid }, { key: 'board', label: '현황판', icon: Table2 }]
 const view = computed(() => (VIEWS.some((v) => v.key === route.query.view) ? String(route.query.view) : 'list'))
 const setView = (v) => router.replace({ query: { ...route.query, view: v === 'list' ? undefined : v } })
 

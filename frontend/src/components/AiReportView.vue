@@ -1,7 +1,8 @@
 <script setup>
 // AI 리포트 한 건의 본문: 작업 상태에 따른 안내(만드는 중 · 다시 시도 예정 · 실패)와, 만들어진 뒤의 내용(한 줄 요약, 전체 의견, 리포트 항목별 정리).
 // 관리자의 경력 > 면접 평가 상세 팝업과 면접위원의 면접 후 화면이 같이 쓴다(같은 리포트를 두 곳에서 같은 모양으로 보여 준다).
-// report: { status, attempts, maxAttempts, doneAt, error, nextRetryAt, skipReason, model, content: { headline, overall, items[] } | null }
+// report: { status, attempts, maxAttempts, doneAt, error, nextRetryAt, skipReason, model, content: { headline, overall, items[], basis? } | null }
+// basis: { interviewers, questions, asked } — 리포트가 참고한 모든 면접위원의 질문(2026-11-27 사용자 결정). 있으면 각주에 한 줄로 적는다
 // 점수나 등급은 없다(4차 미팅: 평가 기능 제외).
 import { computed } from 'vue'
 import { Info, RefreshCw, TriangleAlert } from 'lucide-vue-next'
@@ -53,7 +54,7 @@ const failText = computed(() => `${r.value.attempts}번 시도했지만 리포�
           </li>
         </ul>
       </div>
-      <p class="flex gap-2 text-[0.78rem] leading-snug text-faint"><Info :size="14" class="mt-0.5 shrink-0" /><span>AI가 만든 참고 자료입니다. 점수나 등급은 매기지 않고, 합격 여부는 면접위원이 판단합니다.</span></p>
+      <p class="flex gap-2 text-[0.78rem] leading-snug text-faint"><Info :size="14" class="mt-0.5 shrink-0" /><span><template v-if="c.basis">받아 적은 대화와 면접위원 {{ c.basis.interviewers }}명의 질문(서로 다른 질문 {{ c.basis.questions }}개)과 물었음 표시를 참고해 만들었습니다. </template>AI가 만든 참고 자료입니다. 점수나 등급은 매기지 않고, 합격 여부는 면접위원이 판단합니다.</span></p>
     </template>
   </div>
 </template>

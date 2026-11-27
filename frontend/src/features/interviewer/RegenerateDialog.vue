@@ -1,8 +1,8 @@
 <script setup>
-// 면접위원 > 신입 > 조 면접의 "질문 다시 만들기" 팝업: 페르소나를 고르고, 다시 만드는 이유를 고르거나 적는다(2026-11-27 사용자 결정).
-// 다시 만든 질문은 그 면접위원의 화면에만 적용된다. 같은 조의 다른 면접위원에게는 처음 질문이 그대로 보인다.
+// 면접위원 > 신입 > 조 면접과 경력 > 사전 리포트(면접 전)의 "질문 다시 만들기" 팝업: 페르소나를 고르고, 다시 만드는 이유를 고르거나 적는다(2026-11-27 사용자 결정).
+// 다시 만든 질문은 그 면접위원의 화면에만 적용된다. 같은 조(경력은 같은 면접)의 다른 면접위원에게는 처음 질문이 그대로 보인다.
 // 이유는 꼭 넣지 않아도 된다(입력 부담을 줄인다). 고른 이유와 적은 글은 AI가 질문을 다시 만들 때 참고한다.
-// 페르소나 카드의 모양은 경력 사전 리포트의 "내 페르소나"와 같다.
+// 페르소나 카드의 모양은 예전 경력 사전 리포트의 "내 페르소나"(2026-11-27 뺌) 카드와 같다.
 import { computed, ref } from 'vue'
 import { Info, RefreshCw } from 'lucide-vue-next'
 import Modal from '@/components/Modal.vue'
@@ -14,6 +14,7 @@ const props = defineProps({
   count: { type: Number, default: 0 }, // 지금 질문 수
   personas: { type: Array, default: () => [] }, // 사용 중인 페르소나
   personaId: { type: Number, default: null }, // 앞서 다시 만들 때 고른 페르소나(처음 값)
+  others: { type: String, default: '같은 조의' }, // 다른 면접위원을 가리키는 말(경력: "같은 면접의")
   busy: Boolean,
 })
 const emit = defineEmits(['submit', 'close'])
@@ -30,7 +31,7 @@ const submit = () => !props.busy && emit('submit', { personaId: picked.value, re
 <template>
   <Modal title="질문 다시 만들기" wide @close="!busy && emit('close')">
     <div class="space-y-4">
-      <p class="text-[0.9rem] leading-relaxed text-sub"><b class="font-semibold text-ink">{{ applicantName }}</b> 지원자의 {{ interviewLabel }} 질문 {{ count }}개를 다시 만듭니다. 내 화면에만 적용되고, 같은 조의 다른 면접위원에게는 처음 질문이 그대로 보입니다.</p>
+      <p class="text-[0.9rem] leading-relaxed text-sub"><b class="font-semibold text-ink">{{ applicantName }}</b> 지원자의 {{ interviewLabel }} 질문 {{ count }}개를 다시 만듭니다. 내 화면에만 적용되고, {{ others }} 다른 면접위원에게는 처음 질문이 그대로 보입니다.</p>
 
       <div>
         <p class="label mb-1">페르소나</p>

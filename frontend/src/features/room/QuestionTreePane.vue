@@ -1,6 +1,7 @@
 <script setup>
 // 면접 방 가운데: 준비된 질문과 꼬리 질문을 한 나무로 보여 준다. 꼬리 질문은 그것이 나온 질문 아래에 가지로 붙는다.
 // 면접위원이 질문을 말하면 저절로 "물었음" 표시가 붙고, 손으로도 바꿀 수 있다. 추천된 꼬리 질문은 누르거나 숫자 키, 또는 말로 물으면 채택된다.
+// 질문 목록과 물었음 · 채택은 **면접위원마다 따로**다(2026-11-27 사용자 결정). 말로 물어 저절로 붙는 것은 마이크를 맡은 면접위원(메인)의 목록뿐이다(audioOwner).
 // locked: 면접 AI를 쓰지 않는 면접(질문 화면). 추천은 오지 않고, 질문을 만들 때 미리 붙인 예상 꼬리 질문이 가지로 모두 보인다.
 //
 // 가져온 곳: 개발팀 interview-frontend 의 features/room/QuestionTreePane.vue 와 기존 목업(interview-mockup-2026-w53.html)의 면접 방.
@@ -23,6 +24,7 @@ const props = defineProps({
   locked: Boolean,
   readonly: Boolean,
   float: Boolean,
+  audioOwner: { type: Boolean, default: true }, // 이 단말이 마이크를 맡았는가(메인 면접위원). 아니면 말로 물어 저절로 표시되지 않는다
   pick: { type: Number, default: 0 }, // 한 번에 추천하는 꼬리 질문 수
   max: { type: Number, default: 0 }, // 질문 하나에 자동으로 추천하는 횟수
 })
@@ -148,8 +150,10 @@ watch(
       <template v-else>
         질문은 어느 순서로 물어도 됩니다. 답변이 끝나면 미리 만든 꼬리 질문과 답변에서 만든 꼬리 질문 가운데 맞는 것을 {{ pick }}개까지 그 질문 아래에 추천합니다.
         <template v-if="max">질문 하나에 최대 {{ max }}번까지 자동으로 추천합니다.</template><template v-else>이 면접은 자동 추천을 하지 않습니다. 필요하면 ‘꼬리 질문 지금 만들기’를 누릅니다.</template>
-        누르거나 숫자 키 <span class="kbd">1</span>~<span class="kbd">3</span>, 또는 말로 물으면 채택됩니다.
+        {{ ' ' }}<template v-if="audioOwner">누르거나 숫자 키 <span class="kbd">1</span>~<span class="kbd">3</span>, 또는 말로 물으면 채택됩니다.</template>
+        <template v-else>누르거나 숫자 키 <span class="kbd">1</span>~<span class="kbd">3</span>로 채택합니다. 이 단말은 마이크를 맡지 않아, 말로 물어 저절로 표시 · 채택되는 것은 마이크를 맡은 면접위원의 목록에만 붙습니다.</template>
       </template>
+      <template v-if="!float"> 질문 목록과 물었음 표시는 나만 봅니다.</template>
     </p>
   </section>
 </template>

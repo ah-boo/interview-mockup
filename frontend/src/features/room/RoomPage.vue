@@ -404,6 +404,7 @@ async function closeFloat() {
               :float="!!float"
               :pick="it.followUp.pick"
               :max="it.followUp.max"
+              :audio-owner="audioOwner"
               @toggle="(q) => toggleAsked(q).catch((e) => ui.fail(e))"
               @adopt="adopt"
               @request="requestFollowUp"
@@ -440,7 +441,7 @@ async function closeFloat() {
               <label class="mx-auto flex w-fit cursor-pointer items-center gap-2 text-[0.9rem] font-medium">
                 <input v-model="audioOwner" type="checkbox" class="h-4 w-4 accent-[rgb(var(--brand))]" />이 노트북의 마이크를 사용
               </label>
-              <p v-if="!audioOwner" class="text-[0.84rem] text-faint">다른 면접위원의 노트북이 마이크를 맡습니다. 이 화면에서는 대화와 꼬리 질문만 봅니다.</p>
+              <p v-if="!audioOwner" class="text-[0.84rem] text-faint">다른 면접위원의 노트북이 마이크를 맡습니다. 이 화면에서는 대화와 꼬리 질문 추천을 함께 보고, 내 질문의 물었음은 눌러서 표시합니다(말로 물어 저절로 표시되는 것은 마이크를 맡은 면접위원의 목록뿐입니다).</p>
             </template>
             <p class="rounded-md bg-sunken px-3 py-2 text-[0.84rem] leading-snug text-sub">
               <template v-if="canPip">시작하면 질문과 꼬리 질문이 항상 위 창으로 뜹니다. 다른 화면을 봐도 가려지지 않습니다.</template>

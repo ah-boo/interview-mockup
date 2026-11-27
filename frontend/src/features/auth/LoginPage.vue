@@ -12,8 +12,8 @@ const router = useRouter()
 
 const presets = [
   { employeeNo: 'E1001', name: '김서연', hint: '관리자 · People팀' },
-  { employeeNo: 'E1002', name: '박준호', hint: '면접위원 · SW개발' },
-  { employeeNo: 'E1003', name: '이하린', hint: '면접위원 · HW설계' },
+  { employeeNo: 'E1002', name: '박준호', hint: '면접위원 · SW개발1그룹' },
+  { employeeNo: 'E1003', name: '이하린', hint: '면접위원 · HW설계팀' },
 ]
 const employeeNo = ref('E1001')
 const busy = ref(false)
@@ -43,7 +43,7 @@ async function submit() {
         </span>
         <div>
           <h1 class="text-xl font-extrabold tracking-[-0.02em]">DS<span class="text-brand">Interview</span></h1>
-          <p class="text-[0.9rem] text-sub">면접 전 준비부터 보고서까지 한곳에서</p>
+          <p class="text-[0.9rem] text-sub">면접 전 준비부터 리포트까지 한곳에서</p>
         </div>
       </div>
 

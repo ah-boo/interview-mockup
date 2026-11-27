@@ -13,11 +13,12 @@
 //     Knox 화면을 보면서도 질문이 가려지지 않는다. 시작 · 종료는 저장하지 않는다(신입은 상태를 관리하지 않는다). 창 안에서도 지원자를 넘길 수 있다.
 //     창에는 탭이 둘이다: 질문 / 사전 리포트(2026-11-27 사용자 결정 "팝업 안에서도 사전 리포트를 함께", "탭 방식").
 //     창에서 다른 지원자로 넘어가면 사전 리포트 탭이 먼저 나온다(2026-11-27 사용자 결정 "먼저 리포트를 확인하고 질문을 확인할 수 있도록").
-// 가져오지 않은 것: 내 메모, 진행 시간, 면접일에만 시작할 수 있게 막는 것.
+//   - 면접일이 지난 조(group.locked. 면접일 다음 날부터)는 볼 수만 있다: "면접 시작"과 "질문 다시 만들기" · "처음 질문으로"가 없다(2026-11-27 사용자 결정 "면접일이 지나면 막아야").
+// 가져오지 않은 것: 내 메모, 진행 시간, 면접일 전에 시작하지 못하게 막는 것.
 // API는 명세에 없는 제안이다(api/index.js 의 myApi.newGradGroup · newGradGroupApplicant · regenerateNewGradQuestions · resetNewGradQuestions).
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, ArrowRight, Check, CornerDownRight, FileText, Flag, Info, ListChecks, PictureInPicture2, Play, RefreshCw, Sparkles, Square, Users } from 'lucide-vue-next'
+import { ArrowLeft, ArrowRight, Check, CornerDownRight, FileText, Flag, Info, ListChecks, Lock, PictureInPicture2, Play, RefreshCw, Sparkles, Square, Users } from 'lucide-vue-next'
 import BriefCard from '@/components/BriefCard.vue'
 import RegenerateDialog from './RegenerateDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -117,7 +118,9 @@ const touched = (no) => Object.keys(asked).some((k) => k.startsWith(`${no}:`) &&
 
 // ---- 질문 다시 만들기(내 화면에만) ----
 const regen = computed(() => interview.value?.regen || null)
-const canRegen = computed(() => !!interview.value?.agent?.enabled && !loadingDetail.value)
+// 면접일이 지난 조: 볼 수만 있다
+const closed = computed(() => !!group.value?.locked)
+const canRegen = computed(() => !!interview.value?.agent?.enabled && !loadingDetail.value && !closed.value)
 // 그 지원자 · 그 면접 종류의 물었음 표시를 지운다(질문이 바뀌었으므로)
 function clearAsked() {
   const head = `${currentNo.value}:${interview.value.agent.id}-`
@@ -220,6 +223,7 @@ async function finish() {
             <button type="button" class="btn" @click="float ? closeFloat() : openFloat()"><PictureInPicture2 :size="16" />{{ float ? '질문 창 되돌리기' : '질문 창 띄우기' }}</button>
             <button type="button" class="btn" @click="end"><Square :size="15" />면접 종료</button>
           </template>
+          <span v-else-if="closed" class="flex items-center gap-1.5 text-[0.9rem] font-semibold text-faint"><Lock :size="15" />면접일이 지나 볼 수만 있습니다</span>
           <button v-else type="button" class="btn btn-primary" :disabled="!applicants.length" title="시작하면 질문과 꼬리 질문이 다른 화면 위에 늘 떠 있는 작은 창으로 뜹니다" @click="start"><Play :size="16" />면접 시작</button>
         </div>
       </div>
@@ -288,7 +292,7 @@ async function finish() {
               <span class="ml-auto text-[0.88rem] tabular-nums text-faint">물은 것 {{ askedCount }} / {{ questions.length }}<template v-if="followCount"> · 꼬리 질문 {{ followCount }}</template></span>
               <!-- "남은 것만"과 "질문 다시 만들기"는 본문에만 둔다. 질문 창에는 없다(2026-11-27 사용자 지시) -->
               <button v-if="!float" type="button" class="btn btn-sm" :aria-pressed="remainOnly" :class="remainOnly ? 'border-brand text-brand' : ''" :disabled="!questions.length" @click="remainOnly = !remainOnly">남은 것만</button>
-              <button v-if="!float" type="button" class="btn btn-sm" :disabled="!canRegen || regenBusy" title="페르소나와 이유를 골라 이 지원자의 질문을 다시 만듭니다" @click="regenOpen = true"><RefreshCw :size="15" />질문 다시 만들기</button>
+              <button v-if="!float && !closed" type="button" class="btn btn-sm" :disabled="!canRegen || regenBusy" title="페르소나와 이유를 골라 이 지원자의 질문을 다시 만듭니다" @click="regenOpen = true"><RefreshCw :size="15" />질문 다시 만들기</button>
             </div>
 
             <div v-if="loadingDetail || !detail" class="space-y-2 p-4"><div v-for="n in 4" :key="n" class="h-16 animate-pulse rounded-md bg-sunken" /></div>
@@ -298,7 +302,7 @@ async function finish() {
                 <span class="badge" :class="`tone-${regen.personaTone}`">{{ regen.personaName || '페르소나 없이' }}</span>
                 <span v-if="reasonText(regen)" class="min-w-0 text-sub">이유: {{ reasonText(regen) }}</span>
                 <span class="tabular-nums text-faint">{{ mdhm(regen.at) }}<template v-if="regen.round > 1"> · {{ regen.round }}번째</template></span>
-                <button type="button" class="btn btn-sm ml-auto" :disabled="regenBusy" @click="resetQuestions">처음 질문으로</button>
+                <button v-if="!closed" type="button" class="btn btn-sm ml-auto" :disabled="regenBusy" @click="resetQuestions">처음 질문으로</button>
               </div>
               <p v-if="interview?.agent" class="border-b border-line px-4 py-2 text-[0.82rem] text-faint">{{ agentLabel(interview.agent) }} 에이전트의 질문 유형으로 {{ regen ? '다시 만든 질문입니다. 같은 조의 다른 면접위원에게는 처음 질문이 보입니다' : '미리 만든 질문입니다' }}<template v-if="!regen && interview.defaultPersona"> · 에이전트의 기본 페르소나 ‘{{ interview.defaultPersona.name }}’의 말투입니다</template></p>
               <EmptyState v-if="!interview?.agent" title="맞는 에이전트가 없습니다" hint="이 지원자의 유형과 면접 종류에 맞는 에이전트를 찾지 못했습니다.">

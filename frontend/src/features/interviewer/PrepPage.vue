@@ -1,37 +1,40 @@
 <script setup>
-// 면접위원 > 경력 > 사전 리포트(면접 전): 지원자의 사전 리포트를 읽고, 내 페르소나를 고르고, 준비된 질문과 예상 꼬리 질문을 본다.
+// 면접위원 > 경력 > 사전 리포트(면접 전): 지원자의 사전 리포트를 읽고, 준비된 질문과 예상 꼬리 질문을 본다. 필요하면 질문을 다시 만든다.
 // 가져온 곳: 기존 목업(interview-mockup-2026-w53.html)의 면접 준비 = 사전 리포트 화면(면접 페르소나, 사전 리포트, 준비된 질문). 개발팀 원본 features/interview/PrepPage.vue 의 구성.
 // 바꾼 것:
-//   - 페르소나는 면접 하나에 하나가 아니라 **면접위원마다 따로** 고른다(4차 미팅: 한 면접에 여러 페르소나, 면접위원 개인 화면에 각자의 페르소나).
-//     그래서 내가 골라도 다른 면접위원의 질문은 바뀌지 않고, "다른 면접관에게 질문이 바뀌었다는 안내"도 없다. 추천 페르소나는 없다(에이전트에 추천이 없다).
-//   - 질문 다시 만들기 · 리포트 다시 만들기 · "기본 질문으로 되돌리기"를 넣지 않았다. 페르소나를 풀면 기본 질문으로 돌아간다.
-//   - 지원서 팝업(이름을 누르면 지원서)이 없다. 사전 리포트의 "이력"에 지원자 정보를 줄여 보여 준다.
-// API는 명세에 없는 제안이다(api/index.js 의 myApi.experiencedInterview · setMyPersona).
+//   - "내 페르소나" 카드를 뺐다(2026-11-27 사용자 결정). 대신 신입 조 면접과 같이 **"질문 다시 만들기"**로 페르소나를 고르고 이유를 고르거나 적어 질문을 다시 만든다(RegenerateDialog.vue).
+//     다시 만든 질문은 내 화면에만 적용되고(면접위원마다 따로. 4차 미팅: 한 면접에 여러 페르소나), "처음 질문으로" 되돌릴 수 있다. 면접 방에도 내가 다시 만든 질문이 나온다.
+//     다시 만들지 않았으면 에이전트의 기본 페르소나 말투로 보인다. 면접이 시작되면 다시 만들 수 없다.
+//   - 리포트 다시 만들기가 없다. 지원서 팝업(이름을 누르면 지원서)이 없다. 사전 리포트의 "이력"에 지원자 정보를 줄여 보여 준다.
+// API는 명세에 없는 제안이다(api/index.js 의 myApi.experiencedInterview · regenerateExperiencedQuestions · resetExperiencedQuestions).
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Drama, FileText, Info, ListChecks, Lock, Mic } from 'lucide-vue-next'
+import { FileText, Info, ListChecks, Lock, Mic, RefreshCw, Sparkles } from 'lucide-vue-next'
 import InterviewHead from './InterviewHead.vue'
+import RegenerateDialog from './RegenerateDialog.vue'
 import BriefCard from '@/components/BriefCard.vue'
 import CardHead from '@/components/CardHead.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import PreparedQuestionList from '@/components/PreparedQuestionList.vue'
 import { myApi, personaApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
-import { APPLICANT_TYPE, agentLabel, labelOf } from '@/lib/labels.js'
+import { mdhm } from '@/lib/format.js'
+import { APPLICANT_TYPE, INTERVIEW_TYPE, REGEN_REASON, agentLabel, labelOf } from '@/lib/labels.js'
 
 const props = defineProps({ id: { type: String, required: true } })
 const router = useRouter()
 const ui = useUi()
 const it = ref(null)
-const personas = ref([]) // 사용 중인 페르소나
-const busy = ref(false)
+const personas = ref([]) // 사용 중인 페르소나(질문 다시 만들기 팝업에서 고른다)
+const regenOpen = ref(false)
+const regenBusy = ref(false)
 
 async function init() {
   it.value = null
   try {
-    const [detail, list] = await Promise.all([myApi.experiencedInterview(props.id), personaApi.list()])
-    it.value = detail
-    personas.value = list.items.filter((p) => p.enabled)
+    it.value = await myApi.experiencedInterview(props.id)
+    // 페르소나 목록은 다시 만들기 팝업에서만 쓴다. 못 읽어도 화면은 그대로 쓴다
+    personaApi.list().then((r) => (personas.value = r.items.filter((p) => p.enabled))).catch(() => {})
   } catch (e) {
     // 내가 면접위원인 면접이 아니면 목록으로 돌아간다
     ui.fail(e)
@@ -41,19 +44,32 @@ async function init() {
 onMounted(init)
 watch(() => props.id, init)
 
-const mine = computed(() => personas.value.find((p) => p.id === it.value?.myPersonaId) || null)
-// 고를 수 있는 것: 맨 앞에 "기본 질문"(페르소나 없이), 이어서 사용 중인 페르소나
-const options = computed(() => [{ id: null, name: '기본 질문', tone: 'neutral', description: '페르소나 없이, 에이전트가 만든 질문 그대로 봅니다.', note: '' }, ...personas.value.map((p) => ({ ...p, note: `질문 ${p.questionType} · 꼬리 질문 ${p.followUpType}` }))])
-async function choose(o) {
-  if (busy.value || it.value.personaLocked || o.id === it.value.myPersonaId) return
-  busy.value = true
+// ---- 질문 다시 만들기(내 화면에만) ----
+const regen = computed(() => it.value?.regen || null)
+const canRegen = computed(() => !!it.value?.agent?.enabled && !it.value.regenLocked)
+const reasonText = (r) => [...r.reasons.map((k) => labelOf(REGEN_REASON, k)), ...(r.note ? [`“${r.note}”`] : [])].join(', ')
+async function regenerate(payload) {
+  regenBusy.value = true
   try {
-    it.value = await myApi.setMyPersona(props.id, o.id)
-    ui.toast(o.id ? `내 페르소나를 ‘${o.name}’(으)로 골랐습니다. 준비된 질문 ${it.value.questions.length}개의 표현이 내 화면에서 바뀝니다.` : '페르소나를 풀고 기본 질문으로 돌아갔습니다.', 'ok')
+    it.value = await myApi.regenerateExperiencedQuestions(props.id, payload)
+    regenOpen.value = false
+    ui.toast(`${it.value.applicant.name} 지원자의 ${labelOf(INTERVIEW_TYPE, it.value.interviewType)} 질문 ${it.value.questions.length}개를 다시 만들었습니다.`, 'ok')
   } catch (e) {
     ui.fail(e)
   } finally {
-    busy.value = false
+    regenBusy.value = false
+  }
+}
+async function resetQuestions() {
+  if (regenBusy.value) return
+  regenBusy.value = true
+  try {
+    it.value = await myApi.resetExperiencedQuestions(props.id)
+    ui.toast('처음 질문으로 돌아갔습니다.', 'ok')
+  } catch (e) {
+    ui.fail(e)
+  } finally {
+    regenBusy.value = false
   }
 }
 </script>
@@ -72,46 +88,42 @@ async function choose(o) {
       <div class="grid items-start gap-4 lg:grid-cols-[380px_minmax(0,1fr)]">
         <BriefCard :name="it.applicant.name" :badge="labelOf(APPLICANT_TYPE, it.applicant.applicantType)" :sub="`${it.applicant.applicantId} · ${it.applicant.applyDeptName}`" :brief="it.brief" ready />
 
-        <div class="min-w-0 space-y-4">
-          <!-- 내 페르소나 -->
-          <section class="card">
-            <CardHead :icon="Drama" title="내 페르소나"><span class="text-[0.82rem] text-faint">면접위원마다 따로 고릅니다</span></CardHead>
-            <div class="space-y-3 p-4">
-              <p class="text-[0.86rem] leading-relaxed text-sub">고르면 준비된 질문의 표현이 내 화면에서만 바뀝니다. 같은 면접의 다른 면접위원은 각자 고릅니다.<template v-if="it.agentPersona"> 고르지 않으면 이 면접의 에이전트가 정한 기본 페르소나 ‘{{ it.agentPersona.name }}’(으)로 보입니다.</template></p>
-              <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-3" role="radiogroup" aria-label="내 페르소나">
-                <button v-for="o in options" :key="o.id ?? 'none'" type="button" role="radio" :aria-checked="o.id === it.myPersonaId" :disabled="busy || it.personaLocked" class="rounded-md border p-3 text-left transition-colors disabled:cursor-not-allowed" :class="[o.id === it.myPersonaId ? 'border-brand bg-brand-soft' : 'border-line hover:bg-sunken', it.personaLocked && o.id !== it.myPersonaId ? 'opacity-60' : '']" @click="choose(o)">
-                  <span class="flex items-center justify-between gap-2"><span class="badge" :class="`tone-${o.tone}`">{{ o.name }}</span><span v-if="o.id === it.myPersonaId" class="text-[0.78rem] font-semibold text-brand">{{ it.personaFrom === 'AGENT' ? '에이전트 기본' : '선택됨' }}</span><span v-else-if="o.id && o.id === it.agentPersona?.id" class="text-[0.78rem] text-faint">에이전트 기본</span></span>
-                  <span class="mt-1.5 block text-[0.84rem] leading-snug text-sub">{{ o.description }}</span>
-                  <span v-if="o.note" class="mt-1 block text-[0.8rem] leading-snug text-faint">{{ o.note }}</span>
-                </button>
-              </div>
-              <p v-if="it.personaLocked" class="flex items-center gap-1.5 text-[0.82rem] text-faint"><Lock :size="13" />면접이 시작된 뒤에는 페르소나를 바꿀 수 없습니다.</p>
-              <p v-else class="text-[0.78rem] leading-snug text-faint">페르소나는 질문의 표현만 바꿉니다. 금지 질문 검사와 리포트 항목은 모든 페르소나에서 같습니다. 면접을 시작하면 바꿀 수 없습니다.</p>
-            </div>
-          </section>
-
-          <!-- 준비된 질문 -->
-          <section class="card">
-            <CardHead :icon="ListChecks" title="준비된 질문"><span class="text-[0.86rem] tabular-nums text-faint">{{ it.questions.length }}개</span></CardHead>
-            <p v-if="it.agent" class="border-b border-line px-4 py-2 text-[0.82rem] text-faint">{{ agentLabel(it.agent) }} 에이전트의 질문 유형으로 미리 만든 질문입니다<template v-if="mine"> · ‘{{ mine.name }}’ 페르소나의 표현</template></p>
-            <EmptyState v-if="!it.agent" title="맞는 에이전트가 없습니다" hint="이 지원자의 유형과 면접 종류에 맞는 에이전트를 찾지 못했습니다.">
-              <template #icon><ListChecks :size="22" /></template>
-            </EmptyState>
-            <EmptyState v-else-if="!it.agent.enabled" title="이 에이전트는 사용하지 않습니다" hint="에이전트의 사용 여부가 N이라 질문을 만들지 않았습니다.">
-              <template #icon><ListChecks :size="22" /></template>
-            </EmptyState>
-            <EmptyState v-else-if="!it.questions.length" title="미리 만든 질문이 없습니다" :hint="it.questionNote || '에이전트에 사용 중인 질문 유형이 없어 질문을 만들지 못했습니다.'">
-              <template #icon><ListChecks :size="22" /></template>
-            </EmptyState>
-            <PreparedQuestionList v-else :questions="it.questions" />
-            <p v-if="it.questions.length" class="flex gap-2 border-t border-line px-4 py-2.5 text-[0.8rem] leading-snug text-faint">
-              <Info :size="14" class="mt-0.5 shrink-0" />
-              <span v-if="it.agent?.liveEnabled">가지는 질문을 만들 때 미리 붙인 예상 꼬리 질문입니다. 면접 중에는 답변을 듣고 실시간 꼬리 질문을 따로 추천합니다(면접 방).</span>
-              <span v-else>가지는 질문을 만들 때 미리 붙인 예상 꼬리 질문입니다. 이 면접의 에이전트는 면접 AI 사용 여부가 N이라, 녹음과 실시간 꼬리 질문 추천 없이 이 질문들로 면접합니다. 면접 뒤 AI 리포트도 만들지 않습니다.</span>
-            </p>
-          </section>
-        </div>
+        <!-- 준비된 질문 -->
+        <section class="card min-w-0">
+          <CardHead :icon="ListChecks" title="준비된 질문">
+            <span class="flex items-center gap-3">
+              <span class="text-[0.86rem] tabular-nums text-faint">{{ it.questions.length }}개</span>
+              <button v-if="!it.regenLocked" type="button" class="btn btn-sm" :disabled="!canRegen || regenBusy" title="페르소나와 이유를 골라 이 면접의 질문을 다시 만듭니다" @click="regenOpen = true"><RefreshCw :size="15" />질문 다시 만들기</button>
+            </span>
+          </CardHead>
+          <div v-if="regen" class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-brand-soft/50 px-4 py-2.5 text-[0.86rem]">
+            <span class="flex items-center gap-1.5 font-semibold text-brand-ink"><Sparkles :size="15" />내가 다시 만든 질문입니다</span>
+            <span class="badge" :class="`tone-${regen.personaTone}`">{{ regen.personaName || '페르소나 없이' }}</span>
+            <span v-if="reasonText(regen)" class="min-w-0 text-sub">이유: {{ reasonText(regen) }}</span>
+            <span class="tabular-nums text-faint">{{ mdhm(regen.at) }}<template v-if="regen.round > 1"> · {{ regen.round }}번째</template></span>
+            <button v-if="!it.regenLocked" type="button" class="btn btn-sm ml-auto" :disabled="regenBusy" @click="resetQuestions">처음 질문으로</button>
+          </div>
+          <p v-if="it.agent" class="border-b border-line px-4 py-2 text-[0.82rem] text-faint">{{ agentLabel(it.agent) }} 에이전트의 질문 유형으로 {{ regen ? '다시 만든 질문입니다. 같은 면접의 다른 면접위원에게는 처음 질문이 보입니다' : '미리 만든 질문입니다' }}<template v-if="!regen && it.defaultPersona"> · 에이전트의 기본 페르소나 ‘{{ it.defaultPersona.name }}’의 말투입니다</template></p>
+          <EmptyState v-if="!it.agent" title="맞는 에이전트가 없습니다" hint="이 지원자의 유형과 면접 종류에 맞는 에이전트를 찾지 못했습니다.">
+            <template #icon><ListChecks :size="22" /></template>
+          </EmptyState>
+          <EmptyState v-else-if="!it.agent.enabled" title="이 에이전트는 사용하지 않습니다" hint="에이전트의 사용 여부가 N이라 질문을 만들지 않았습니다.">
+            <template #icon><ListChecks :size="22" /></template>
+          </EmptyState>
+          <EmptyState v-else-if="!it.questions.length" title="미리 만든 질문이 없습니다" :hint="it.questionNote || '에이전트에 사용 중인 질문 유형이 없어 질문을 만들지 못했습니다.'">
+            <template #icon><ListChecks :size="22" /></template>
+          </EmptyState>
+          <PreparedQuestionList v-else :questions="it.questions" />
+          <p v-if="it.questions.length" class="flex gap-2 border-t border-line px-4 py-2.5 text-[0.8rem] leading-snug text-faint">
+            <Info :size="14" class="mt-0.5 shrink-0" />
+            <span v-if="it.agent?.liveEnabled">가지는 질문을 만들 때 미리 붙인 예상 꼬리 질문입니다. 면접 중에는 답변을 듣고 실시간 꼬리 질문을 따로 추천합니다(면접 방).</span>
+            <span v-else>가지는 질문을 만들 때 미리 붙인 예상 꼬리 질문입니다. 이 면접의 에이전트는 면접 AI 사용 여부가 N이라, 녹음과 실시간 꼬리 질문 추천 없이 이 질문들로 면접합니다. 면접 뒤 AI 리포트도 만들지 않습니다.</span>
+          </p>
+          <p v-if="it.regenLocked" class="flex items-center gap-1.5 border-t border-line px-4 py-2.5 text-[0.8rem] text-faint"><Lock :size="13" class="shrink-0" />면접이 시작된 뒤에는 질문을 다시 만들 수 없습니다.</p>
+        </section>
       </div>
     </template>
+
+    <RegenerateDialog v-if="regenOpen" :applicant-name="it.applicant.name" :interview-label="labelOf(INTERVIEW_TYPE, it.interviewType)" :count="it.questions.length" :personas="personas" :persona-id="regen ? regen.personaId : it.defaultPersona?.id ?? null" others="같은 면접의" :busy="regenBusy" @submit="regenerate" @close="regenOpen = false" />
   </div>
 </template>
