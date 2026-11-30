@@ -78,7 +78,7 @@ d.cover({ title: 'AI 면접 지원 플랫폼 최종 기획서', subtitle: '완�
     const g = 0.15, w = (XW - 2 * g) / 3;
     st.forEach(([v, k], i) => d.box(s, X0 + i * (w + g), TOP + 2.35, w, 0.95, C.navyL, C.navyB,
       [{ text: v, options: { fontSize: 15, bold: true, color: C.navy, breakLine: true } }, ...d.lines([k], { fs: 10, color: C.sub })], { raw: { align: 'center', valign: 'middle' } }));
-    d.text(s, '면접위원 수는 조 · 면접마다 제한 없음 (4차 미팅 2.2 "인원은 유동적으로 설계")', X0, TOP + 3.45, XW, 0.3, { fs: 10.5, color: C.ink });
+    d.text(s, '면접위원 수는 조 · 면접마다 제한 없음 (인원은 유동적으로 설계)', X0, TOP + 3.45, XW, 0.3, { fs: 10.5, color: C.ink });
     d.text(s, '미정: 면접위원 · 관리자 수, 경력의 사업부 단위 권한 (권한 레이어 수령 후)', X0, TOP + 3.78, XW, 0.3, { fs: 9.5, color: C.sub });
   }
 })();

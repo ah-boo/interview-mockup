@@ -9,17 +9,17 @@ d.cover({ title: '미리 보기', subtitle: '', date: '' });
   const leg = [['관리자 (채용 담당자)', 'gold'], ['시스템 자동 처리', 'navy'], ['면접위원', 'iv']];
   leg.forEach(([t, tone], i) => {
     const x = X0 + i * 2.6;
-    d.box(s, x, TOP + 0.08, 0.32, 0.24, C[tone], C[tone], null, { r: 0.04 });
-    d.text(s, t, x + 0.42, TOP + 0.05, 2.1, 0.3, { fs: 10.5 });
+    d.box(s, x, TOP + 0.06, 0.42, 0.28, C[tone + 'L'], C[tone + 'B'], null, { r: 0.04 });
+    d.text(s, t, x + 0.52, TOP + 0.05, 2.1, 0.3, { fs: 10.5, bold: true, color: C[tone] });
   });
   const lw = 1.1, sx = X0 + lw + 0.15, avail = XW - lw - 0.15, g = 0.22;
   const lanes = [
     ['신입', [['gold', ['지원자 엑셀', '업로드']], ['gold', ['일정 엑셀', '업로드']], ['navy', ['조 · 면접위원', '권한 생성']], ['navy', ['(야간 배치)', '사전 리포트 ·', '질문 생성']], ['gold', ['결과 확인 ·', '실패만 다시', '만들기']], ['iv', ['조 면접']]]],
-    ['경력', [['gold', ['채용 시스템', '연동']], ['navy', ['첨부파일', '텍스트 추출']], ['navy', ['사전 리포트', '· 질문', '생성']], ['iv', ['면접 전 확인', '· 다시', '만들기']], ['iv', ['면접 방', '(Knox 미팅)'], ['실시간 STT ·', '꼬리 질문 추천']], ['navy', ['AI 리포트', '(평가 지원)', '· 메일']], ['gold', ['발송 상태', '확인']]]],
+    ['경력', [['gold', ['지원자 정보', '가져오기'], ['채용 시스템 연동']], ['navy', ['첨부파일', '텍스트 추출']], ['navy', ['사전 리포트', '· 질문', '생성']], ['iv', ['면접 전 확인', '· 다시', '만들기']], ['iv', ['면접 방', '(Knox 미팅)'], ['실시간 STT ·', '꼬리 질문 추천']], ['navy', ['AI 리포트', '(평가 지원)', '· 메일']], ['gold', ['발송 상태', '확인']]]],
   ];
   lanes.forEach(([name, steps], li) => {
     const y = TOP + 0.6 + li * 2.0, h = 1.7;
-    d.box(s, X0, y, lw, h, C.ink, C.ink, name, { color: C.white, bold: true, fs: 14 });
+    d.box(s, X0, y, lw, h, C.navy, C.navy, name, { color: C.white, bold: true, fs: 14 });
     const n = steps.length, w = (avail - (n - 1) * g) / n;
     steps.forEach(([tone, ls, note], i) => {
       const x = sx + i * (w + g);
@@ -29,9 +29,9 @@ d.cover({ title: '미리 보기', subtitle: '', date: '' });
       if (i < n - 1) d.arrow(s, x + w + 0.02, y + h / 2, x + w + g - 0.02, y + h / 2);
     });
   });
-  d.box(s, X0, TOP + 4.6, XW, 0.55, C.goldL, C.goldB,
-    [{ text: '담당자가 손대는 단계(노란 칸): ', options: { bold: true, fontSize: 11, color: C.gold } },
-     { text: '신입 3개 · 경력 2개. 나머지는 시스템과 면접위원이 이어 받음', options: { fontSize: 11, color: C.ink } }],
-    { raw: { align: 'left', valign: 'middle' }, m: 10 });
+  // 5페이지(사용자)와 같은 마무리: 상자 대신 아래 한 줄 글 (2026-11-30 사용자 지시 "5페이지랑 디자인 맞추자")
+  s.addText([{ text: '담당자가 손대는 단계(노란 칸): ', options: { bold: true, fontSize: 10.5, color: C.gold } },
+    { text: '신입 3개 · 경력 2개. 나머지는 시스템과 면접위원이 이어 받음', options: { fontSize: 10.5, color: C.ink } }],
+    { x: X0, y: TOP + 4.6, w: XW, h: 0.3, margin: 0, valign: 'middle', isTextBox: true });
 }
 d.save();

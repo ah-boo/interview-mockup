@@ -39,7 +39,7 @@ d.cover({ title: '미리 보기', subtitle: '', date: '' });
   };
   col(admin, X0, aw, 'gold');
   col(iv, X0 + aw + 0.25, iw, 'iv');
-  d.text(s, '탭은 주소의 ?tab= 에 남김. 면접 AI 사용 여부가 N인 에이전트는 꼬리 질문 추천 · 리포트 작성 탭이 없음', X0, top + 3.35, XW, 0.3, { fs: 9.5, color: C.sub });
+  d.text(s, '면접 AI 사용 여부가 N인 에이전트는 꼬리 질문 추천 · 리포트 작성 탭이 없음', X0, top + 3.35, XW, 0.3, { fs: 9.5, color: C.sub });
 }
 
 // 5-2 관리자 기능
