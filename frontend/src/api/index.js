@@ -98,22 +98,25 @@ export const experiencedApi = {
 // 신입: 지원자 파일 8개(테이블마다 하나)와 면접 일정 파일 2개(지원자 · 면접위원). API 명세에 아직 없는 제안이다(docs/dev-reference-v2.md 18절).
 export const newGradApi = {
   applicantFiles: () => http.get('/new-grad/applicant-files'),
-  uploadApplicantFile: (table, file) => http.upload('/new-grad/applicant-files', fileForm({ table }, file)),
+  // applicantType(선택. OPEN · INTERN · SCHOLARSHIP): 주면 그 유형의 줄만 바뀐다. 없으면 그 칸을 보내지 않고, 그 정보의 줄 전체가 바뀐다. 답에 applicantType · keptOtherRows(다른 유형이라 그대로 둔 앞 줄 수)
+  uploadApplicantFile: (table, file, applicantType) => http.upload('/new-grad/applicant-files', fileForm(applicantType ? { table, applicantType } : { table }, file)),
   applicants: (params) => http.get('/new-grad/applicants', params), // { q, applicantType, questionState(CHECK 면 확인이 필요한 지원자만), page, size } → 줄마다 questions[] · questionState, 응답에 questionSummary
   applicant: (applicantNo) => http.get(`/new-grad/applicants/${applicantNo}`), // 지원자 팝업: { applicant, brief, interviews[면접 종류마다 생성 결과와 질문], questionState }
   // 그 지원자의 질문을 다시 만든다. interviewType 을 주면 그 면접 종류(정상이어도), 안 주면 확인이 필요한 면접 종류 모두. 답은 applicant 와 같은 모양
   regenerateQuestions: (applicantNo, interviewType) => http.post(`/new-grad/applicants/${applicantNo}/questions/regenerate`, interviewType ? { interviewType } : {}),
-  regenerateCheckQuestions: () => http.post('/new-grad/questions/regenerate-check'), // 확인이 필요한 지원자 모두 → { applicants, sets }
+  regenerateCheckQuestions: (startAt) => http.post('/new-grad/questions/regenerate-check', startAt ? { startAt } : undefined), // 확인이 필요한 지원자 모두 → { applicants, sets, startAt }. startAt("HH:mm")을 주면 그 시각으로 예약한다
+  regeneratePlan: () => http.get('/new-grad/questions/regenerate-plan'), // 예약한 "모두 다시 만들기" → { startAt, requestedAt, requestedBy }(없으면 모두 null)
+  cancelRegeneratePlan: () => http.del('/new-grad/questions/regenerate-plan'),
   // 면접 질문 엑셀 내려받기(정상으로 만들어진 질문만, 한 줄에 질문 하나). { date(없으면 전체), interviewTypes('PERSONALITY,JOB'), followUps('Y'|'N'), countOnly('Y' 면 줄 없이 수만) }
   // → { date, days[{ date, applicants }], applicants, questions, excluded{ check, running, other }, fileName, sheetName, columns, rows, widths }. 목업은 줄을 받아 화면에서 엑셀 파일로 만든다(실제로는 서버가 파일을 준다)
   questionExport: (params) => http.get('/new-grad/questions/export', params),
   scheduleFiles: () => http.get('/new-grad/schedule-files'),
-  uploadScheduleFile: (kind, file) => http.upload('/new-grad/schedule-files', fileForm({ kind }, file)),
+  uploadScheduleFile: (kind, file, applicantType) => http.upload('/new-grad/schedule-files', fileForm(applicantType ? { kind, applicantType } : { kind }, file)),
   schedule: () => http.get('/new-grad/schedule'), // { items[조: groupCode, date, locked(면접일이 지나 고칠 수 없는가), applicants, interviewers], unassigned[조가 없는 지원자], summary }
   // 면접 일정을 화면에서 고치기(면접일이 지난 조는 409 SCHEDULE_LOCKED)
   scheduleMembers: (q, groupCode) => http.get('/new-grad/schedule/members', { q, groupCode }), // 넣을 면접위원 찾기 → { items[{ employeeNo, name, department, knoxId, sameDay[같은 날 들어 있는 다른 조] }] }
   scheduleApplicants: (q, groupCode) => http.get('/new-grad/schedule/applicants', { q, groupCode }), // 넣을 지원자 찾기 → { items[{ applicantNo, name, jobCategory, …, groupCode(지금 조 | null), order, locked }] }
-  saveScheduleGroup: (groupCode, body) => http.put(`/new-grad/schedule/groups/${encodeURIComponent(groupCode)}`, body), // { interviewers[{ employeeNo }], applicants[접수번호] } → 고친 조
+  saveScheduleGroup: (groupCode, body) => http.put(`/new-grad/schedule/groups/${encodeURIComponent(groupCode)}`, body), // { version(schedule 에서 읽은 값), interviewers[{ employeeNo }], applicants[접수번호] } → 고친 조. 그 사이에 다른 사람이 고쳤으면 409 SCHEDULE_CHANGED
   // 엑셀 내려받기: 올리는 양식과 같은 열. date 가 없으면 전체. 목업은 줄({ files[{ kind, fileName, columns, rows }] })을 받아 화면에서 엑셀 파일로 만든다(실제로는 서버가 파일을 준다)
   scheduleExport: (date) => http.get('/new-grad/schedule/export', date ? { date } : {}),
 }
@@ -134,10 +137,9 @@ export const adminApi = {
   setRole: (id, role) => http.patch(`/admin/users/${id}`, { role }),
 }
 
-// 시스템 관리 > AI 모델(화면 시안. 명세에 아직 없다). ADMIN 전용
+// 시스템 관리 > AI 모델(보기 전용. API 명세 13장, 제안). ADMIN 전용
 export const modelApi = {
-  get: () => http.get('/admin/models'), // { models, tasks, history }
-  assign: (taskKey, modelId) => http.put(`/admin/models/tasks/${taskKey}`, { modelId }),
+  get: () => http.get('/admin/models'), // { checkedAt, agentStatus, items[{ role, kind, model, impl, fake, status }] }
 }
 
 // 시스템 관리 > 질문 은행. agentId 는 명세에 없는 제안 값
@@ -165,4 +167,6 @@ export const myApi = {
 // 시스템 상태(API 명세 2.13)
 export const systemApi = {
   status: () => http.get('/system/status'),
+  // 저녁 자동 생성의 상태(관리자만). { enabled, start, end, parallel, inWindow, pending, active, pausedAfterFailure, window{ from, to, succeeded, failed, running } }
+  nightBatch: () => http.get('/admin/night-batch'),
 }

@@ -153,16 +153,20 @@ export const MODEL_KIND = {
   LLM: { label: 'LLM' },
   STT: { label: '음성 인식' },
 }
-export const MODEL_TASK_GROUP = {
-  REALTIME: { label: '면접 중(빠른 응답이 필요한 작업)' },
-  QUALITY: { label: '면접 전 · 후(품질이 중요한 작업)' },
-  STT: { label: '음성 인식' },
+// 모델을 쓰는 역할(서버의 role. Agent 설정의 역할 이름과 같다)
+export const MODEL_ROLE = {
+  'llm.fast': { label: '면접 중의 빠른 작업', desc: '문장 다듬기 · 화자 구분 · 꼬리 질문 추천' },
+  'llm.quality': { label: '면접 전 · 후의 작업', desc: '사전 리포트와 질문 · AI 리포트' },
+  'stt.live': { label: '면접 중 받아 적기', desc: '면접 중의 말을 글로 옮긴다' },
+  'stt.post': { label: '면접 뒤 다시 받아 적기', desc: '면접이 끝나면 전체 음성을 다시 글로 옮긴다' },
 }
 // AI 리포트를 만들지 않는 까닭(서버의 skipReason). short 는 목록에 쓰는 짧은 글
 export const REPORT_SKIP = {
   LIVE_OFF: { label: '이 면접의 에이전트는 면접 AI 사용 여부가 N이라 녹음을 하지 않습니다.', short: '면접 AI 사용 여부 N' },
   AGENT_OFF: { label: '이 면접의 에이전트는 사용 여부가 N입니다.', short: '에이전트 사용 여부 N' },
   NO_AGENT: { label: '이 지원자의 유형과 면접 종류에 맞는 에이전트가 없습니다.', short: '맞는 에이전트 없음' },
+  // 백엔드가 주는 값: 메일을 보내는 기능이 아직 연결되지 않았다(리포트는 만들어진다)
+  MAIL_OFF: { label: '메일 발송 기능이 아직 연결되지 않았습니다.', short: '메일 기능 없음' },
 }
 // 질문 유형의 대상 조건을 잇는 방식. join 은 조건 사이에 적는 말
 export const CONDITION_MODE = {

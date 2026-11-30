@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { useUi } from '@/stores/ui.js'
 import { usePolling } from '@/lib/poll.js'
+import { mdhm } from '@/lib/format.js'
 
 /**
  * 지원자 · 질문 탭의 "질문 확인"에 드는 움직임을 한데 모은 것. 신입 · 경력 탭이 같이 쓴다(서로의 파일을 가져오지 않으려고 lib 에 둔다).
@@ -25,7 +26,11 @@ export function useQuestionCheck({ list, loadList, idOf, api }) {
   const fail = (e) => ui.fail(e)
   async function refresh() {
     await loadList()
-    if (openId.value) detail.value = await api.detail(openId.value)
+    const id = openId.value
+    if (!id) return
+    const d = await api.detail(id)
+    // 기다리는 동안 다른 지원자로 넘겼으면 늦게 온 답으로 덮지 않는다
+    if (openId.value === id) detail.value = d
   }
 
   // 만드는 중 · 추출 중이 끝나면 한 번씩 알린다
@@ -42,7 +47,9 @@ export function useQuestionCheck({ list, loadList, idOf, api }) {
     was.extract = x
   }, { interval: 1500, when: () => was.question || was.extract || questionRunning() || extractRunning() })
 
-  async function run(fn, kind = 'question') {
+  // kind: 끝났을 때 "다 만들었습니다"를 알릴 것('question' | 'extract'). 접수만 하고 돌지 않는 일(예약)은 'none'.
+  // rethrow: 실패를 알린 뒤 부른 쪽에도 던진다(창을 닫지 않게)
+  async function run(fn, kind = 'question', rethrow = false) {
     if (busy.value) return
     busy.value = true
     try {
@@ -51,6 +58,7 @@ export function useQuestionCheck({ list, loadList, idOf, api }) {
       await refresh()
     } catch (e) {
       fail(e)
+      if (rethrow) throw e
     } finally {
       busy.value = false
     }
@@ -60,19 +68,27 @@ export function useQuestionCheck({ list, loadList, idOf, api }) {
     await api.regenerate(idOf(a))
     ui.toast(`${a.name} 지원자의 질문과 사전 리포트를 다시 만들기 시작했습니다.`)
   })
-  /** 팝업의 "질문 다시 만들기": 보고 있는 면접 종류(정상이어도) */
+  /** 팝업의 "질문 다시 만들기": 보고 있는 면접 종류(정상이어도). 배열로 주면 그 면접 종류들을 차례로 접수한다(처음 만들 때 질문이 없는 다른 면접 종류도 같이) */
   const regenerateOne = (interviewType) => run(async () => {
-    detail.value = await api.regenerate(openId.value, interviewType)
+    const id = openId.value
+    for (const t of Array.isArray(interviewType) ? interviewType : [interviewType]) {
+      const d = await api.regenerate(id, t)
+      if (openId.value === id) detail.value = d
+    }
   })
   /** 제목 줄의 "질문 n명 다시 만들기"(확인이 필요한 지원자 모두) */
-  const regenerateCheck = () => run(async () => {
-    const r = await api.regenerateCheck()
-    ui.toast(`확인이 필요한 지원자 ${r.applicants}명의 질문 ${r.sets}건과 사전 리포트를 다시 만들기 시작했습니다.`)
-  })
+  // startAt("HH:mm". 신입만): 주면 지금 만들지 않고 그 시각으로 예약한다. 실패하면 던진다(창이 닫히지 않게)
+  const regenerateCheck = (startAt) => run(async () => {
+    const r = await api.regenerateCheck(typeof startAt === 'string' ? startAt : '')
+    if (r.startAt) ui.toast(`확인이 필요한 지원자 ${r.applicants}명의 질문 ${r.sets}건을 ${mdhm(r.startAt)}부터 다시 만들도록 예약했습니다.`, 'ok')
+    else ui.toast(`확인이 필요한 지원자 ${r.applicants}명의 질문 ${r.sets}건과 사전 리포트를 차례로 다시 만들기 시작했습니다.`)
+  }, typeof startAt === 'string' && startAt ? 'none' : 'question', true)
 
   /** 팝업의 "다시 추출": 그 파일 하나(정상이어도) */
   const reextractOne = (seq) => run(async () => {
-    detail.value = await api.reextract(openId.value, seq)
+    const id = openId.value
+    const d = await api.reextract(id, seq)
+    if (openId.value === id) detail.value = d
   }, 'extract')
   /** 제목 줄의 "첨부파일 n명 다시 추출" */
   const reextractCheck = () => run(async () => {
@@ -83,11 +99,15 @@ export function useQuestionCheck({ list, loadList, idOf, api }) {
   // ---- 지원자 팝업 ----
   const openIndex = computed(() => list.value.items.findIndex((a) => idOf(a) === openId.value))
   async function open(a) {
-    openId.value = idOf(a)
+    const id = idOf(a)
+    openId.value = id
     detail.value = null
     try {
-      detail.value = await api.detail(openId.value)
+      const d = await api.detail(id)
+      if (openId.value === id) detail.value = d
     } catch (e) {
+      // 늦게 실패한 앞 요청이 지금 보고 있는 팝업을 닫지 않게 한다
+      if (openId.value !== id) return
       fail(e)
       openId.value = ''
     }

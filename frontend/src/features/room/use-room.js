@@ -24,6 +24,7 @@ export function useRoom(interviewId) {
   let retry = 0
   let retryTimer = null
   let disposed = false
+  let connecting = false // 연결을 맺는 중(겹쳐 부르면 소켓이 둘 생겨 앞의 것을 닫을 수 없다)
 
   async function load() {
     room.value = await roomApi.open(interviewId)
@@ -47,7 +48,8 @@ export function useRoom(interviewId) {
   }
 
   async function connect() {
-    if (disposed) return
+    if (disposed || connecting) return
+    connecting = true
     connection.value = retry ? 'reconnecting' : 'connecting'
     try {
       const t = await roomApi.ticket(room.value.id, audioOwner.value)
@@ -91,6 +93,8 @@ export function useRoom(interviewId) {
         connection.value = 'closed'
         applyEvent(state, { type: 'error', code: e.code || 'TICKET_REFUSED', message: e.message || '면접 방에 연결할 수 없습니다.' })
       } else scheduleReconnect()
+    } finally {
+      connecting = false
     }
   }
 
@@ -162,7 +166,12 @@ export function useRoom(interviewId) {
     } catch {
       q = null
     }
-    q ||= await interviewApi.addQuestion(interviewId, { text: item.text, category: '꼬리 질문' })
+    try {
+      q ||= await interviewApi.addQuestion(interviewId, { text: item.text, category: '꼬리 질문' })
+    } catch (e) {
+      item.used = false // 올리지 못했으면 다시 누를 수 있게 되돌린다
+      throw e
+    }
     // 미리 만든 예상 꼬리 질문은 숨긴 채로 목록에 이미 있다. 그때는 보이게 바꾸고, 새 질문이면 목록에 더한다
     const i = state.questions.findIndex((x) => x.id === q.id)
     if (i >= 0) state.questions[i] = { ...state.questions[i], ...q }

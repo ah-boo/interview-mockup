@@ -7,11 +7,14 @@
 //   - 에이전트(구분 · 유형 · 면접 종류)에서 고른다. 사용 여부와 면접 AI 사용 여부가 모두 Y인 것만 고를 수 있다(면접 중 AI가 쓰는 질문이라서). 원본의 "면접 유형" 단추와 직무 탭은 에이전트가 대신한다.
 //   - 줄 목록을 표로 바꿈(분야 · 분류 / 에이전트 / 질문). 지우기 단추를 늘 보이게 하고 지우면 알림을 띄움.
 //   - 면접 후 화면의 "은행에 담기"(POST /question-bank/from-question/:id)는 가져오지 않았다(4차 미팅: 좋은 질문 체크는 필수가 아니다. 면접 후 화면에는 리포트만 둔다).
+// [디자인 시안 2026-11-29] 표의 칸 순서를 질문 → 분야 · 분류 → 에이전트로 바꿔 질문 글이 같은 자리에서 시작하게 하고, 분야 · 분류를 한 줄로 붙여 줄 높이를 줄였다. 동작과 데이터는 그대로다.
+// 2026-11-29 사용자 지시: 목록을 읽지 못했으면 "등록된 질문이 없습니다" 대신 읽지 못했다는 것과 "다시 읽기"를 보여 준다.
 // agentId 는 명세에 없는 제안 값이다(api/index.js 의 miscApi).
 import { computed, onMounted, ref, watch } from 'vue'
 import { Library, Plus, Trash2 } from 'lucide-vue-next'
 import AdminHead from './AdminHead.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import LoadFailed from '@/components/LoadFailed.vue'
 import FilterTabs from '@/components/FilterTabs.vue'
 import Modal from '@/components/Modal.vue'
 import SearchBox from '@/components/SearchBox.vue'
@@ -24,6 +27,7 @@ const rows = ref([])
 const agents = ref([])
 const usedAgentIds = ref([]) // 질문이 있는 에이전트(탭으로 보여 준다)
 const loaded = ref(false)
+const failed = ref(false) // 질문 목록이나 에이전트 목록을 읽지 못했다
 const q = ref('')
 const agentTab = ref('') // 탭 값은 글자다('' = 전체)
 
@@ -31,25 +35,37 @@ const nameOf = (id) => agentLabel(agents.value.find((a) => a.id === id)) || '에
 const tabs = computed(() => [{ value: '', label: '전체' }, ...agents.value.filter((a) => usedAgentIds.value.includes(a.id)).map((a) => ({ value: String(a.id), label: agentLabel(a) }))])
 const filtered = computed(() => !!q.value.trim() || !!agentTab.value)
 
+// 글자를 칠 때마다 읽으므로, 늦게 온 앞 요청의 답은 버린다(실제 서버는 답이 온 순서가 보낸 순서와 다를 수 있다)
+let listSeq = 0
 async function load() {
+  const my = ++listSeq
   try {
-    rows.value = (await miscApi.questionBank({ q: q.value.trim(), agentId: agentTab.value })).items
+    const items = (await miscApi.questionBank({ q: q.value.trim(), agentId: agentTab.value })).items
+    if (my !== listSeq) return
+    rows.value = items
+    failed.value = false
     // 거르지 않은 목록을 읽었을 때만 탭을 다시 만든다
     if (!filtered.value) usedAgentIds.value = [...new Set(rows.value.map((r) => r.agentId))]
   } catch (e) {
+    failed.value = true
     ui.fail(e)
   } finally {
     loaded.value = true
   }
 }
-onMounted(async () => {
+// 처음 읽기와 "다시 읽기": 에이전트 목록(이름과 탭에 쓴다)을 먼저 읽고 질문을 읽는다
+async function init() {
   try {
     agents.value = (await agentApi.list()).items
   } catch (e) {
+    failed.value = true
+    loaded.value = true
     ui.fail(e)
+    return
   }
-  load()
-})
+  await load()
+}
+onMounted(init)
 watch(agentTab, load)
 let timer = null
 watch(q, () => {
@@ -117,34 +133,36 @@ async function remove() {
       <div class="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
         <SearchBox v-model="q" placeholder="질문 검색" />
         <FilterTabs v-model="agentTab" :options="tabs" label="에이전트" />
-        <span class="ml-auto pr-1 text-[0.88rem] tabular-nums text-faint">{{ rows.length }}개</span>
+        <span v-if="!failed" class="ml-auto pr-1 text-[0.88rem] tabular-nums text-faint">{{ rows.length }}개</span>
       </div>
 
-      <table v-if="rows.length" class="w-full">
+      <LoadFailed v-if="failed" title="질문 은행을 불러오지 못했습니다" @retry="init" />
+      <table v-else-if="rows.length" class="w-full">
         <thead>
           <tr class="border-b border-line">
-            <th class="th w-[130px] whitespace-nowrap">분야 · 분류</th>
+            <th class="th whitespace-nowrap pl-4">질문</th>
+            <th class="th w-[150px] whitespace-nowrap">분야 · 분류</th>
             <th class="th w-[240px] whitespace-nowrap">에이전트</th>
-            <th class="th whitespace-nowrap">질문</th>
             <th class="th w-12" />
           </tr>
         </thead>
         <tbody>
+          <!-- 질문이 맨 앞: 줄을 알아보는 것은 질문 글이다. 분야 · 분류는 한 줄로 붙여 줄 높이를 줄인다 -->
           <tr v-for="r in rows" :key="r.id" class="row-line">
-            <td class="td">
-              <span v-if="r.jobCode" class="block whitespace-nowrap font-semibold">{{ r.jobCode }}</span>
-              <span v-else class="block text-[0.86rem] text-faint">분야 없음</span>
-              <span v-if="r.category" class="block max-w-[120px] truncate text-[0.84rem] text-faint" :title="r.category">{{ r.category }}</span>
-              <span v-else class="block text-[0.84rem] text-faint">분류 없음</span>
+            <td class="td pl-4 font-medium leading-snug">{{ r.text }}</td>
+            <td class="td whitespace-nowrap text-[0.88rem]">
+              <span class="block max-w-[138px] truncate" :title="`${r.jobCode || '분야 없음'} · ${r.category || '분류 없음'}`">
+                <span v-if="r.jobCode" class="font-semibold">{{ r.jobCode }}</span><span v-else class="text-faint">분야 없음</span>
+                <span class="text-faint"> · {{ r.category || '분류 없음' }}</span>
+              </span>
             </td>
-            <td class="td whitespace-nowrap text-[0.9rem] text-sub">{{ nameOf(r.agentId) }}</td>
-            <td class="td font-medium">{{ r.text }}</td>
+            <td class="td whitespace-nowrap text-[0.88rem] text-sub">{{ nameOf(r.agentId) }}</td>
             <td class="td text-right"><button class="btn btn-ghost btn-icon btn-sm" :aria-label="`질문 지우기: ${r.text}`" title="지우기" @click="removing = r"><Trash2 :size="15" /></button></td>
           </tr>
         </tbody>
       </table>
-      <p v-if="rows.length" class="border-t border-line px-4 py-2.5 text-[0.8rem] leading-snug text-faint">면접 중에 면접위원이 여기 있는 질문을 말하면 알아봅니다. 에이전트의 질문 유형으로 만드는 질문과는 따로 관리합니다.</p>
-      <template v-else-if="loaded">
+      <p v-if="!failed && rows.length" class="border-t border-line px-4 py-2.5 text-[0.8rem] leading-snug text-faint">면접 중에 면접위원이 여기 있는 질문을 말하면 알아봅니다. 에이전트의 질문 유형으로 만드는 질문과는 따로 관리합니다.</p>
+      <template v-else-if="!failed && loaded">
         <EmptyState v-if="filtered" title="찾는 질문이 없습니다" hint="검색어나 에이전트를 바꿔 보세요.">
           <template #icon><Library :size="22" /></template>
         </EmptyState>

@@ -2,6 +2,9 @@
 // 면접위원 > 경력 > 면접 방(면접 중): 한 화면(스크롤 없음)에 사전 리포트 · 메모 · 질문과 꼬리 질문 · 대화. 1366×768 노트북을 기준으로 잡았다.
 // 가운데에 질문과 꼬리 질문 나무, 왼쪽에 사전 리포트와 메모, 대화는 접어 두고 필요할 때 펼친다.
 // 왼쪽 위는 예전 "지원자 요약"(요약 · 확인할 점 · 이력 탭) 대신 면접 전 화면과 같은 사전 리포트(BriefCard)다(2026-11-27 사용자 요청). 메모는 그대로.
+// [디자인 시안 2026-11-29] 위쪽 줄의 "연결됨"을 흐린 글자로 낮추고(끊겼을 때만 주황), 마이크 단추에 이름(aria-label)을 붙였다. 동작과 데이터는 그대로다.
+// 2026-11-29 사용자 지시: (1) 질문 창의 머리에서 말하는 사람을 손으로 바꾸면 배지에 밀려 지원자 이름이 거의 안 보였다. 이름 칸에 최소 폭을 주고 "…의 말로 기록 중"은 아래 줄로 내렸다.
+//   (2) 마이크가 꺼졌을 때 위쪽 줄에 색만 있고 글자가 없었다. 꺼져 있으면 "마이크 꺼짐"이라고 적는다(받아 적기가 멈춘 것을 놓치지 않게).
 // 그 면접의 에이전트가 면접 AI를 쓰지 않으면(면접 AI 사용 여부 N) 마이크와 Agent 연결 없이 "질문 화면"으로만 쓴다(locked).
 //
 // 가져온 곳: 개발팀 interview-frontend 의 features/room/RoomPage.vue(11/18 회의를 반영한 배치)와 기존 목업(interview-mockup-2026-w53.html)의 면접 방.
@@ -20,6 +23,7 @@ import Modal from '@/components/Modal.vue'
 import TranscriptPane from './TranscriptPane.vue'
 import QuestionTreePane from './QuestionTreePane.vue'
 import BriefCard from '@/components/BriefCard.vue'
+import FloatModePick from '@/components/FloatModePick.vue'
 import { useRoom } from './use-room.js'
 import { statusNotice } from './room-state.js'
 import { useMicrophone } from './use-microphone.js'
@@ -27,7 +31,7 @@ import { interviewApi, myApi, roomApi } from '@/api/index.js'
 import { isMock } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
 import { usePolling } from '@/lib/poll.js'
-import { openFloatWindow } from '@/lib/floatWindow.js'
+import { floatMode, openFloatWindow } from '@/lib/floatWindow.js'
 import { APPLICANT_TYPE, SPEAKER, kindName, labelOf, toneOf } from '@/lib/labels.js'
 import { clock, isToday, md } from '@/lib/format.js'
 
@@ -44,6 +48,8 @@ const startedAt = ref(null)
 const now = ref(Date.now())
 const saveState = ref('idle')
 const requesting = ref(false)
+const starting = ref(false) // "면접 시작"을 누른 뒤 연결이 끝날 때까지(두 번 누름 막기)
+const confirmLeave = ref(false)
 const talkOpen = ref(false)
 // 면접 AI를 쓰지 않는 면접인가(녹음, 받아 적기, 실시간 꼬리 질문 추천, 면접 뒤 AI 리포트가 없다)
 const locked = computed(() => !(it.value?.agent?.enabled && it.value?.agent?.liveEnabled))
@@ -80,6 +86,7 @@ onMounted(async () => {
     const [detail, m] = await Promise.all([myApi.experiencedInterview(props.id), interviewApi.myMemo(props.id).catch(() => null)])
     it.value = detail
     memo.value = m?.memo || ''
+    savedMemo = memo.value
     await load()
     if (room.value.status === 'ENDED') return router.replace({ name: 'review', params: { id: props.id } })
     if (room.value.status === 'LIVE') {
@@ -99,11 +106,13 @@ onMounted(async () => {
   }
   ticker = setInterval(() => (now.value = Date.now()), 1000)
   window.addEventListener('keydown', onKey)
+  window.addEventListener('beforeunload', onUnload)
 })
 onBeforeUnmount(() => {
   clearInterval(ticker)
-  clearTimeout(memoTimer)
+  flushMemo() // 마지막에 친 메모를 버리지 않는다
   window.removeEventListener('keydown', onKey)
+  window.removeEventListener('beforeunload', onUnload)
   float.value?.win.close()
 })
 
@@ -131,6 +140,8 @@ async function takeOver() {
 }
 
 async function start() {
+  if (starting.value) return
+  starting.value = true
   try {
     const r = await roomApi.start(room.value.id)
     room.value = r
@@ -140,7 +151,27 @@ async function start() {
     await goLive()
   } catch (e) {
     ui.fail(e)
+  } finally {
+    starting.value = false
   }
+}
+
+// 나가기: 진행 중에 마이크를 맡은 사람이 나가면 받아 적기가 멈추므로 먼저 묻는다
+const leaveStopsTalk = computed(() => live.value && !locked.value && audioOwner.value)
+function askLeave() {
+  if (leaveStopsTalk.value) confirmLeave.value = true
+  else leave()
+}
+async function leave() {
+  confirmLeave.value = false
+  await flushMemo()
+  router.push({ name: 'prep', params: { id: props.id } })
+}
+// 진행 중에 탭을 닫거나 새로 고치려 하면 브라우저가 한 번 묻게 한다
+function onUnload(e) {
+  if (!live.value && memo.value === savedMemo) return
+  e.preventDefault()
+  e.returnValue = ''
 }
 
 async function end() {
@@ -193,22 +224,34 @@ function requestFollowUp() {
 watch(() => state.followUps[0]?.basedOnSeq, () => (requesting.value = false))
 
 // 메모 자동 저장(입력이 1초 멈추면). 나만 본다
+// "저장됨"은 마지막으로 서버에 보낸 글과 지금 글이 같을 때만 보인다. 저장하는 동안 더 친 글은 이어서 다시 보낸다
 let memoTimer = null
+let savedMemo = '' // 서버에 저장된 글
+let flushing = null // 저장이 도는 중이면 그 약속
 function onMemo(text) {
   memo.value = text
   saveState.value = 'saving'
   clearTimeout(memoTimer)
   memoTimer = setTimeout(flushMemo, 1000)
 }
-async function flushMemo() {
+function flushMemo() {
   clearTimeout(memoTimer)
-  if (saveState.value !== 'saving') return
-  try {
-    await interviewApi.saveMyMemo(props.id, memo.value)
-    saveState.value = 'saved'
-  } catch {
-    saveState.value = 'error'
-  }
+  flushing ||= (async () => {
+    try {
+      while (memo.value !== savedMemo) {
+        const text = memo.value
+        saveState.value = 'saving'
+        await interviewApi.saveMyMemo(props.id, text)
+        savedMemo = text
+      }
+      if (saveState.value === 'saving') saveState.value = 'saved'
+    } catch {
+      saveState.value = 'error'
+    } finally {
+      flushing = null
+    }
+  })()
+  return flushing
 }
 
 function onKey(e) {
@@ -269,7 +312,7 @@ async function closeFloat() {
   <div class="flex h-screen flex-col overflow-hidden bg-bg">
     <!-- 위쪽 줄 -->
     <header class="flex h-[52px] shrink-0 items-center gap-3 border-b border-line bg-surface px-3">
-      <button type="button" class="btn btn-ghost btn-icon btn-sm" aria-label="나가기" title="나가기 (면접은 계속됩니다)" @click="router.push({ name: 'prep', params: { id } })"><ArrowLeft :size="18" /></button>
+      <button type="button" class="btn btn-ghost btn-icon btn-sm" aria-label="나가기" title="나가기 (면접은 계속됩니다)" @click="askLeave"><ArrowLeft :size="18" /></button>
       <div v-if="it" class="min-w-0 shrink leading-tight">
         <p class="truncate font-bold">{{ it.applicant.name }} <span class="font-medium text-sub">· {{ labelOf(APPLICANT_TYPE, it.applicant.applicantType) }} · {{ it.applicant.applyDeptName }}</span></p>
         <p class="truncate text-[0.78rem] text-faint">{{ sub }}</p>
@@ -302,6 +345,7 @@ async function closeFloat() {
 
       <div class="flex shrink-0 items-center gap-2 whitespace-nowrap">
         <template v-if="live">
+          <FloatModePick :disabled="!!float" />
           <button type="button" class="btn btn-sm" :aria-pressed="!!float" @click="float ? closeFloat() : openFloat()"><PictureInPicture2 :size="15" />{{ float ? '질문 창 되돌리기' : '질문 창 띄우기' }}</button>
           <template v-if="locked">
             <span class="badge tone-neutral gap-1" title="이 면접은 녹음과 실시간 꼬리 질문 추천을 쓰지 않습니다"><Lock :size="12" />실시간 기록 잠김</span>
@@ -310,7 +354,7 @@ async function closeFloat() {
             <button type="button" class="btn btn-sm" :aria-pressed="talkOpen" @click="talkOpen = !talkOpen">
               <PanelRightClose v-if="talkOpen" :size="15" /><PanelRightOpen v-else :size="15" />{{ talkOpen ? '대화 접기' : '대화 펼치기' }}
             </button>
-            <span class="flex items-center gap-1 text-[0.8rem] font-medium" :class="connection === 'open' ? 'text-ok' : 'text-warn'">
+            <span class="flex items-center gap-1 text-[0.8rem]" :class="connection === 'open' ? 'text-faint' : 'font-semibold text-warn'">
               <Wifi v-if="connection === 'open'" :size="15" /><WifiOff v-else :size="15" />{{ connection === 'open' ? '연결됨' : '연결 중' }}
             </span>
             <button
@@ -318,12 +362,15 @@ async function closeFloat() {
               type="button"
               class="btn btn-sm gap-2"
               :class="mic.muted.value || !mic.active.value ? 'tone-bad border-transparent' : ''"
+              :aria-label="mic.muted.value || !mic.active.value ? '마이크 꺼짐. 누르면 켭니다' : '마이크 켜짐. 누르면 끕니다'"
               :title="mic.muted.value ? '마이크 켜기 (M)' : '마이크 끄기 (M)'"
               @click="mic.active.value ? mic.toggleMute() : mic.start()"
             >
               <MicOff v-if="mic.muted.value || !mic.active.value" :size="15" /><Mic v-else :size="15" />
-              <span class="flex h-3.5 w-14 items-end gap-[2px]" aria-hidden="true">
-                <span v-for="n in 10" :key="n" class="w-1 rounded-sm transition-all" :class="mic.level.value * 10 >= n ? 'bg-ok' : 'bg-line'" :style="{ height: `${30 + n * 7}%` }" />
+              <!-- 꺼져 있으면 소리 막대 대신 글자로 적는다(색만으로 알리지 않는다) -->
+              <span v-if="mic.muted.value || !mic.active.value" class="font-semibold">마이크 꺼짐</span>
+              <span v-else class="flex h-3.5 w-14 items-end gap-[2px]" aria-hidden="true">
+                <span v-for="n in 10" :key="n" class="w-1 rounded-sm transition-[height,background-color]" :class="mic.level.value * 10 >= n ? 'bg-ok' : 'bg-line'" :style="{ height: `${30 + n * 7}%` }" />
               </span>
             </button>
             <span v-else class="badge tone-neutral" :title="audioFree ? '마이크를 맡은 단말이 없습니다' : '다른 면접위원의 노트북이 마이크를 맡고 있습니다'">듣기 전용</span>
@@ -379,7 +426,7 @@ async function closeFloat() {
           <div class="flex w-full max-w-lg flex-col items-center gap-2 rounded-lg border border-dashed border-line px-6 py-10">
             <PictureInPicture2 :size="24" class="text-faint" />
             <p class="font-semibold">질문과 꼬리 질문이 {{ float.alwaysOnTop ? '항상 위 창' : '별도 창' }}에 떠 있습니다</p>
-            <p class="text-[0.9rem] leading-snug text-sub">{{ float.alwaysOnTop ? '다른 화면을 봐도 가려지지 않습니다.' : '이 브라우저는 항상 위 창을 지원하지 않아 일반 창으로 띄웠습니다(크롬, 엣지 권장).' }} 그 창에서 사전 리포트도 탭으로 볼 수 있습니다. 창을 닫으면 질문이 여기로 돌아옵니다.</p>
+            <p class="text-[0.9rem] leading-snug text-sub">{{ float.alwaysOnTop ? '다른 화면을 봐도 가려지지 않습니다.' : float.plain ? '세로를 꽉 채운 일반 창입니다(시안). 다른 화면을 누르면 그 뒤로 가려집니다.' : '이 브라우저는 항상 위 창을 지원하지 않아 일반 창으로 띄웠습니다(크롬, 엣지 권장).' }} 그 창에서 사전 리포트도 탭으로 볼 수 있습니다. 창을 닫으면 질문이 여기로 돌아옵니다.</p>
             <button type="button" class="btn mt-1" @click="closeFloat">이 화면으로 되돌리기</button>
           </div>
         </div>
@@ -389,15 +436,39 @@ async function closeFloat() {
           <div :class="float ? 'flex h-[calc(100vh-24px)] flex-col gap-2' : 'flex min-h-0 flex-1 flex-col'">
             <!-- 창의 머리(창에만 나온다) -->
             <template v-if="float">
-              <div class="flex shrink-0 items-center gap-2.5">
-                <span class="min-w-0 flex-1 leading-tight">
+              <!-- 이름 칸은 줄어들지 않게 최소 폭을 준다. 창이 좁으면 배지가 아래 줄로 내려간다 -->
+              <div class="flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+                <span class="min-w-[160px] flex-1 leading-tight">
                   <b class="block truncate text-[1.02rem]">{{ it.applicant.name }} <span class="font-medium text-sub">· {{ it.applicant.applyDeptName }}</span></b>
                   <span class="block truncate text-[0.8rem] text-faint">{{ sub }}</span>
                 </span>
                 <span class="shrink-0 text-[1.05rem] font-bold tabular-nums" :class="overtime ? 'text-bad' : ''">{{ clock(elapsed) }}</span>
+                <!-- 창에서도 M, Alt+1~3 이 먹으므로 마이크와 말하는 사람을 창에도 보여 준다 -->
+                <template v-if="live && !locked">
+                  <button
+                    v-if="audioOwner"
+                    type="button"
+                    class="badge shrink-0 gap-1"
+                    :class="mic.muted.value || !mic.active.value ? 'tone-bad' : 'tone-ok'"
+                    :title="mic.muted.value ? '마이크 켜기 (M)' : '마이크 끄기 (M)'"
+                    @click="mic.active.value ? mic.toggleMute() : mic.start()"
+                  >
+                    <MicOff v-if="mic.muted.value || !mic.active.value" :size="12" /><Mic v-else :size="12" />{{ mic.muted.value || !mic.active.value ? '마이크 꺼짐' : '마이크 켜짐' }}
+                  </button>
+                  <span v-else class="badge tone-neutral shrink-0">듣기 전용</span>
+                </template>
                 <span class="badge shrink-0" :class="float.alwaysOnTop ? 'tone-brand' : ''">{{ float.alwaysOnTop ? '항상 위' : '일반 창' }}</span>
               </div>
+              <!-- 말하는 사람을 손으로 바꿨을 때: 이름을 밀어내지 않게 아래 줄에 따로 적는다 -->
+              <p v-if="live && !locked && role !== 'AUTO'" class="flex shrink-0 items-center gap-2 text-[0.8rem] text-sub">
+                <span class="badge tone-warn shrink-0">{{ labelOf(SPEAKER, role) }}의 말로 기록 중</span>
+                <span class="min-w-0 truncate">자동으로 돌리려면 Alt+1</span>
+              </p>
               <p v-if="notice" class="flex shrink-0 items-start gap-2 rounded-md bg-warn-soft px-3 py-1.5 text-[0.84rem] font-medium leading-snug text-warn" role="status"><TriangleAlert :size="15" class="mt-0.5 shrink-0" />{{ notice }}</p>
+              <p v-if="live && !locked && audioFree" class="flex shrink-0 flex-wrap items-center gap-2 rounded-md bg-warn-soft px-3 py-1.5 text-[0.84rem] font-medium leading-snug text-warn" role="status">
+                <MicOff :size="15" class="shrink-0" />마이크를 맡은 면접위원이 없습니다.
+                <button type="button" class="btn btn-sm" @click="takeOver"><Mic :size="14" />이 노트북의 마이크로 이어 받기</button>
+              </p>
               <div class="flex shrink-0 border-b border-line" role="tablist" aria-label="창에서 볼 것">
                 <button v-for="x in FLOAT_TABS" :key="x.key" type="button" role="tab" class="tab flex-1 justify-center" :class="{ 'tab-on': floatTab === x.key }" :aria-selected="floatTab === x.key" @click="floatTab = x.key"><component :is="x.icon" :size="15" />{{ x.label }}</button>
               </div>
@@ -437,7 +508,7 @@ async function closeFloat() {
           <AudioLines :size="15" class="shrink-0 text-faint" />
           <template v-if="lastHeard">
             <span v-if="lastHeard.partial" class="flex shrink-0 gap-0.5"><span v-for="n in 3" :key="n" class="h-1.5 w-1.5 animate-dot rounded-full bg-brand" :style="{ animationDelay: `${n * 0.18}s` }" /></span>
-            <span v-else class="badge h-[20px] shrink-0 px-2 text-[0.74rem]" :class="`tone-${toneOf(SPEAKER, lastHeard.speaker || 'UNKNOWN')}`">{{ labelOf(SPEAKER, lastHeard.speaker, labelOf(SPEAKER, 'UNKNOWN')) }}</span>
+            <span v-else class="badge h-[20px] shrink-0 px-2 text-[0.76rem]" :class="`tone-${toneOf(SPEAKER, lastHeard.speaker || 'UNKNOWN')}`">{{ labelOf(SPEAKER, lastHeard.speaker, labelOf(SPEAKER, 'UNKNOWN')) }}</span>
             <span class="min-w-0 flex-1 truncate text-[0.9rem]" :class="lastHeard.partial ? 'text-faint' : 'text-sub'">{{ lastHeard.text }}</span>
           </template>
           <span v-else class="min-w-0 flex-1 truncate text-[0.88rem] text-faint">말을 시작하면 여기에 방금 들은 말이 한 줄로 나옵니다</span>
@@ -460,10 +531,13 @@ async function closeFloat() {
               <p v-if="!audioOwner" class="text-[0.84rem] text-faint">다른 면접위원의 노트북이 마이크를 맡습니다. 이 화면에서는 대화와 꼬리 질문 추천을 함께 보고, 내 질문의 물었음은 눌러서 표시합니다(말로 물어 저절로 표시되는 것은 마이크를 맡은 면접위원의 목록뿐입니다).</p>
             </template>
             <p class="rounded-md bg-sunken px-3 py-2 text-[0.84rem] leading-snug text-sub">
-              <template v-if="canPip">시작하면 질문과 꼬리 질문이 항상 위 창으로 뜹니다. 다른 화면을 봐도 가려지지 않습니다.</template>
+              <template v-if="floatMode === 'plain'">시작하면 질문과 꼬리 질문이 화면 오른쪽에 세로를 꽉 채운 일반 창으로 뜹니다(시안). 다른 화면을 누르면 그 뒤로 가려집니다.</template>
+              <template v-else-if="canPip">시작하면 질문과 꼬리 질문이 항상 위 창으로 뜹니다. 다른 화면을 봐도 가려지지 않습니다.</template>
               <template v-else>시작하면 질문과 꼬리 질문이 별도 창으로 뜹니다. 이 브라우저는 항상 위 창을 지원하지 않습니다(크롬, 엣지 권장).</template>
             </p>
-            <button type="button" class="btn btn-primary btn-lg mx-auto" :disabled="!today" @click="start"><Play :size="18" fill="currentColor" />면접 시작</button>
+            <!-- [시안] 시작하기 전에 질문 창을 어떤 창으로 띄울지 고른다(목업에서만 보인다) -->
+            <FloatModePick class="mx-auto" />
+            <button type="button" class="btn btn-primary btn-lg mx-auto" :disabled="!today || starting" @click="start"><Play :size="18" fill="currentColor" />면접 시작</button>
             <p v-if="!today" class="text-[0.84rem] text-faint">면접일인 {{ md(it.scheduledAt) }}에만 시작할 수 있습니다. 그 전에는 사전 리포트와 질문만 볼 수 있습니다.</p>
           </div>
         </div>
@@ -477,6 +551,14 @@ async function closeFloat() {
       </div>
     </div>
     <div v-else class="flex flex-1 items-center justify-center text-sub">면접 방을 여는 중입니다…</div>
+
+    <Modal v-if="confirmLeave" title="면접 방에서 나갈까요?" @close="confirmLeave = false">
+      <p class="leading-relaxed text-sub">이 노트북이 마이크를 맡고 있습니다. 나가면 <b class="text-ink">대화 받아 적기가 멈춥니다.</b> 면접은 끝나지 않으며, 다시 들어오거나 다른 면접위원이 마이크를 이어 받을 수 있습니다.</p>
+      <template #footer>
+        <button type="button" class="btn" @click="confirmLeave = false">계속 진행</button>
+        <button type="button" class="btn btn-danger" @click="leave">나가기</button>
+      </template>
+    </Modal>
 
     <Modal v-if="confirmEnd" title="면접을 종료할까요?" @close="confirmEnd = false">
       <p v-if="locked" class="leading-relaxed text-sub">종료하면 면접 후 화면으로 넘어갑니다. 실시간 기록이 없는 면접이라 AI 리포트는 만들지 않습니다.</p>

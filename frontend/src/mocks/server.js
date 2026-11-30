@@ -59,6 +59,8 @@ const db = {
   extractJobs: new Map(),
   // 신입 평가위원조의 면접일: 조 → { date }. 화면에서 조를 고칠 때 적어 둔다(지원자를 모두 빼도 조의 날짜가 남게)
   ngGroupMeta: new Map(),
+  ngScheduleRev: 1, // 면접 일정의 버전: 조를 고치거나 일정 파일을 올릴 때마다 오른다
+  ngRegenPlan: null, // 시각을 정해 예약한 "확인 필요 모두 다시 만들기" { startAt, requestedAt, requestedBy }
 }
 let seq = 9000
 const nextId = () => ++seq
@@ -182,6 +184,31 @@ function excelName(form) {
 // edits · editedAt · editedBy: 올린 뒤 화면(면접 일정 탭)에서 고친 횟수와 마지막으로 고친 때 · 사람
 const uploadView = (u) => (u ? { fileName: u.fileName, rows: u.rows.length, uploadedAt: u.uploadedAt, uploadedBy: u.uploadedBy, edits: u.edits || 0, editedAt: u.editedAt || null, editedBy: u.editedBy || '', kept: u.kept || 0 } : null)
 const ngRows = (table) => db.newGradTables[table]?.rows || []
+// 신입의 유형 셋. 기본사항 파일의 유형 칸은 한글이나 코드로 적을 수 있고 코드로 맞춰 저장한다
+const NG_TYPES = ['OPEN', 'INTERN', 'SCHOLARSHIP']
+const NG_TYPE_WORDS = { 공채: 'OPEN', 인턴: 'INTERN', '인턴 전환': 'INTERN', 장학생: 'SCHOLARSHIP' }
+/**
+ * 기본사항의 새 줄에서 유형 칸을 코드로 맞춘다. 빈칸은 고른 유형(applicantType)으로 채우고, 알 수 없는 값(APPLICANT_TYPE_INVALID)과
+ * 고른 유형과 다른 유형이 적힌 줄(APPLICANT_TYPE_MISMATCH)은 거절한다.
+ * 목업은 파일 내용을 읽지 않으므로 거절은 파일 이름으로 흉내 낸다: 이름에 "유형오류"가 있으면 둘째 줄의 유형을 알 수 없는 값으로,
+ * 유형을 골랐는데 이름에 다른 유형의 이름(공채 · 인턴 · 장학생)이 있으면 첫 줄의 유형을 그 유형으로 본다.
+ */
+function ngTypedRows(rows, applicantType, fileName) {
+  const out = rows.map((r) => ({ ...r }))
+  if (fileName.includes('유형오류') && out[1]) out[1].applicant_type = '수시'
+  const other = applicantType && NG_TYPES.find((t) => t !== applicantType && fileName.includes(labelOf(APPLICANT_TYPE, t)))
+  if (other && out[0]) out[0].applicant_type = labelOf(APPLICANT_TYPE, other)
+  out.forEach((r, i) => {
+    const raw = txt(r.applicant_type).replace(/\s+/g, ' ')
+    if (!raw) { r.applicant_type = applicantType || ''; return }
+    const code = NG_TYPES.includes(raw.toUpperCase()) ? raw.toUpperCase() : NG_TYPE_WORDS[raw]
+    // 줄 번호는 엑셀의 행 번호(첫 행은 열 이름)
+    if (!code) throw new ApiError(400, 'APPLICANT_TYPE_INVALID', `${i + 2}행의 유형 "${raw}"는 알 수 없는 값입니다. 공채 · 인턴 · 인턴 전환 · 장학생 가운데 하나로 적어 주세요.`)
+    if (applicantType && code !== applicantType) throw new ApiError(400, 'APPLICANT_TYPE_MISMATCH', `${i + 2}행의 유형이 "${raw}"입니다. 올릴 범위를 ‘${labelOf(APPLICANT_TYPE, applicantType)}만’으로 골랐으므로 다른 유형의 줄이 있으면 올리지 않습니다. 범위를 ‘전체’로 바꾸거나 파일을 고쳐 주세요.`)
+    r.applicant_type = code
+  })
+  return out
+}
 /** 기본사항에 없는 접수번호의 행 수(다른 일곱 테이블을 합쳐서) */
 function orphanRows() {
   const known = new Set(ngRows('applicant').map((r) => r.applicant_no))
@@ -791,6 +818,8 @@ function saveNgGroup(code, body) {
   const g = groups.find((x) => x.groupCode === code)
   if (!g) throw new ApiError(404, 'GROUP_NOT_FOUND', '조를 찾을 수 없습니다.')
   if (g.locked) throw new ApiError(409, 'SCHEDULE_LOCKED', '면접일이 지난 조는 고칠 수 없습니다.')
+  // 화면이 읽은 버전이 지금과 다르면(그 사이에 다른 사람이 고쳤다) 받지 않는다
+  if (body.version && String(body.version) !== String(db.ngScheduleRev)) throw new ApiError(409, 'SCHEDULE_CHANGED', '다른 사람이 먼저 면접 일정을 고쳤습니다. 화면을 새로 읽었으니 내용을 확인한 뒤 다시 고쳐 주세요.')
   const members = Array.isArray(body.interviewers) ? body.interviewers : []
   const applicants = Array.isArray(body.applicants) ? body.applicants.map(String) : []
   if (new Set(members.map((m) => m.employeeNo)).size !== members.length) throw new ApiError(400, 'VALIDATION', '같은 면접위원이 두 번 들어 있습니다.')
@@ -1583,9 +1612,25 @@ const routes = [
     if (!meta) throw new ApiError(400, 'VALIDATION', '어느 정보의 파일인지 골라 주세요.')
     // 같은 정보를 다시 올리면 그 테이블이 새 파일의 내용으로 바뀐다. 다만 면접일이 지난 지원자의 줄은 앞의 것을 그대로 둔다(2026-11-27 사용자 결정)
     const closed = new Set(ngRows('applicant').map((r) => r.applicant_no).filter((no) => applicantClosed('NEW_GRAD', no).closed))
-    const kept = keepClosedRows(NG.sampleRows(table), db.newGradTables[table]?.rows, 'applicant_no', closed)
-    db.newGradTables[table] = { fileName, rows: kept.rows, uploadedAt: new Date().toISOString(), uploadedBy: me().name, kept: kept.kept }
-    return { table, name: meta.name, ...uploadView(db.newGradTables[table]) }
+    // applicantType(선택): 주면 그 유형의 줄만 바꾸고 다른 유형의 앞 줄은 그대로 둔다. 안 주면 앞과 같다(그 정보의 줄 전체가 바뀐다)
+    const applicantType = String(form.get('applicantType') || '')
+    if (applicantType && !NG_TYPES.includes(applicantType)) throw new ApiError(400, 'VALIDATION', '올릴 범위는 전체 · 공채 · 인턴 · 장학생 가운데 하나입니다.')
+    const old = db.newGradTables[table]?.rows || []
+    // 목업은 파일을 읽지 않는다: 유형을 고르면 견본에서 그 유형인 지원자의 줄만 새 줄로 본다
+    let fresh = NG.sampleRows(table, applicantType)
+    if (table === 'applicant') fresh = ngTypedRows(fresh, applicantType, fileName)
+    // 그대로 둘 앞 줄: 기본사항은 유형이 다른 줄, 나머지 정보는 지금 기본사항에서 고른 유형이 아닌 지원자의 줄(기본사항에 없는 접수번호의 줄도)
+    let others = []
+    if (applicantType) {
+      const mine = new Set((table === 'applicant' ? old : ngRows('applicant')).filter((r) => (r.applicant_type || 'OPEN') === applicantType).map((r) => r.applicant_no))
+      const coming = new Set(fresh.map((r) => r.applicant_no)) // 새 줄과 접수번호가 겹치는 앞 줄은 두 번 들어가지 않게 뺀다
+      others = old.filter((r) => !mine.has(r.applicant_no) && !coming.has(r.applicant_no))
+    }
+    const kept = keepClosedRows(fresh, applicantType ? old.filter((r) => !others.includes(r)) : old, 'applicant_no', closed)
+    // 유형을 골랐을 때는 접수번호 순으로 다시 놓는다(목록의 순서가 올릴 때마다 달라지지 않게)
+    const rows = applicantType ? [...others, ...kept.rows].sort((a, b) => a.applicant_no.localeCompare(b.applicant_no)) : kept.rows
+    db.newGradTables[table] = { fileName, rows, uploadedAt: new Date().toISOString(), uploadedBy: me().name, kept: kept.kept }
+    return { table, name: meta.name, ...uploadView(db.newGradTables[table]), applicantType: applicantType || null, keptOtherRows: others.length }
   }],
   ['GET', '/new-grad/applicants', (_, { params }) => {
     adminOnly()
@@ -1608,9 +1653,40 @@ const routes = [
     return applicantDetail('NEW_GRAD', no)
   }],
   // 확인이 필요한 지원자 모두의 질문을 다시 만든다
-  ['POST', '/new-grad/questions/regenerate-check', () => {
+  // body { startAt?: "HH:mm" }: 없으면 지금 모두 만들고, 있으면 그 시각으로 예약한다(오늘 그 시각이 지났으면 내일). 예약은 하나만 둔다
+  ['POST', '/new-grad/questions/regenerate-check', (_, { body }) => {
     adminOnly()
-    return regenerateCheckQuestions('NEW_GRAD', ngPeople())
+    const at = txt(body?.startAt)
+    if (!at) {
+      const r = regenerateCheckQuestions('NEW_GRAD', ngPeople())
+      db.ngRegenPlan = null
+      return { ...r, startAt: null }
+    }
+    if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(at)) throw new ApiError(400, 'VALIDATION', '시작 시각은 21:00 처럼 시:분으로 적어 주세요.')
+    // 목업은 예약만 적어 둔다(그 시각이 되어도 스스로 만들지 않는다). 다시 만들 것이 없으면 예약하지 않는다
+    let applicants = 0
+    let sets = 0
+    ngPeople().forEach((p) => {
+      const n = kindsFor('NEW_GRAD', p.applicantType).map((type) => questionSet('NEW_GRAD', p.id, p.applicantType, type)).filter((s) => needsCheck(s) && s.agent).length
+      if (n) applicants += 1
+      sets += n
+    })
+    if (!applicants) throw new ApiError(409, 'QUESTION_NOTHING', '다시 만들 질문이 없습니다.')
+    const now = new Date()
+    const start = new Date(now)
+    start.setHours(Number(at.split(':')[0]), Number(at.split(':')[1]), 0, 0)
+    if (start <= now) start.setDate(start.getDate() + 1)
+    db.ngRegenPlan = { startAt: start.toISOString(), requestedAt: now.toISOString(), requestedBy: me().name }
+    return { applicants, sets, startAt: db.ngRegenPlan.startAt }
+  }],
+  ['GET', '/new-grad/questions/regenerate-plan', () => {
+    adminOnly()
+    return db.ngRegenPlan ? { ...db.ngRegenPlan, started: new Date(db.ngRegenPlan.startAt) <= new Date() } : { startAt: null, requestedAt: null, requestedBy: null, started: null }
+  }],
+  ['DELETE', '/new-grad/questions/regenerate-plan', () => {
+    adminOnly()
+    db.ngRegenPlan = null
+    return null
   }],
   // 면접 질문 엑셀 내려받기(2026-11-27 사용자 요청). 정상(OK)으로 만들어진 질문만, 한 줄에 질문 하나. countOnly=Y 면 줄 없이 수만 준다(창을 열 때)
   ['GET', '/new-grad/questions/export', (_, { params }) => {
@@ -1627,11 +1703,40 @@ const routes = [
     const kind = String(form.get('kind') || '')
     const meta = NG.SCHEDULE_FILES.find((t) => t.key === kind)
     if (!meta) throw new ApiError(400, 'VALIDATION', '지원자 일정 파일인지 면접위원 파일인지 골라 주세요.')
-    const rows = kind === 'APPLICANT' ? NG.scheduleApplicantRows() : NG.scheduleInterviewerRows()
+    // applicantType(선택): 주면 그 유형의 줄만 바꾸고 다른 유형의 앞 줄은 그대로 둔다. 일정 파일에는 유형 칸이 없어 유형은 저장된 기본사항에서 읽는다
+    const applicantType = String(form.get('applicantType') || '')
+    if (applicantType && !NG_TYPES.includes(applicantType)) throw new ApiError(400, 'VALIDATION', '올릴 범위는 전체 · 공채 · 인턴 · 장학생 가운데 하나입니다.')
+    let fresh = kind === 'APPLICANT' ? NG.scheduleApplicantRows() : NG.scheduleInterviewerRows()
+    let others = []
+    if (applicantType) {
+      const old = db.newGradSchedule[kind]?.rows || []
+      const typeOf = new Map(ngRows('applicant').map((r) => [r.applicant_no, r.applicant_type || 'OPEN']))
+      // 목업은 파일을 읽지 않는다: 견본에서 그 유형인 지원자의 줄(면접위원은 그 지원자가 든 조의 줄)만 새 줄로 본다
+      const sampleNos = new Set(NG.sampleRows('applicant', applicantType).map((r) => r.applicant_no))
+      if (kind === 'APPLICANT') {
+        fresh = fresh.filter((r) => sampleNos.has(r.applicant_no))
+        const wrong = fresh.filter((r) => typeOf.has(r.applicant_no) && typeOf.get(r.applicant_no) !== applicantType)
+        if (wrong.length) throw new ApiError(400, 'APPLICANT_TYPE_MISMATCH', `고른 유형과 다른 유형의 지원자가 지원자 일정 파일에 있습니다: ${wrong.slice(0, 5).map((r) => r.applicant_no).join(', ')}. 유형을 '전체'로 두고 올리거나 파일을 확인해 주세요.`)
+        const coming = new Set(fresh.map((r) => r.applicant_no))
+        others = old.filter((r) => !coming.has(r.applicant_no) && typeOf.get(r.applicant_no) !== applicantType)
+      } else {
+        const sampleCodes = new Set(NG.scheduleApplicantRows().filter((r) => sampleNos.has(r.applicant_no)).map((r) => r.group_code))
+        fresh = fresh.filter((r) => sampleCodes.has(r.group_code))
+        // 조의 유형: 저장된 지원자 일정에서 그 조에 든 지원자의 유형
+        const mine = new Set((db.newGradSchedule.APPLICANT?.rows || []).filter((r) => typeOf.get(r.applicant_no) === applicantType).map((r) => r.group_code))
+        const coming = new Set(fresh.map((r) => r.group_code))
+        others = old.filter((r) => !coming.has(r.group_code) && !mine.has(r.group_code))
+      }
+    }
+    const rows = [...others, ...fresh]
     db.newGradSchedule[kind] = { fileName, rows, uploadedAt: new Date().toISOString(), uploadedBy: me().name }
-    // 파일을 다시 올리면 화면에서 고친 내용은 새 파일의 내용으로 바뀐다
-    if (kind === 'APPLICANT') db.ngGroupMeta = new Map()
-    return { kind, name: meta.name, ...uploadView(db.newGradSchedule[kind]) }
+    // 파일을 다시 올리면 화면에서 고친 내용은 새 파일의 내용으로 바뀐다(유형을 골랐으면 새 파일에 든 조만)
+    if (kind === 'APPLICANT') {
+      if (applicantType) new Set(fresh.map((r) => r.group_code)).forEach((code) => db.ngGroupMeta.delete(code))
+      else db.ngGroupMeta = new Map()
+    }
+    db.ngScheduleRev += 1
+    return { kind, name: meta.name, ...uploadView(db.newGradSchedule[kind]), applicantType: applicantType || null, keptOtherRows: others.length }
   }],
   // 경력: 지원자 정보는 채용 시스템에서 API로 가져온다(엑셀을 올리지 않는다)
   ['GET', '/experienced/applicant-sync', () => {
@@ -1745,6 +1850,7 @@ const routes = [
     const items = scheduleGroups()
     return {
       items,
+      version: String(db.ngScheduleRev),
       // 조가 없는 지원자: 지원자 목록에는 있는데 어느 조에도 들어 있지 않다(2026-11-27 사용자 요청: 따로 보이게)
       unassigned: ngUnassigned(items).map((r) => ({ applicantNo: r.applicant_no, name: r.name, applyDivision: r.apply_division, jobCategory: r.job_category, majorField: r.major_field })),
       summary: {
@@ -1781,6 +1887,7 @@ const routes = [
   ['PUT', '/new-grad/schedule/groups/:code', ([code], { body }) => {
     adminOnly()
     saveNgGroup(code, body || {})
+    db.ngScheduleRev += 1
     return scheduleGroups().find((g) => g.groupCode === code)
   }],
   // 엑셀 내려받기: 올리는 양식과 같은 열로 준다. date 를 주면 그 면접일의 조만. 목업은 줄을 주고 화면이 엑셀 파일로 만든다
@@ -1965,6 +2072,26 @@ const routes = [
   }],
 
   ['GET', '/system/status', () => D.systemStatus()],
+  // 저녁 자동 생성의 상태(관리자만). 목업은 밤에 스스로 만들지 않는다: 시간대와 남은 수만 지금 데이터로 세고, 만든 것 · 실패는 지금의 정상 · 실패 수로 보여 준다
+  ['GET', '/admin/night-batch', () => {
+    adminOnly()
+    const now = new Date()
+    const start = new Date(now)
+    start.setHours(21, 0, 0, 0)
+    if (start > now) start.setDate(start.getDate() - 1)
+    const end = new Date(start.getTime() + 9 * 3600 * 1000)
+    const inWindow = now < end
+    const sets = ngPeople().flatMap((p) => kindsFor('NEW_GRAD', p.applicantType).map((type) => questionSet('NEW_GRAD', p.id, p.applicantType, type)).filter((s) => s.agent))
+    const count = (st) => sets.filter((s) => s.status === st).length
+    // 마지막으로 만든 때: 그 시간대 안의 02:14(견본. 아직 그 시각이 오지 않았으면 지금), 다음 시작: 시간대 밖이면 다음 21:00
+    const lastAt = Math.min(start.getTime() + (5 * 60 + 14) * 60000, now.getTime())
+    return {
+      nextStart: inWindow ? null : new Date(start.getTime() + 86400000).toISOString(),
+      enabled: true, start: '21:00', end: '06:00', parallel: 1, inWindow,
+      pending: sets.filter((s) => s.status === 'NONE' && !s.locked).length, active: count('RUNNING'), pausedAfterFailure: false,
+      window: { from: start.toISOString(), to: (inWindow ? now : end).toISOString(), succeeded: count('OK'), failed: count('FAILED'), running: count('RUNNING'), lastSucceededAt: count('OK') ? new Date(lastAt).toISOString() : null },
+    }
+  }],
 
   // ---- 페르소나(API 명세 2.12). 개발팀 원본에서 뺀 것: 추천(recommended), 면접에서 고르기(PUT /interviews/:id/persona) ----
   ['GET', '/personas', () => ({ items: db.personas })],
@@ -2039,22 +2166,10 @@ const routes = [
     return userView(u)
   }],
 
-  // ---- 시스템 관리 > AI 모델(화면 시안. 명세에 아직 없다) ----
+  // ---- 시스템 관리 > AI 모델(보기 전용. API 명세 13장, 제안) ----
   ['GET', '/admin/models', () => {
     adminOnly()
-    return { models: D.aiModels, tasks: db.aiModels.tasks, history: db.aiModels.history }
-  }],
-  ['PUT', '/admin/models/tasks/:key', ([key], { body }) => {
-    adminOnly()
-    const task = db.aiModels.tasks.find((t) => t.key === key)
-    const to = D.aiModels.find((m) => m.id === body.modelId)
-    if (!task) throw new ApiError(404, 'MODEL_TASK_NOT_FOUND', '작업을 찾을 수 없습니다.')
-    if (!to || to.kind !== task.kind) throw new ApiError(400, 'MODEL_NOT_AVAILABLE', '이 작업에 쓸 수 없는 모델입니다.')
-    if (to.status === 'DOWN') throw new ApiError(409, 'MODEL_DOWN', '멈춰 있는 모델로는 바꿀 수 없습니다.')
-    const from = D.aiModels.find((m) => m.id === task.modelId)
-    task.modelId = to.id
-    db.aiModels.history = [{ taskKey: key, taskLabel: task.label, fromName: from.name, toName: to.name, changedAt: new Date().toISOString(), changedBy: me().name }, ...db.aiModels.history].slice(0, 5)
-    return task
+    return { checkedAt: new Date().toISOString(), agentStatus: 'OK', items: D.aiModelRoles }
   }],
 
   // ---- 시스템 관리 > 질문 은행. 질문마다 에이전트를 하나 가진다(agentId 는 제안 값) ----
