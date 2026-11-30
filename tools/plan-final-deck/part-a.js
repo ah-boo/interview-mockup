@@ -60,7 +60,7 @@ d.cover({ title: 'AI 면접 지원 플랫폼 최종 기획서', subtitle: '완�
     [['에이전트 관리', '면접 종류마다 질문 유형 · 대상 조건,|꼬리 질문 방식 · 리포트 항목'],
       ['페르소나', '질문 말투를 더하고 고치고 끔,|면접 종류마다 기본 페르소나 지정'],
       ['면접위원 권한', '일정 등록 시 계정 · 권한 자동 부여,|마지막 면접일 + 3일에 회수'],
-      ['시스템 관리', '사용자와 권한 · 작업별 AI 모델,|시스템 상태 · 질문 은행'],
+      ['시스템 관리', '사용자와 권한 · AI 모델 상태,|시스템 상태 · 질문 은행'],
     ].forEach(([t, k], i) => d.box(s, X0 + lw + g + i * (bw + g), cy, bw, ch, C.soft, C.line,
       [{ text: t, options: { bold: true, fontSize: 11, color: C.navy, breakLine: true } },
         ...k.split('|').map((l, j, a) => ({ text: l, options: { fontSize: 10, color: C.ink, breakLine: j < a.length - 1 } }))],
