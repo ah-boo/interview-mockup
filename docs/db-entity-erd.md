@@ -46,7 +46,7 @@ erDiagram
 |---|---|---|---|---|
 | 1 | 유형 | `applicant_type` | 구분별 유형 정보. 예: 신입 - 공채, 경력 - 신입박사 | - |
 | 2 | 면접 종류 | `interview_kind` | 유형마다 있는 면접 종류. 면접 종류 하나가 에이전트 하나다 | 유형 |
-| 3 | 질문 준비 | `question_generation_setting` | 질문 생성에 필요한 값. 최대 질문 수, 질문마다 예상 꼬리 질문 수, 기본 페르소나 등 | 면접 종류 |
+| 3 | 질문 준비 | `question_generation_setting` | 질문 생성에 필요한 값. 최대 질문 수, 질문마다 예상 꼬리 질문 수, 기본 페르소나 등 | 면접 종류, 페르소나(3절) |
 | 4 | 질문 유형 | `question_type` | 질문 유형 | 질문 준비 |
 | 5 | 꼬리 질문 추천 | `follow_up_setting` | 꼬리 질문 추천 설정 | 면접 종류 |
 | 6 | 리포트 작성 | `report_setting` | 리포트 작성 설정 | 면접 종류 |
@@ -59,6 +59,7 @@ erDiagram
 | 유형 | 면접 종류 | 1 : N |
 | 면접 종류 | 질문 준비 | 1 : 1 |
 | 질문 준비 | 질문 유형 | 1 : N |
+| 페르소나(3절) | 질문 준비 | 1 : N (질문 준비가 기본 페르소나로 페르소나 하나를 가리킨다) |
 | 면접 종류 | 꼬리 질문 추천 | 1 : 1 |
 | 면접 종류 | 리포트 작성 | 1 : 1 |
 | 리포트 작성 | 리포트 항목 | 1 : N |
@@ -66,7 +67,7 @@ erDiagram
 ```
 유형
  └ 면접 종류 (= 에이전트)
-    ├ 질문 준비
+    ├ 질문 준비 ◀── 페르소나 (기본 페르소나, 3절)
     │  └ 질문 유형
     ├ 꼬리 질문 추천
     └ 리포트 작성
@@ -78,6 +79,7 @@ erDiagram
     applicant_type ||--o{ interview_kind : "유형 1 : N 면접 종류"
     interview_kind ||--|| question_generation_setting : "1 : 1"
     question_generation_setting ||--o{ question_type : "1 : N"
+    persona |o--o{ question_generation_setting : "기본 페르소나 1 : N"
     interview_kind ||--|| follow_up_setting : "1 : 1"
     interview_kind ||--|| report_setting : "1 : 1"
     report_setting ||--o{ report_item : "1 : N"
