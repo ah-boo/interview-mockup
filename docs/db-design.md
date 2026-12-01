@@ -16,21 +16,21 @@
 > - 표별 설명의 `NULL` 열은 그 칸에 NULL을 허용하는지다. `Y` = 허용, `N` = 반드시 채움(NOT NULL). 값이 없는 것은 "빈칸"이라 하지 않고 `NULL` 이라고 쓴다(2026-12-01 사용자 결정).
 > - **모든 표에 등록일 `created_at`(TIMESTAMP, NOT NULL)과 등록자 `created_by`(VARCHAR2(30 CHAR), 사번)를 둔다**(2026-12-01 사용자 결정). 시스템이 넣은 줄(설치할 때의 처음 값, 일정으로 받은 권한)은 등록자가 NULL이다.
 > - 표 · 칸 이름은 약어를 쓰지 않는다. 번호 칸은 `id` 라고 쓴다(2026-12-01).
-> - 이미 있는 표(사내 유저 표 · 부서 표)는 이 문서에서 설계하지 않는다. 연결하는 모습만 그림에 보인다.
+> - 이미 있는 표(사내 유저 표 `USER` · 부서 표 `DEPARTMENT`)는 이 문서에서 설계하지 않는다. 연결하는 모습만 그림에 보인다.
 > - **(임시)** 라고 적은 것은 확인을 받기 전에 권장안으로 넣은 것이다. 확인되면 표시를 뗀다.
 
 ## 1. ERD
 
 ### 1.1 사람과 권한
 
-권한은 개인(사번)이나 부서(부서 코드)에 연결한다. 연결 한 줄은 둘 가운데 하나만 가리킨다. 그림의 `existing_user` · `existing_department` 는 이미 있는 사내 표의 자리이고, 실제 이름과 키 칸은 받아서 고친다 **(임시)**.
+권한은 개인(사번)이나 부서(부서 코드)에 연결한다. 연결 한 줄은 둘 가운데 하나만 가리킨다. 그림의 `USER` · `DEPARTMENT` 는 이미 있는 사내 유저 표 · 부서 표다(2026-12-01 사용자 확인). 키 칸 이름은 받아서 고친다 **(임시)**.
 
 ```mermaid
 erDiagram
     permission ||--o{ permission_assignment : "permission_id"
-    existing_user |o--o{ permission_assignment : "employee_number"
-    existing_department |o--o{ permission_assignment : "department_code"
-    existing_department ||--o{ existing_user : "department_code"
+    USER |o--o{ permission_assignment : "employee_number"
+    DEPARTMENT |o--o{ permission_assignment : "department_code"
+    DEPARTMENT ||--o{ USER : "department_code"
 
     permission {
         NUMBER id PK
@@ -57,11 +57,11 @@ erDiagram
         TIMESTAMP updated_at
         VARCHAR2 updated_by
     }
-    existing_user {
+    USER {
         VARCHAR2 employee_number PK "이미 있는 표"
         VARCHAR2 department_code
     }
-    existing_department {
+    DEPARTMENT {
         VARCHAR2 department_code PK "이미 있는 표"
     }
 ```
