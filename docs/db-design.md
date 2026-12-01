@@ -4,7 +4,7 @@
 >
 > 설계가 끝난 DB만 적는다. 표를 하나 정할 때마다 1절 · 2절 · 3절을 함께 고친다.
 >
-> - 형식은 Oracle 기준으로 적는다(PoC와 같은 DB). **시간은 `TIMESTAMP`, 글자는 `VARCHAR2`** 로 쓴다(2026-12-01 사용자 결정). 날짜만 필요한 값도 `TIMESTAMP` 로 둔다.
+> - 형식은 Oracle 기준으로 적는다(PoC와 같은 DB). **시간은 `TIMESTAMP`, 글자는 `VARCHAR2`** 로 쓴다(2026-12-01 사용자 결정). 날짜만 필요한 값도 `TIMESTAMP` 로 둔다. 예 · 아니오 값(사용 여부 등)은 `VARCHAR2(1 CHAR)` 에 `Y` · `N` 으로 저장한다(2026-12-01 사용자 결정. 화면의 Y · N과 같게).
 > - 표별 설명의 `NULL` 열은 그 칸에 NULL을 허용하는지다. `Y` = 허용, `N` = 반드시 채움(NOT NULL). 값이 없는 것은 "빈칸"이라 하지 않고 `NULL` 이라고 쓴다(2026-12-01 사용자 결정).
 > - 표 · 칸 이름은 약어를 쓰지 않는다. 번호 칸은 `id` 라고 쓴다(2026-12-01).
 > - 이미 있는 표(사내 유저 표 · 부서 표)는 이 문서에서 설계하지 않는다. 연결하는 모습만 그림에 보인다.
@@ -29,7 +29,7 @@ erDiagram
         VARCHAR2 permission_name
         VARCHAR2 description
         NUMBER sort_order
-        NUMBER is_enabled
+        VARCHAR2 is_enabled
         TIMESTAMP created_at
         VARCHAR2 created_by
         TIMESTAMP updated_at
@@ -77,13 +77,13 @@ erDiagram
 | `permission_name` | VARCHAR2(100 CHAR) | N | 화면에 보이는 이름 |
 | `description` | VARCHAR2(1000 CHAR) | Y | 이 권한으로 할 수 있는 일 |
 | `sort_order` | NUMBER(10) | N | 화면에 보이는 순서 |
-| `is_enabled` | NUMBER(1) | N | 사용 여부. 1 = 사용, 0 = 사용 안 함 |
+| `is_enabled` | VARCHAR2(1 CHAR) | N | 사용 여부. `Y` = 사용, `N` = 사용 안 함 |
 | `created_at` | TIMESTAMP | N | 만든 때 |
 | `created_by` | VARCHAR2(30 CHAR) | Y | 만든 사람의 사번. 설치할 때 넣은 줄은 NULL |
 | `updated_at` | TIMESTAMP | Y | 마지막으로 고친 때 |
 | `updated_by` | VARCHAR2(30 CHAR) | Y | 마지막으로 고친 사람의 사번 |
 
-- 제약: 기본 키 `id`, 유니크 `permission_code`, `is_enabled IN (0, 1)`.
+- 제약: 기본 키 `id`, 유니크 `permission_code`, `is_enabled IN ('Y', 'N')`.
 - 처음 값(설치할 때 넣는다):
 
   | `permission_code` | `permission_name` | `sort_order` | `description` |
@@ -156,3 +156,4 @@ PoC와 다른 점:
 - PoC의 `ROLE_BY` 는 사람 이름 글자이고, 일정으로 받으면 "면접 일정"이라는 글자가 들어간다. 여기서는 사번(`granted_by`)과 받은 곳(`grant_source`)으로 나눴다.
 - 부서에 권한 주기는 PoC에 없던 것이다.
 - PoC의 담당 직무 코드(`JOB_CODES`)는 가져오지 않았다.
+- PoC는 예 · 아니오 값을 숫자 1 · 0(`NUMBER(1)`)으로 저장한다. 여기서는 `Y` · `N` 글자로 저장한다.
