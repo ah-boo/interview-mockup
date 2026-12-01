@@ -12,6 +12,8 @@
 >
 > 같은 폴더의 `wbs-v2.md` 는 "PoC에 남은 일" 기준으로 세운 앞 초안이다. 비교용으로 남겨 둔다.
 >
+> 이 WBS를 스프린트로 나눈 계획은 `sprint-plan-new-build.md` 다(`python tools/wbs/build_sprint_new.py` 로 표를 만든다). WBS를 고치면 그 스크립트도 다시 돌린다.
+>
 > 표(2 · 3절), 엑셀(`wbs-new-build.xlsx`), 한 장 요약(`wbs-new-build-summary.html`, 브라우저로 연다)은 `tools/wbs/wbs_new_data.py` 를 고친 뒤 `python tools/wbs/build_wbs_new.py` 로 다시 만든다. 표를 손으로 고치지 않는다.
 
 ## 1. 어떻게 세웠나
