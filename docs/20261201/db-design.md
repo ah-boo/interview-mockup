@@ -1,0 +1,1834 @@
+# DSInterview DB 설계
+
+> 마지막 갱신: 2026-12-02
+>
+> 설계가 끝난 DB만 적는다. 표를 하나 정할 때마다 1절 · 2절 · 3절을 함께 고친다.
+>
+> 전체 표와 표 사이의 관계는 먼저 같은 폴더의 `db-entity-erd.md`(엔티티 정의와 ERD)에서 정하고, 이 문서에는 상세 설계를 적는다(2026-12-01 사용자 지시로 순서를 바꿈). 개발 규칙과 아직 정하지 않은 것은 같은 폴더의 `db-rules.md` 에 있다. `docs/db-erd.md` 는 처음 초안이라 참고만 한다.
+>
+> - 대상 DB는 **Oracle 19c** 다(2026-12-01 사용자 확인). 이름은 128자까지 쓸 수 있다.
+> - **번호 칸 `id` 는 다른 표가 가리키는 표에만 둔다**(2026-12-02 사용자 결정, Oracle 기준으로 다시 정함). 다른 표가 가리키는 표, 지난 것을 남겨 같은 키로 줄이 여럿인 표, 받은 키가 바뀌거나 형식을 모르는 표가 여기에 든다. 받은 키가 있고 아무도 가리키지 않는 표(원본 · 이어 주는 표 · 면접 종류마다 한 줄인 설정)는 `id` 없이 받은 키를 기본 키로 쓴다. 쓰이지 않는 기본 키 인덱스를 만들지 않기 위해서다.
+> - **번호는 표마다 시퀀스로 매긴다**(2026-12-02 사용자 결정). 이름은 `표_sequence`, `INCREMENT BY 50`. `id` 칸의 기본값이 그 시퀀스의 다음 값(`DEFAULT 표_sequence.NEXTVAL`)이라 SQL로 줄을 넣을 때 번호를 적지 않아도 된다. 개발팀 코드(JPA)는 같은 시퀀스에서 50개씩 받아 쓰므로(`allocationSize = 50`) 여러 줄을 한 번에 저장할 수 있다. IDENTITY를 쓰면 이 일괄 저장이 꺼진다. 한 번에 받는 수를 바꾸면 시퀀스와 코드를 함께 고친다. 번호는 1, 51, 101 … 처럼 건너뛸 수 있다.
+> - 제약 이름은 약어 없이 `표_primary_key`, `표_칸_unique`, `표_칸_check`, `표_칸_foreign_key`, 인덱스는 `표_칸_index` 로 붙인다.
+> - 외래 키: **우리 표끼리는 건다**(예 `permission_id`, `upload_id`). 사내 표(유저 · 부서)로는 걸지 않는다 **(임시)**. 접수번호처럼 글자로 잇는 곳도 걸지 않는다.
+> - 생성 스크립트: 같은 폴더의 `db-schema-oracle.sql`. 이 문서의 표별 설명에서 `node tools/db/build-oracle-ddl.js` 로 만든다. 표를 고치면 이 도구의 제약 목록도 함께 고치고 다시 만든다.
+> - 형식은 Oracle 기준으로 적는다(PoC와 같은 DB). **시간은 `TIMESTAMP`, 글자는 `VARCHAR2`** 로 쓴다(2026-12-01 사용자 결정). 날짜만 필요한 값도 `TIMESTAMP` 로 둔다. 예 · 아니오 값(사용 여부 등)은 `VARCHAR2(1 CHAR)` 에 `Y` · `N` 으로 저장한다(2026-12-01 사용자 결정. 화면의 Y · N과 같게). 예외: 한글 약 1,300자(4,000바이트)를 넘을 수 있는 긴 글(에세이 · 상세 설명 등)은 `CLOB` 으로 둔다(2026-12-01 사용자 결정). 일이 없는 년월('2024-03')은 시간이 아니므로 `VARCHAR2(7 CHAR)` 글자로 둔다.
+> - 지원자 원본(받은 정보)은 **신입 · 경력을 나눠** 저장한다. 들어오는 길(신입은 엑셀, 경력은 채용 시스템)과 키(접수번호 · 지원자ID)와 칸이 다르기 때문이다. 면접 · 질문 · 사전 리포트 · 면접 방 · 리포트는 신입 · 경력 공통의 지원자 표(`applicant`) 하나를 가리키게 한다(2026-12-01 사용자 결정).
+> - 표별 설명의 `NULL` 열은 그 칸에 NULL을 허용하는지다. `Y` = 허용, `N` = 반드시 채움(NOT NULL). 값이 없는 것은 "빈칸"이라 하지 않고 `NULL` 이라고 쓴다(2026-12-01 사용자 결정).
+> - **모든 표에 등록일 `created_at`(TIMESTAMP, NOT NULL)과 등록자 `created_by`(VARCHAR2(30 CHAR), 사번)를 둔다**(2026-12-01 사용자 결정). 시스템이 넣은 줄(설치할 때의 처음 값, 일정으로 받은 권한)은 등록자가 NULL이다.
+> - 표 · 칸 이름은 약어를 쓰지 않는다. 번호 칸은 `id` 라고 쓴다(2026-12-01). 다른 표의 번호를 가리키는 칸은 `가리키는 표_id` 다.
+> - 이미 있는 표(사내 유저 표 `USER` · 부서 표 `DEPARTMENT`)는 이 문서에서 설계하지 않는다. 연결하는 모습만 그림에 보인다.
+> - **(임시)** 라고 적은 것은 확인을 받기 전에 권장안으로 넣은 것이다. 확인되면 표시를 뗀다.
+> - **고친 일시 · 고친 사람**(`updated_at` · `updated_by`)은 화면에서 줄을 고치는 표에만 둔다. 지우고 다시 넣는 표(지원자 원본 등)와 고치지 않는 표에는 두지 않는다(2026-12-02 사용자가 권장안대로 정함).
+> - **코드 값**(상태 · 구분처럼 정해진 값)은 공통 코드 표를 두지 않고 `VARCHAR2` 영문 코드로 저장하며, 허용 값은 `CHECK (칸 IN (...))` 로 막는다. 한국어 이름은 화면이 붙인다(2026-12-02 사용자가 권장안대로 정함). 관리자가 늘리는 목록(유형 · 면접 종류 · 페르소나)은 코드가 아니라 표다.
+> - **지우기**: 지난 것을 남기기로 정한 곳(사전 리포트 · 질문 묶음의 "지금 쓰는지", 권한의 만료일로 거두기)만 남기고, 나머지는 줄을 실제로 지운다. "지움 표시" 칸을 따로 두지 않는다(2026-12-02 사용자가 권장안대로 정함).
+> - **설계 순서**: 다른 표가 많이 가리키는 표부터 한다. 에이전트 설정 → 페르소나 → 지원자와 면접 → 사전 리포트 · 질문 → 신입 일정 → 경력 지원자 · 첨부파일 → 경력 일정(2026-12-02 사용자가 권장안대로 정함).
+
+## 1. ERD
+
+### 1.1 사람과 권한
+
+권한은 개인(사번)이나 부서(부서 코드)에 연결한다. 연결 한 줄은 둘 가운데 하나만 가리킨다. 사내 표로는 외래 키를 걸지 않으므로 점선이다. 그림의 `USER` · `DEPARTMENT` 는 이미 있는 사내 유저 표 · 부서 표다(2026-12-01 사용자 확인). 키 칸 이름은 받아서 고친다 **(임시)**.
+
+```mermaid
+erDiagram
+    permission ||--o{ permission_assignment : "permission_id"
+    USER |o..o{ permission_assignment : "employee_number"
+    DEPARTMENT |o..o{ permission_assignment : "department_code"
+    DEPARTMENT ||..o{ USER : "department_code"
+
+    permission {
+        NUMBER id PK
+        VARCHAR2 permission_code UK
+        VARCHAR2 permission_name
+        VARCHAR2 description
+        NUMBER sort_order
+        VARCHAR2 is_enabled
+        TIMESTAMP created_at
+        VARCHAR2 created_by
+        TIMESTAMP updated_at
+        VARCHAR2 updated_by
+    }
+    permission_assignment {
+        NUMBER id PK
+        NUMBER permission_id FK
+        VARCHAR2 employee_number FK "개인일 때만"
+        VARCHAR2 department_code FK "부서일 때만"
+        VARCHAR2 grant_source
+        TIMESTAMP start_at
+        TIMESTAMP end_at
+        TIMESTAMP created_at
+        VARCHAR2 created_by
+        TIMESTAMP updated_at
+        VARCHAR2 updated_by
+    }
+    USER {
+        VARCHAR2 employee_number PK "이미 있는 표"
+        VARCHAR2 department_code
+    }
+    DEPARTMENT {
+        VARCHAR2 department_code PK "이미 있는 표"
+    }
+```
+
+### 1.2 신입 지원자 정보 등록
+
+관리자가 올린 엑셀 파일 8개(정보 하나 = 파일 하나)를 받은 구조대로 줄 단위로 저장한다. 줄마다 어느 파일에서 왔는지(`upload_id`)를 남긴다. 기본사항과 나머지 일곱 표는 접수번호(`applicant_number`) 글자로 이어지고, 외래 키는 걸지 않는다(점선). 나머지 일곱 표는 기본사항보다 먼저 올라올 수 있어 기본사항이 없을 수도 있다. 그림에는 키 칸만 보이고, 칸 전체는 3절에 있다.
+
+```mermaid
+erDiagram
+    new_grad_applicant_upload ||--o{ new_grad_applicant : "upload_id"
+    new_grad_applicant_upload ||--o{ new_grad_applicant_education : "upload_id"
+    new_grad_applicant_upload ||--o{ new_grad_applicant_course : "upload_id"
+    new_grad_applicant_upload ||--o{ new_grad_applicant_certificate : "upload_id"
+    new_grad_applicant_upload ||--o{ new_grad_applicant_award : "upload_id"
+    new_grad_applicant_upload ||--o{ new_grad_applicant_activity : "upload_id"
+    new_grad_applicant_upload ||--o{ new_grad_applicant_career : "upload_id"
+    new_grad_applicant_upload ||--o{ new_grad_applicant_essay : "upload_id"
+    new_grad_applicant |o..o{ new_grad_applicant_education : "applicant_number"
+    new_grad_applicant |o..o{ new_grad_applicant_course : "applicant_number"
+    new_grad_applicant |o..o{ new_grad_applicant_certificate : "applicant_number"
+    new_grad_applicant |o..o{ new_grad_applicant_award : "applicant_number"
+    new_grad_applicant |o..o{ new_grad_applicant_activity : "applicant_number"
+    new_grad_applicant |o..o{ new_grad_applicant_career : "applicant_number"
+    new_grad_applicant |o..o| new_grad_applicant_essay : "applicant_number"
+
+    new_grad_applicant_upload {
+        NUMBER id PK
+        VARCHAR2 information_kind
+        VARCHAR2 applicant_type_scope
+        VARCHAR2 file_name
+        TIMESTAMP created_at
+        VARCHAR2 created_by
+    }
+    new_grad_applicant {
+        VARCHAR2 applicant_number PK
+        NUMBER upload_id FK
+        VARCHAR2 name
+        VARCHAR2 applicant_type
+    }
+    new_grad_applicant_education {
+        VARCHAR2 applicant_number PK
+        NUMBER sequence_number PK
+        NUMBER upload_id FK
+    }
+    new_grad_applicant_course {
+        VARCHAR2 applicant_number PK
+        NUMBER sequence_number PK
+        NUMBER upload_id FK
+    }
+    new_grad_applicant_certificate {
+        VARCHAR2 applicant_number PK
+        NUMBER sequence_number PK
+        NUMBER upload_id FK
+    }
+    new_grad_applicant_award {
+        VARCHAR2 applicant_number PK
+        NUMBER sequence_number PK
+        NUMBER upload_id FK
+    }
+    new_grad_applicant_activity {
+        VARCHAR2 applicant_number PK
+        NUMBER sequence_number PK
+        NUMBER upload_id FK
+    }
+    new_grad_applicant_career {
+        VARCHAR2 applicant_number PK
+        NUMBER sequence_number PK
+        NUMBER upload_id FK
+    }
+    new_grad_applicant_essay {
+        VARCHAR2 applicant_number PK
+        NUMBER upload_id FK
+    }
+```
+
+### 1.3 에이전트 설정 · 페르소나
+
+유형 아래에 면접 종류가 매달리고, 면접 종류 하나가 에이전트 하나다. 질문 준비 · 꼬리 질문 추천 · 리포트 작성은 면접 종류마다 한 줄이다(1 : 1). 질문 유형은 질문 준비에, 리포트 항목은 리포트 작성에 매달린다. 질문 준비는 기본 페르소나로 페르소나 하나를 가리킨다. 그림에는 키 칸만 보이고, 칸 전체는 3절에 있다.
+
+```mermaid
+erDiagram
+    applicant_type ||--o{ interview_kind : "applicant_type_id"
+    interview_kind ||--|| question_generation_setting : "interview_kind_id"
+    question_generation_setting ||--o{ question_type : "question_generation_setting_id"
+    persona |o--o{ question_generation_setting : "default_persona_id"
+    interview_kind ||--|| follow_up_setting : "interview_kind_id"
+    interview_kind ||--|| report_setting : "interview_kind_id"
+    report_setting ||--o{ report_item : "report_setting_id"
+
+    applicant_type {
+        NUMBER id PK
+        VARCHAR2 track
+        VARCHAR2 applicant_type_code UK
+        VARCHAR2 applicant_type_name
+    }
+    interview_kind {
+        NUMBER id PK
+        NUMBER applicant_type_id FK
+        VARCHAR2 interview_kind_code
+        VARCHAR2 interview_kind_name
+        VARCHAR2 is_ai_enabled
+        VARCHAR2 is_enabled
+    }
+    question_generation_setting {
+        NUMBER interview_kind_id PK, FK
+        NUMBER max_question_count
+        NUMBER expected_follow_up_count
+        NUMBER default_persona_id FK
+    }
+    question_type {
+        NUMBER id PK
+        NUMBER question_generation_setting_id FK
+        NUMBER priority_order
+        VARCHAR2 question_type_name
+    }
+    follow_up_setting {
+        NUMBER interview_kind_id PK, FK
+        NUMBER recommendation_count
+    }
+    report_setting {
+        NUMBER interview_kind_id PK, FK
+    }
+    report_item {
+        NUMBER id PK
+        NUMBER report_setting_id FK
+        NUMBER sort_order
+        VARCHAR2 item_name
+    }
+    persona {
+        NUMBER id PK
+        VARCHAR2 persona_name UK
+        VARCHAR2 is_enabled
+    }
+```
+
+### 1.4 지원자와 면접 · 사전 리포트 · 질문
+
+지원자를 올리거나 가져오면 공통 지원자 한 줄과 그 유형의 면접 종류마다 면접 한 줄을 만든다. 사전 리포트는 지원자마다, 질문 묶음은 면접 × 만든 쪽(기본 / 면접위원)마다 만들고, 다시 만들면 지난 것을 남긴다. 신입 · 경력 원본과는 (구분, 원본 키) 글자로 잇는다(점선). 신입은 기본사항을 올리면 늘 공통 지원자를 만들고(1 : 1), 경력은 경력유형을 모르면 만들지 않는다(1 : 0..1).
+
+```mermaid
+erDiagram
+    applicant_type ||--o{ applicant : "applicant_type_id"
+    new_grad_applicant ||..|| applicant : "applicant_number"
+    experienced_applicant ||..o| applicant : "applicant_number"
+    applicant ||--o{ interview : "applicant_id"
+    interview_kind ||--o{ interview : "interview_kind_id"
+    applicant ||--o{ pre_interview_report : "applicant_id"
+    interview ||--o{ interview_question_set : "interview_id"
+    pre_interview_report |o--o{ interview_question_set : "pre_interview_report_id"
+    persona |o--o{ interview_question_set : "persona_id"
+    USER |o..o{ interview_question_set : "interviewer_employee_number"
+    interview_question_set ||--o{ interview_question : "interview_question_set_id"
+    question_type |o--o{ interview_question : "question_type_id"
+    interview_question |o--o{ interview_question : "parent_question_id"
+
+    applicant {
+        NUMBER id PK
+        VARCHAR2 track
+        VARCHAR2 applicant_number
+        NUMBER applicant_type_id FK
+    }
+    interview {
+        NUMBER id PK
+        NUMBER applicant_id FK
+        NUMBER interview_kind_id FK
+        TIMESTAMP interview_at
+    }
+    pre_interview_report {
+        NUMBER id PK
+        NUMBER applicant_id FK
+        VARCHAR2 generation_status
+        VARCHAR2 is_current
+        VARCHAR2 needs_regeneration
+    }
+    interview_question_set {
+        NUMBER id PK
+        NUMBER interview_id FK
+        VARCHAR2 creator_kind
+        VARCHAR2 interviewer_employee_number
+        NUMBER persona_id FK
+        NUMBER pre_interview_report_id FK
+        VARCHAR2 generation_result
+        VARCHAR2 is_current
+    }
+    interview_question {
+        NUMBER id PK
+        NUMBER interview_question_set_id FK
+        NUMBER parent_question_id FK
+        NUMBER question_type_id FK
+        NUMBER sequence_number
+    }
+```
+
+### 1.5 신입 면접 일정
+
+일정 파일 두 개(지원자 일정 · 면접위원 일정)와 화면의 조 고치기가 지금 일정만 저장하고, 할 때마다 기록을 한 줄 남긴다. 일정이 바뀌면 면접의 면접일과 면접 × 면접위원(신입 · 경력 공통)을 맞춘다.
+
+```mermaid
+erDiagram
+    new_grad_schedule_upload ||--o{ new_grad_interviewer_group : "upload_id"
+    new_grad_schedule_upload ||--o{ new_grad_applicant_schedule : "upload_id"
+    new_grad_schedule_upload ||--o{ new_grad_interviewer_schedule : "upload_id"
+    new_grad_interviewer_group ||..o{ new_grad_applicant_schedule : "group_code"
+    new_grad_interviewer_group ||..o{ new_grad_interviewer_schedule : "group_code"
+    new_grad_applicant |o..o| new_grad_applicant_schedule : "applicant_number"
+    USER ||..o{ new_grad_interviewer_schedule : "employee_number"
+    interview ||--o{ interview_interviewer : "interview_id"
+    USER ||..o{ interview_interviewer : "employee_number"
+
+    new_grad_schedule_upload {
+        NUMBER id PK
+        VARCHAR2 change_kind
+        VARCHAR2 file_name
+        VARCHAR2 group_code
+    }
+    new_grad_interviewer_group {
+        VARCHAR2 group_code PK
+        NUMBER upload_id FK
+        TIMESTAMP interview_at
+        NUMBER version
+    }
+    new_grad_applicant_schedule {
+        VARCHAR2 applicant_number PK
+        NUMBER upload_id FK
+        VARCHAR2 group_code
+        NUMBER interview_order
+    }
+    new_grad_interviewer_schedule {
+        VARCHAR2 group_code PK
+        VARCHAR2 employee_number PK
+        NUMBER upload_id FK
+    }
+    interview_interviewer {
+        NUMBER interview_id PK, FK
+        VARCHAR2 employee_number PK
+        VARCHAR2 assignment_source
+    }
+```
+
+### 1.6 경력 지원자 정보 · 첨부파일
+
+채용 시스템에서 전체를 받아 지문으로 견주고, 바뀐 지원자만 바꾼다. 원본 표는 지원자ID(`applicant_number`) 글자로 이어진다(점선). 가져온 기록은 다른 표와 잇지 않는다. 사전 리포트가 첨부파일을 어떻게 썼는지는 사전 리포트 × 첨부파일에 남긴다.
+
+```mermaid
+erDiagram
+    experienced_applicant ||..o{ experienced_applicant_education : "applicant_number"
+    experienced_applicant ||..o{ experienced_applicant_work_career : "applicant_number"
+    experienced_applicant ||..o{ experienced_applicant_research_career : "applicant_number"
+    experienced_applicant ||..o{ experienced_applicant_language_certificate : "applicant_number"
+    experienced_applicant ||..o{ experienced_applicant_activity : "applicant_number"
+    experienced_applicant ||..o{ experienced_applicant_attachment : "applicant_number"
+    pre_interview_report ||--o{ pre_interview_report_attachment : "pre_interview_report_id"
+    experienced_applicant_attachment |o--o{ pre_interview_report_attachment : "attachment_id"
+
+    experienced_applicant_import {
+        NUMBER id PK
+        VARCHAR2 import_status
+        TIMESTAMP finished_at
+    }
+    experienced_applicant {
+        VARCHAR2 applicant_number PK
+        VARCHAR2 career_type
+        VARCHAR2 information_fingerprint
+    }
+    experienced_applicant_education {
+        VARCHAR2 applicant_number PK
+        NUMBER sequence_number PK
+    }
+    experienced_applicant_work_career {
+        VARCHAR2 applicant_number PK
+        NUMBER sequence_number PK
+    }
+    experienced_applicant_research_career {
+        VARCHAR2 applicant_number PK
+        NUMBER sequence_number PK
+    }
+    experienced_applicant_language_certificate {
+        VARCHAR2 applicant_number PK
+        NUMBER sequence_number PK
+    }
+    experienced_applicant_activity {
+        VARCHAR2 applicant_number PK
+        NUMBER sequence_number PK
+    }
+    experienced_applicant_attachment {
+        NUMBER id PK
+        VARCHAR2 applicant_number
+        NUMBER sequence_number
+        VARCHAR2 file_fingerprint
+        VARCHAR2 extraction_status
+        NUMBER extraction_round
+    }
+    pre_interview_report_attachment {
+        NUMBER id PK
+        NUMBER pre_interview_report_id FK
+        NUMBER attachment_id FK
+        VARCHAR2 usage_status
+        NUMBER used_extraction_round
+    }
+```
+
+### 1.7 경력 면접 일정
+
+지원자 정보를 가져올 때 함께 들어온다. 지원자 + 면접 종류가 같은 면접 줄에 맞추고, 면접일과 면접 × 면접위원을 채운다.
+
+```mermaid
+erDiagram
+    experienced_applicant ||..o{ experienced_interview_schedule : "applicant_number"
+    experienced_interview_schedule |o--o| interview : "interview_id"
+    experienced_interview_schedule ||--o{ experienced_interview_schedule_interviewer : "schedule_id"
+    USER ||..o{ experienced_interview_schedule_interviewer : "employee_number"
+    interview ||--o{ interview_interviewer : "interview_id"
+
+    experienced_interview_schedule {
+        NUMBER id PK
+        VARCHAR2 schedule_number UK
+        VARCHAR2 applicant_number
+        VARCHAR2 interview_kind_code
+        TIMESTAMP start_at
+        NUMBER interview_id FK
+        VARCHAR2 match_status
+    }
+    experienced_interview_schedule_interviewer {
+        NUMBER schedule_id PK, FK
+        VARCHAR2 employee_number PK
+    }
+    interview_interviewer {
+        NUMBER interview_id PK, FK
+        VARCHAR2 employee_number PK
+    }
+```
+
+### 1.8 면접 진행 · 면접 뒤 (경력)
+
+면접 방에서 받아 적은 말과 꼬리 질문 추천은 면접위원 모두가 같이 보고, 채택 · 물었음 · 메모는 면접위원마다 따로다. 물었음 표시 한 줄은 면접 질문 또는 꼬리 질문 추천 가운데 하나를 가리킨다. 면접 방이 끝나면 AI 리포트를 만들고 면접위원마다 메일을 보낸다.
+
+```mermaid
+erDiagram
+    interview ||--o| interview_session : "interview_id"
+    USER |o..o{ interview_session : "main_interviewer_employee_number"
+    interview_session ||--o{ interview_utterance : "interview_session_id"
+    interview_question |o--o{ interview_utterance : "interview_question_id"
+    interview_session ||--o{ follow_up_recommendation : "interview_session_id"
+    interview_utterance |o--o{ follow_up_recommendation : "interview_utterance_id"
+    interview_question |o--o{ follow_up_recommendation : "interview_question_id"
+    follow_up_recommendation ||--o{ follow_up_adoption : "follow_up_recommendation_id"
+    USER ||..o{ follow_up_adoption : "employee_number"
+    interview_question |o--o{ question_asked_mark : "interview_question_id"
+    follow_up_recommendation |o--o{ question_asked_mark : "follow_up_recommendation_id"
+    USER ||..o{ question_asked_mark : "employee_number"
+    interview ||--o{ interviewer_memo : "interview_id"
+    USER ||..o{ interviewer_memo : "employee_number"
+    interview ||--o| interview_report : "interview_id"
+    interview_report ||--o{ mail_delivery : "interview_report_id"
+    USER ||..o{ mail_delivery : "employee_number"
+
+    interview_session {
+        NUMBER id PK
+        NUMBER interview_id FK
+        VARCHAR2 session_status
+        VARCHAR2 main_interviewer_employee_number
+    }
+    interview_utterance {
+        NUMBER id PK
+        NUMBER interview_session_id FK
+        NUMBER sequence_number
+        VARCHAR2 speaker
+        NUMBER interview_question_id FK
+    }
+    follow_up_recommendation {
+        NUMBER id PK
+        NUMBER interview_session_id FK
+        NUMBER interview_utterance_id FK
+        NUMBER interview_question_id FK
+        VARCHAR2 origin_kind
+        NUMBER prepared_question_id FK
+    }
+    follow_up_adoption {
+        NUMBER follow_up_recommendation_id PK, FK
+        VARCHAR2 employee_number PK
+        VARCHAR2 adoption_method
+    }
+    question_asked_mark {
+        NUMBER id PK
+        VARCHAR2 employee_number
+        NUMBER interview_question_id FK
+        NUMBER follow_up_recommendation_id FK
+    }
+    interviewer_memo {
+        NUMBER interview_id PK, FK
+        VARCHAR2 employee_number PK
+    }
+    interview_report {
+        NUMBER interview_id PK, FK
+        VARCHAR2 report_status
+        NUMBER attempt_count
+    }
+    mail_delivery {
+        NUMBER interview_report_id PK, FK
+        VARCHAR2 employee_number PK
+        VARCHAR2 delivery_status
+    }
+```
+
+## 2. 표 목록
+
+| 표 | 무엇 | 가리키는 표 |
+|---|---|---|
+| `permission` | 권한의 종류(관리자 · 면접위원) | - |
+| `permission_assignment` | 권한을 개인 또는 부서에 연결한 것. 받은 곳 · 기간을 함께 둔다 | `permission`, 사내 유저 표, 사내 부서 표 |
+| `new_grad_applicant_upload` | 신입 지원자 파일을 올린 기록(올릴 때마다 한 줄) | - |
+| `new_grad_applicant` | 신입 기본사항(지원자당 1줄) | `new_grad_applicant_upload` |
+| `new_grad_applicant_education` | 신입 학력사항 | `new_grad_applicant_upload`, `new_grad_applicant`(접수번호) |
+| `new_grad_applicant_course` | 신입 입력과목(수강과목) | `new_grad_applicant_upload`, `new_grad_applicant`(접수번호) |
+| `new_grad_applicant_certificate` | 신입 어학및자격사항 | `new_grad_applicant_upload`, `new_grad_applicant`(접수번호) |
+| `new_grad_applicant_award` | 신입 수상경력 | `new_grad_applicant_upload`, `new_grad_applicant`(접수번호) |
+| `new_grad_applicant_activity` | 신입 대내외활동 | `new_grad_applicant_upload`, `new_grad_applicant`(접수번호) |
+| `new_grad_applicant_career` | 신입 경력사항 | `new_grad_applicant_upload`, `new_grad_applicant`(접수번호) |
+| `new_grad_applicant_essay` | 신입 에세이(지원자당 1줄) | `new_grad_applicant_upload`, `new_grad_applicant`(접수번호) |
+| `applicant_type` | 유형(구분별. 신입 공채 · 경력 신입박사 등) | - |
+| `interview_kind` | 면접 종류(유형마다, 하나 = 에이전트 하나) | `applicant_type` |
+| `question_generation_setting` | 질문 준비(면접 종류마다 1줄) | `interview_kind`, `persona` |
+| `question_type` | 질문 유형(질문 준비마다 여러 개, 우선순위 순) | `question_generation_setting` |
+| `follow_up_setting` | 꼬리 질문 추천(면접 종류마다 1줄) | `interview_kind` |
+| `report_setting` | 리포트 작성(면접 종류마다 1줄) | `interview_kind` |
+| `report_item` | 리포트 항목(리포트 작성마다 여러 개) | `report_setting` |
+| `persona` | 페르소나(모든 면접 종류가 같이 쓴다) | - |
+| `applicant` | 공통 지원자(신입 · 경력, 지원자당 1줄) | `applicant_type`, 신입 · 경력 원본(원본 키) |
+| `interview` | 면접(지원자 × 면접 종류) | `applicant`, `interview_kind` |
+| `pre_interview_report` | 사전 리포트(지원자마다, 다시 만들면 한 줄 더) | `applicant` |
+| `interview_question_set` | 질문 묶음(기본 / 면접위원, 다시 만들면 한 줄 더) | `interview`, `persona`, `pre_interview_report`, 사내 유저 표 |
+| `interview_question` | 면접 질문(예상 꼬리 질문 포함) | `interview_question_set`, `interview_question`, `question_type` |
+| `new_grad_schedule_upload` | 신입 일정을 올리거나 고친 기록 | - |
+| `new_grad_interviewer_group` | 평가위원조(조 코드 · 면접일) | `new_grad_schedule_upload` |
+| `new_grad_applicant_schedule` | 신입 지원자 일정(조 · 순번) | `new_grad_schedule_upload`, 평가위원조(조 코드), 신입 기본사항(접수번호) |
+| `new_grad_interviewer_schedule` | 신입 면접위원 일정(조 · 사번) | `new_grad_schedule_upload`, 평가위원조(조 코드), 사내 유저 표 |
+| `interview_interviewer` | 면접 × 면접위원(신입 · 경력 공통) | `interview`, 사내 유저 표 |
+| `experienced_applicant_import` | 경력 지원자 정보를 가져온 기록 | - |
+| `experienced_applicant` | 경력 기본사항(지원자당 1줄, 지문) | - |
+| `experienced_applicant_education` | 경력 학력 | `experienced_applicant`(지원자ID) |
+| `experienced_applicant_work_career` | 경력 기업 경력 | `experienced_applicant`(지원자ID) |
+| `experienced_applicant_research_career` | 경력 연구 경력 | `experienced_applicant`(지원자ID) |
+| `experienced_applicant_language_certificate` | 경력 어학 · 자격 | `experienced_applicant`(지원자ID) |
+| `experienced_applicant_activity` | 경력 활동(면담 · 지원활동) | `experienced_applicant`(지원자ID) |
+| `experienced_applicant_attachment` | 경력 첨부파일(원본 정보 + 마지막 추출 결과) | `experienced_applicant`(지원자ID) |
+| `pre_interview_report_attachment` | 사전 리포트 × 첨부파일(쓴 회차 / 쓰지 못함) | `pre_interview_report`, `experienced_applicant_attachment` |
+| `experienced_interview_schedule` | 경력 면접 일정(채용 시스템이 준 면접 한 건) | `interview`, `experienced_applicant`(지원자ID) |
+| `experienced_interview_schedule_interviewer` | 경력 면접 일정 × 면접위원 | `experienced_interview_schedule`, 사내 유저 표 |
+| `interview_session` | 면접 방(경력 면접 한 건에 하나) | `interview`, 사내 유저 표(메인 면접위원) |
+| `interview_utterance` | 받아 적은 말 | `interview_session`, `interview_question` |
+| `follow_up_recommendation` | 실시간 꼬리 질문 추천(면접위원 모두가 같이 봄) | `interview_session`, `interview_utterance`, `interview_question` |
+| `follow_up_adoption` | 꼬리 질문 채택(면접위원마다) | `follow_up_recommendation`, 사내 유저 표 |
+| `question_asked_mark` | 물었음 표시(면접위원마다, 면접 질문 또는 추천 가운데 하나) | `interview_question`, `follow_up_recommendation`, 사내 유저 표 |
+| `interviewer_memo` | 면접위원 메모(면접 × 면접위원) | `interview`, 사내 유저 표 |
+| `interview_report` | AI 리포트(면접 한 건에 하나, 내용은 한 칸) | `interview` |
+| `mail_delivery` | 리포트 메일 발송(면접위원마다) | `interview_report`, 사내 유저 표 |
+
+## 3. 표별 설명
+
+### 3.1 `permission` — 권한
+
+시스템에서 쓰는 권한의 종류. 화면에서 더하지 않고, 처음 설치할 때 넣는다.
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 |
+| `permission_code` | VARCHAR2(30 CHAR) | N | 권한 코드. 겹치지 않는다. 프로그램은 이 값으로 권한을 판단한다 |
+| `permission_name` | VARCHAR2(100 CHAR) | N | 화면에 보이는 이름 |
+| `description` | VARCHAR2(1000 CHAR) | Y | 이 권한으로 할 수 있는 일 |
+| `sort_order` | NUMBER(10) | N | 화면에 보이는 순서 |
+| `is_enabled` | VARCHAR2(1 CHAR) | N | 사용 여부. `Y` = 사용, `N` = 사용 안 함 |
+| `created_at` | TIMESTAMP | N | 등록일. 만든 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 만든 사람의 사번. 설치할 때 넣은 줄은 NULL |
+| `updated_at` | TIMESTAMP | Y | 마지막으로 고친 때 |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 마지막으로 고친 사람의 사번 |
+
+- 제약: 기본 키 `id`, 유니크 `permission_code`, `is_enabled IN ('Y', 'N')`.
+- 처음 값(설치할 때 넣는다):
+
+  | `permission_code` | `permission_name` | `sort_order` | `description` |
+  |---|---|---|---|
+  | `ADMIN` | 관리자 | 1 | 에이전트 · 지원자 · 면접 일정 · 시스템 관리를 모두 쓴다 |
+  | `INTERVIEWER` | 면접위원 | 2 | 맡은 면접의 사전 리포트 · 질문 · 면접 방 · 리포트를 본다 |
+
+- 코드 값은 PoC와 목업의 역할 값(`ADMIN` · `INTERVIEWER`)과 같게 둔다.
+- 권한 종류는 이 둘로 시작한다. 메뉴별 · 구분별처럼 더 잘게 나누는 권한은 필요해지면 줄을 더한다 **(임시)**.
+
+### 3.2 `permission_assignment` — 권한 연결
+
+권한을 **개인 한 명 또는 부서 하나**에 준 기록. 어떤 사람이 가진 권한은 **개인으로 받은 줄과 그 사람의 부서로 받은 줄을 합친 것**이다.
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 |
+| `permission_id` | NUMBER(19) | N | 준 권한 → `permission.id` |
+| `employee_number` | VARCHAR2(30 CHAR) | Y | 받은 사람의 사번 → 사내 유저 표. 개인에게 줄 때만 채운다 **(임시: 키 칸 이름)** |
+| `department_code` | VARCHAR2(30 CHAR) | Y | 받은 부서의 코드 → 사내 부서 표. 부서에 줄 때만 채운다 **(임시: 키 칸 이름)** |
+| `grant_source` | VARCHAR2(30 CHAR) | N | 어디서 받았나(아래 값) |
+| `start_at` | TIMESTAMP | N | 쓰기 시작하는 때 |
+| `end_at` | TIMESTAMP | Y | 이때부터 못 쓴다(이 시각은 포함하지 않음). 만료일이 12/18이면 12/19 00:00:00. NULL = 기한 없음 |
+| `created_at` | TIMESTAMP | N | 등록일. 처음 준 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 준 사람의 사번. 일정으로 받은 줄은 NULL |
+| `updated_at` | TIMESTAMP | Y | 마지막으로 고친 때(만료일을 다시 계산했을 때 등) |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 마지막으로 고친 사람의 사번. 일정으로 고친 것은 NULL |
+
+`grant_source` 값:
+
+| 값 | 뜻 | 대상 | `end_at` |
+|---|---|---|---|
+| `MANUAL` | 관리자가 화면에서 줌 | 개인 또는 부서 | 보통 NULL(기한 없음) |
+| `NEW_GRAD_SCHEDULE` | 신입 면접 일정(면접위원 파일)에 들어와 받음 | 개인만 | 만료일(신입 마지막 면접일 + 3일)의 다음 날 00:00:00 |
+| `EXPERIENCED_SCHEDULE` | 경력 면접 일정(채용 시스템)에 들어와 받음 | 개인만 | 만료일(경력 마지막 면접일 + 3일)의 다음 날 00:00:00 |
+
+제약:
+
+- 기본 키 `id`.
+- **둘 중 하나만**: `employee_number` 와 `department_code` 가운데 정확히 하나만 채운다.
+  `CHECK ((employee_number IS NOT NULL AND department_code IS NULL) OR (employee_number IS NULL AND department_code IS NOT NULL))`
+- **부서는 관리자가 준 것만**: `CHECK (department_code IS NULL OR grant_source = 'MANUAL')`
+- `CHECK (grant_source IN ('MANUAL', 'NEW_GRAD_SCHEDULE', 'EXPERIENCED_SCHEDULE'))`
+- `CHECK (end_at IS NULL OR end_at > start_at)`
+- 유니크 (`permission_id`, `employee_number`, `department_code`, `grant_source`): 같은 권한을 같은 대상에게 같은 곳에서 두 번 주지 않는다.
+- 연결: `permission_id` → `permission.id`(외래 키), `employee_number` → 사내 유저 표, `department_code` → 사내 부서 표. 사내 표로는 외래 키를 걸지 않는다 **(임시)**.
+- 찾기용 인덱스: `employee_number`, `department_code`.
+
+규칙:
+
+1. **권한 확인**: `start_at` ≤ 지금 < `end_at`(NULL이면 끝 없음)인 줄만 센다. 그 사람의 사번으로 된 줄 + 그 사람의 부서 코드로 된 줄을 모두 센다.
+2. **부서는 그 부서만** 받는다. 하위 부서는 따로 연결한다 **(임시)**.
+3. **면접위원 권한 만료**(2026-11-27 결정)
+   - 일정을 받을 때마다 일정에 든 사람의 줄을 받은 곳별로 만들거나 `end_at` 을 다시 계산한다.
+   - 신입 줄과 경력 줄이 따로 있으므로, 둘 가운데 늦은 만료일까지 쓸 수 있다.
+   - 일정에서 빠진 사람의 줄은 그대로 둔다.
+   - "+3일"은 설정 값으로 둔다(PoC `app.grant.days`).
+4. **권한 상태는 저장하지 않는다.** 사용 중 · 곧 만료(3일 안) · 회수됨 · 없음은 지금 시각과 `end_at` 으로 계산한다(PoC와 같음).
+5. **로그인**: 관리자 권한이 없고 면접위원 줄이 모두 만료됐으면 `GRANT_EXPIRED`, 면접위원 줄이 하나도 없으면 `GRANT_NONE` 으로 막는다(PoC와 같음).
+6. **거두기**: 줄을 지우지 않고 `end_at` 을 거둔 시각으로 바꿔 기록을 남긴다.
+7. **한 사람이 여러 권한**을 가질 수 있다. 관리자이면서 면접위원 일정에 든 사람은 두 줄이 모두 남고, 화면은 관리자로 보여 준다.
+8. **관리자는 한 명 이상**(`LAST_ADMIN`): 지금 쓸 수 있는 관리자를 셀 때 부서로 받은 사람도 센다. 자기 권한은 스스로 바꾸지 못한다(`SELF_ROLE`).
+9. **처음 관리자**: 설치할 때 관리자 줄 하나를 넣는다(사번은 그때 정한다).
+10. **퇴사한 사람**: 사내 유저 표에 재직 여부가 있으면 그것을 함께 본다. 없으면 관리자가 거둔다 **(임시: 사내 표 확인 필요)**.
+
+PoC와 다른 점:
+
+- PoC는 역할 · 만료일을 사용자 표(`IV_USER_ACCOUNT`의 `ROLE_CODE`, `GRANT_*` 세 칸)에 두었다. 사내 유저 표는 고칠 수 없으므로 이 표로 옮겼다.
+- PoC는 일정이 들어오면 사용자를 새로 만든다(`ensureInterviewer`). 여기서는 사용자를 만들지 않고 이 표에 줄을 더한다.
+- PoC의 `ROLE_BY` 는 사람 이름 글자이고, 일정으로 받으면 "면접 일정"이라는 글자가 들어간다. 여기서는 사번(`created_by`)과 받은 곳(`grant_source`)으로 나눴다.
+- 부서에 권한 주기는 PoC에 없던 것이다.
+- PoC의 담당 직무 코드(`JOB_CODES`)는 가져오지 않았다.
+- PoC는 예 · 아니오 값을 숫자 1 · 0(`NUMBER(1)`)으로 저장한다. 여기서는 `Y` · `N` 글자로 저장한다.
+
+### 3.3 `new_grad_applicant_upload` — 신입 지원자 파일을 올린 기록
+
+관리자가 신입 지원자 파일 하나를 올릴 때마다 한 줄. 파일 내용 대신 무엇을 언제 누가 올렸는지 남긴다. 화면(신입 > 지원자 · 질문 > "지원자 파일" 카드)에는 정보마다 가장 최근 줄을 보인다.
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 |
+| `information_kind` | VARCHAR2(30 CHAR) | N | 어느 정보의 파일인가(아래 값) |
+| `applicant_type_scope` | VARCHAR2(20 CHAR) | Y | 올린 범위의 유형(`OPEN` · `INTERN` · `SCHOLARSHIP`). 그 유형 지원자의 줄만 바꾼다. NULL = 전체 |
+| `file_name` | VARCHAR2(300 CHAR) | N | 올린 파일 이름 |
+| `row_count` | NUMBER(10) | N | 파일에서 읽은 줄 수 |
+| `kept_applicant_count` | NUMBER(10) | N | 면접일이 지나 앞의 줄을 그대로 둔 지원자 수 |
+| `created_at` | TIMESTAMP | N | 등록일. 올린 때 |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 올린 사람의 사번 |
+
+`information_kind` 값:
+
+| 값 | 화면 이름 | 채우는 표 |
+|---|---|---|
+| `APPLICANT` | 기본사항 | `new_grad_applicant` |
+| `EDUCATION` | 학력사항 | `new_grad_applicant_education` |
+| `COURSE` | 입력과목 | `new_grad_applicant_course` |
+| `CERTIFICATE` | 어학및자격사항 | `new_grad_applicant_certificate` |
+| `AWARD` | 수상경력 | `new_grad_applicant_award` |
+| `ACTIVITY` | 대내외활동 | `new_grad_applicant_activity` |
+| `CAREER` | 경력사항 | `new_grad_applicant_career` |
+| `ESSAY` | 에세이 | `new_grad_applicant_essay` |
+
+- 제약: 기본 키 `id`, `CHECK (information_kind IN (위 여덟 값))`, `CHECK (applicant_type_scope IS NULL OR applicant_type_scope IN ('OPEN', 'INTERN', 'SCHOLARSHIP'))`.
+- 찾기용 인덱스: (`information_kind`, `created_at`).
+- 파일 전체가 거절된 올리기(엑셀이 아님 · 알 수 없는 유형 · 고른 유형과 다른 줄)는 아무것도 바뀌지 않으므로 이 표에도 남기지 않는다.
+- 기본사항에 없는 접수번호의 줄 수(화면의 주황 안내)는 저장하지 않고 읽을 때 센다.
+
+### 3.4 신입 지원자 정보 여덟 표의 공통 규칙
+
+`new_grad_applicant` 와 그 아래 일곱 표에 함께 쓰는 것. 칸은 2026-11-26에 받은 신입 지원자 DB 구조(`docs/schema-newgrad-applicant.sql`)를 따르고, 아래만 바꿨다(2026-12-01 사용자 결정).
+
+1. **표 이름**: 경력과 나누기 위해 `new_grad_` 를 앞에 붙였다(받은 이름 `applicant` → `new_grad_applicant`).
+2. **칸 이름**: 약어를 풀었다. 엑셀은 한글 머리로 받으므로 이름을 바꿔도 올리는 데 지장이 없다. 받은 이름과의 대응은 표마다 "받은 이름" 열에 적었다.
+3. **더한 칸**: 모든 표에 `upload_id`(그 줄을 넣은 올리기 → `new_grad_applicant_upload.id`, 외래 키), `created_at` · `created_by`(등록일 · 등록자 = 그 줄을 넣은 올리기의 때와 사람). **번호 칸 `id` 는 두지 않는다**(2026-12-02 사용자 결정). 기본 키는 기본사항 · 에세이는 접수번호, 나머지는 (접수번호, 순번)이다. 순번이 없는 입력과목 · 어학및자격은 올릴 때 파일의 줄 순서대로 순번을 매기고, 받은 구조의 `course_id` · `cert_id` 는 받지 않는다.
+4. **뺀 칸(블라인드)**: 생년월일, 국적, 병역 8칸(병역사항 · 비대상면제구분 · 면제세부사유 · 군별 · 전역구분 · 전역계급 · 입대일 · 전역일), 학교지역. 엑셀에 있어도 읽지 않고 저장하지 않는다. 사전 리포트에서도 빼는 칸이다(PoC와 같음).
+5. **형식**: 날짜 → `TIMESTAMP`, 긴 글(`TEXT`) → `CLOB`, 년월 → `VARCHAR2(7 CHAR)`('YYYY-MM'), 여부 → `VARCHAR2(1 CHAR)` `Y` · `N`, 소수 → `NUMBER(전체 자리, 소수 자리)`, 글자 길이는 받은 구조 그대로 `VARCHAR2(n CHAR)`.
+6. **채용 시즌**: 나누지 않는다. 신입 지원자는 한 묶음이다(목업과 같음). 회차가 필요해지면 그때 칸을 더한다.
+
+올리기 규칙:
+
+1. 파일 하나 = 정보 하나. 올리면 `new_grad_applicant_upload` 에 한 줄을 넣고, 그 정보의 표에서 바꿀 줄을 지운 뒤 새 줄을 넣는다(한 트랜잭션).
+2. 바꿀 줄: 유형을 고르지 않으면 그 표 전체, 고르면 기본사항에서 그 유형인 지원자의 줄만.
+3. **면접일이 지난 지원자의 줄은 지우지 않고 그대로 둔다.** 그 줄의 `upload_id` · `created_at` · `created_by` 도 앞의 것 그대로다. 면접일은 면접 표(`interview.interview_at`, 3.25)에서 읽는다.
+4. 유형 칸은 엑셀의 한글(공채 · 인턴 · 장학생)을 코드로 바꿔 저장한다. 알 수 없는 값이면 파일 전체를 거절하고(400 `APPLICANT_TYPE_INVALID`), 고른 유형과 다른 줄이 있어도 거절한다(400 `APPLICANT_TYPE_MISMATCH`).
+5. 나머지 일곱 표는 기본사항에 없는 접수번호의 줄도 받는다(기본사항보다 먼저 올라올 수 있다). 그래서 접수번호에 외래 키를 걸지 않는다.
+6. 지원자 목록에는 기본사항에 있는 사람만 나온다.
+7. 신입 · 경력 공통의 지원자 표(`applicant`, 3.24)와 면접 표(`interview`, 3.25)는 기본사항을 올릴 때 함께 맞춘다.
+
+### 3.5 `new_grad_applicant` — 신입 기본사항
+
+지원자당 1줄.
+
+| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
+|---|---|---|---|---|
+| `upload_id` | NUMBER(19) | N | 넣은 올리기 | (더함) |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호. 기본 키 | `applicant_no` |
+| `name` | VARCHAR2(50 CHAR) | N | 이름 | `name` |
+| `applicant_type` | VARCHAR2(20 CHAR) | N | 유형 코드 `OPEN`(공채) · `INTERN`(인턴) · `SCHOLARSHIP`(장학생) | `applicant_type` |
+| `apply_division` | VARCHAR2(50 CHAR) | Y | 지원부문 | `apply_division` |
+| `job_group` | VARCHAR2(50 CHAR) | Y | 그룹직군 | `job_group` |
+| `job_category` | VARCHAR2(50 CHAR) | Y | 지원직군 | `job_category` |
+| `major_field` | VARCHAR2(50 CHAR) | Y | 전공계열 | `major_field` |
+| `hobby_and_skill` | VARCHAR2(200 CHAR) | Y | 취미및특기 | `hobby_skill` |
+| `respected_person` | VARCHAR2(100 CHAR) | Y | 존경인물 | `respected_person` |
+| `respected_reason` | CLOB | Y | 존경이유 | `respected_reason` |
+| `test_type` | VARCHAR2(50 CHAR) | Y | 검사유형 | `test_type` |
+| `final_education` | VARCHAR2(50 CHAR) | Y | 최종학력 | `final_education` |
+| `apply_education` | VARCHAR2(50 CHAR) | Y | 지원학력 | `apply_education` |
+| `main_activities` | CLOB | Y | 주요활동사항 | `main_activities` |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) | (더함) |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 | (더함) |
+
+- 제약: 기본 키 `applicant_number`, `CHECK (applicant_type IN ('OPEN', 'INTERN', 'SCHOLARSHIP'))`.
+- 유형 코드는 유형 표(`applicant_type.applicant_type_code`, 3.15)의 코드와 같다.
+- 뺀 칸: `birth_date`, `nationality`, `military_status`, `exemption_type`, `exemption_reason`, `military_branch`, `discharge_type`, `discharge_rank`, `enlist_date`, `discharge_date`(3.4의 4).
+
+### 3.6 `new_grad_applicant_education` — 신입 학력사항
+
+지원자당 여러 줄.
+
+| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
+|---|---|---|---|---|
+| `upload_id` | NUMBER(19) | N | 넣은 올리기 | (더함) |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | `applicant_no` |
+| `sequence_number` | NUMBER(10) | N | 순서 | `seq` |
+| `education_level` | VARCHAR2(30 CHAR) | Y | 학력 | `edu_level` |
+| `admission_year_month` | VARCHAR2(7 CHAR) | Y | 입학년월 | `admission_ym` |
+| `graduation_year_month` | VARCHAR2(7 CHAR) | Y | 졸업년월 | `graduation_ym` |
+| `graduation_status` | VARCHAR2(20 CHAR) | Y | 졸업여부(졸업 · 졸업예정 · 재학 · 중퇴) | `graduation_status` |
+| `school_name` | VARCHAR2(100 CHAR) | Y | 학교명 | `school_name` |
+| `is_apply_education` | VARCHAR2(1 CHAR) | Y | 지원학력여부 `Y` · `N` | `is_apply_education` |
+| `major_field` | VARCHAR2(50 CHAR) | Y | 전공계열 | `major_field` |
+| `major_name` | VARCHAR2(100 CHAR) | Y | 전공명 | `major_name` |
+| `college_name` | VARCHAR2(100 CHAR) | Y | 단과대학 | `college_name` |
+| `grade_point_maximum` | NUMBER(3,2) | Y | 만점학점 | `gpa_max` |
+| `grade_point_earned` | NUMBER(3,2) | Y | 취득학점 | `gpa_earned` |
+| `grade_point_converted` | NUMBER(5,2) | Y | 환산학점 | `gpa_converted` |
+| `academic_note` | CLOB | Y | 학업과정중특이사항 | `academic_note` |
+| `graduate_detail_major` | VARCHAR2(100 CHAR) | Y | 석사이상세부전공 | `grad_detail_major` |
+| `graduate_thesis_title` | VARCHAR2(300 CHAR) | Y | 석사이상논문명 | `grad_thesis_title` |
+| `advisor` | VARCHAR2(50 CHAR) | Y | 지도교수 | `advisor` |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) | (더함) |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 | (더함) |
+
+- 제약: 기본 키 (`applicant_number`, `sequence_number`), `CHECK (is_apply_education IS NULL OR is_apply_education IN ('Y', 'N'))`.
+- 뺀 칸: `school_region`(학교지역).
+
+### 3.7 `new_grad_applicant_course` — 신입 입력과목(수강과목)
+
+지원자당 여러 줄. 받은 구조에 순서 칸이 없어 올릴 때 순번을 매긴다.
+
+| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
+|---|---|---|---|---|
+| `upload_id` | NUMBER(19) | N | 넣은 올리기 | (더함) |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | `applicant_no` |
+| `sequence_number` | NUMBER(10) | N | 순번. 받은 구조에 없어 올린 파일의 줄 순서대로 1부터 매긴다 | (더함) |
+| `grade_year` | NUMBER(2) | Y | 학년 | `grade_year` |
+| `course_year` | NUMBER(4) | Y | 수강년도 | `course_year` |
+| `semester` | VARCHAR2(10 CHAR) | Y | 학기 | `semester` |
+| `course_type` | VARCHAR2(20 CHAR) | Y | 구분(전공필수 · 전공선택 등) | `course_type` |
+| `course_name` | VARCHAR2(100 CHAR) | Y | 전공과목명 | `course_name` |
+| `credit` | NUMBER(3,1) | Y | 이수학점(예 3) | `credit` |
+| `grade` | VARCHAR2(5 CHAR) | Y | 성적(예 A+) | `grade` |
+| `remark` | VARCHAR2(200 CHAR) | Y | 비고 | `remark` |
+| `school_name` | VARCHAR2(100 CHAR) | Y | 학교 | `school_name` |
+| `major_field` | VARCHAR2(50 CHAR) | Y | 전공계열 | `major_field` |
+| `major_name` | VARCHAR2(100 CHAR) | Y | 전공 | `major_name` |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) | (더함) |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 | (더함) |
+
+- 제약: 기본 키 (`applicant_number`, `sequence_number`). 접수번호로 찾을 때 이 기본 키 인덱스를 쓴다.
+
+### 3.8 `new_grad_applicant_certificate` — 신입 어학및자격사항
+
+지원자당 여러 줄. 받은 구조에 순서 칸이 없어 올릴 때 순번을 매긴다.
+
+| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
+|---|---|---|---|---|
+| `upload_id` | NUMBER(19) | N | 넣은 올리기 | (더함) |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | `applicant_no` |
+| `sequence_number` | NUMBER(10) | N | 순번. 받은 구조에 없어 올린 파일의 줄 순서대로 1부터 매긴다 | (더함) |
+| `category` | VARCHAR2(20 CHAR) | Y | 구분값(어학 · 자격증) | `category` |
+| `certificate_name` | VARCHAR2(100 CHAR) | Y | 자격종류 | `cert_name` |
+| `certificate_grade` | VARCHAR2(30 CHAR) | Y | 자격등급 | `cert_grade` |
+| `score` | NUMBER(6,1) | Y | 자격취득점수 | `score` |
+| `maximum_score` | NUMBER(6,1) | Y | 자격만점 | `max_score` |
+| `acquired_at` | TIMESTAMP | Y | 취득일자 | `acquired_date` |
+| `certificate_number` | VARCHAR2(50 CHAR) | Y | 취득번호 | `cert_number` |
+| `test_location` | VARCHAR2(100 CHAR) | Y | 응시장소 | `test_location` |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) | (더함) |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 | (더함) |
+
+- 제약: 기본 키 (`applicant_number`, `sequence_number`). 접수번호로 찾을 때 이 기본 키 인덱스를 쓴다.
+
+### 3.9 `new_grad_applicant_award` — 신입 수상경력
+
+지원자당 여러 줄.
+
+| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
+|---|---|---|---|---|
+| `upload_id` | NUMBER(19) | N | 넣은 올리기 | (더함) |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | `applicant_no` |
+| `sequence_number` | NUMBER(10) | N | 입력순서 | `seq` |
+| `award_type` | VARCHAR2(20 CHAR) | Y | 구분(교내 · 교외) | `award_type` |
+| `award_year_month` | VARCHAR2(7 CHAR) | Y | 수상년월 | `award_ym` |
+| `award_name` | VARCHAR2(200 CHAR) | Y | 수상명 | `award_name` |
+| `award_organization` | VARCHAR2(100 CHAR) | Y | 수상단체 | `award_org` |
+| `award_detail` | CLOB | Y | 수상상세설명 | `award_detail` |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) | (더함) |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 | (더함) |
+
+- 제약: 기본 키 (`applicant_number`, `sequence_number`).
+
+### 3.10 `new_grad_applicant_activity` — 신입 대내외활동
+
+지원자당 여러 줄.
+
+| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
+|---|---|---|---|---|
+| `upload_id` | NUMBER(19) | N | 넣은 올리기 | (더함) |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | `applicant_no` |
+| `sequence_number` | NUMBER(10) | N | 입력순서 | `seq` |
+| `category` | VARCHAR2(20 CHAR) | Y | 구분(교내 · 교외) | `category` |
+| `activity_type` | VARCHAR2(30 CHAR) | Y | 활동구분(동아리 · 봉사 · 공모전 등) | `activity_type` |
+| `start_year_month` | VARCHAR2(7 CHAR) | Y | 시작년월 | `start_ym` |
+| `end_year_month` | VARCHAR2(7 CHAR) | Y | 종료년월 | `end_ym` |
+| `activity_name` | VARCHAR2(200 CHAR) | Y | 활동명 | `activity_name` |
+| `activity_detail` | CLOB | Y | 활동상세설명 | `activity_detail` |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) | (더함) |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 | (더함) |
+
+- 제약: 기본 키 (`applicant_number`, `sequence_number`).
+
+### 3.11 `new_grad_applicant_career` — 신입 경력사항
+
+지원자당 여러 줄.
+
+| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
+|---|---|---|---|---|
+| `upload_id` | NUMBER(19) | N | 넣은 올리기 | (더함) |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | `applicant_no` |
+| `sequence_number` | NUMBER(10) | N | 경력입력순서 | `seq` |
+| `company_name` | VARCHAR2(100 CHAR) | Y | 근무처 | `company_name` |
+| `department` | VARCHAR2(100 CHAR) | Y | 부서명 | `department` |
+| `position` | VARCHAR2(50 CHAR) | Y | 직위 | `position` |
+| `job_duty` | VARCHAR2(100 CHAR) | Y | 직무 | `job_duty` |
+| `location` | VARCHAR2(100 CHAR) | Y | 소재지 | `location` |
+| `is_intern` | VARCHAR2(1 CHAR) | Y | 인턴여부 `Y` · `N` | `is_intern` |
+| `career_detail` | CLOB | Y | 경력상세설명 | `career_detail` |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) | (더함) |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 | (더함) |
+
+- 제약: 기본 키 (`applicant_number`, `sequence_number`), `CHECK (is_intern IS NULL OR is_intern IN ('Y', 'N'))`.
+
+### 3.12 `new_grad_applicant_essay` — 신입 에세이
+
+지원자당 1줄. 엑셀이 한 줄에 주제와 글 네 쌍을 담아 오므로 받은 모양대로 둔다.
+
+| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
+|---|---|---|---|---|
+| `upload_id` | NUMBER(19) | N | 넣은 올리기 | (더함) |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호. 기본 키 | `applicant_no` |
+| `essay_topic_1` | VARCHAR2(500 CHAR) | Y | 에세이주제1 | `essay_topic1` |
+| `essay_1` | CLOB | Y | 에세이1 | `essay1` |
+| `essay_topic_2` | VARCHAR2(500 CHAR) | Y | 에세이주제2 | `essay_topic2` |
+| `essay_2` | CLOB | Y | 에세이2 | `essay2` |
+| `essay_topic_3` | VARCHAR2(500 CHAR) | Y | 에세이주제3 | `essay_topic3` |
+| `essay_3` | CLOB | Y | 에세이3 | `essay3` |
+| `essay_topic_4` | VARCHAR2(500 CHAR) | Y | 에세이주제4 | `essay_topic4` |
+| `essay_4` | CLOB | Y | 에세이4 | `essay4` |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) | (더함) |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 | (더함) |
+
+- 제약: 기본 키 `applicant_number`.
+
+### 3.13 신입 지원자 정보 등록에서 PoC와 다른 점
+
+- PoC는 파일 하나를 JSON 덩어리 한 칸에 통째로 넣고(`IV_NG_FILE.ROWS_JSON`), 정보 종류마다 시스템 전체에 한 줄만 둔다. 여기서는 받은 구조대로 줄 단위 표로 둔다. 지원자 한 명을 찾거나 고칠 때 파일 전체를 다시 쓰지 않는다.
+- PoC는 같은 정보를 요약한 사본(`IV_CANDIDATE.PROFILE_JSON`)도 저장한다. 여기서는 원본 표만 두고, 요약이 필요하면 원본에서 만든다. 공통 지원자 표(3.24)에도 이름 같은 지원자 정보를 복사하지 않는다(2026-12-02 사용자가 권장안대로 정함).
+- PoC는 마지막 올리기만 남긴다(`UPLOADED_AT` · `UPLOADED_BY` 는 이름 글자). 여기서는 올릴 때마다 한 줄씩, 사람은 사번으로 남긴다.
+- 블라인드 칸을 버리는 것은 PoC와 같다. PoC는 버린 칸의 이름을 따로 적어 두지만(`BLINDED_FIELDS`), 여기서는 버리는 칸이 정해져 있어 적지 않는다.
+
+### 3.14 에이전트 설정 일곱 표의 공통 규칙
+
+`applicant_type` 부터 `report_item` 까지 함께 쓰는 것. 엔티티와 연결은 `db-entity-erd.md` 2절, 규칙은 `db-rules.md` 2절이다. 칸은 목업의 에이전트 화면(목록 · 질문 준비 · 꼬리 질문 추천 · 리포트 작성 탭)과 PoC 표를 견주어 정했다.
+
+1. **면접 종류 하나 = 에이전트 하나.** 면접 종류를 더하면 같은 트랜잭션에서 질문 준비 · 꼬리 질문 추천 · 리포트 작성을 한 줄씩 만든다. 값은 다른 에이전트에서 복사하거나(목업의 "설정 복사") 프로그램의 기본값으로 채운다.
+2. **면접 종류를 지울 때**는 그 면접 종류의 세 설정 줄과 그 아래 질문 유형 · 리포트 항목을 같은 트랜잭션에서 먼저 지운다. 외래 키에 `ON DELETE CASCADE` 를 걸지 않고 프로그램이 지운다.
+3. **"기본값으로 되돌리기"의 기본값**(꼬리 질문 지침 · 리포트 항목 · 리포트 작성 지침)은 DB에 두지 않고 프로그램에 둔다. 설치할 때 넣는 처음 값도 같은 기본값이다.
+4. **입력 범위**(최대 질문 수 1~10, 예상 꼬리 질문 수 0~4, 한 번에 추천할 꼬리 질문 수 1~3)는 `CHECK` 로도 막는다. 범위를 바꾸면 화면 · 서버 · 제약을 함께 고친다.
+5. **대상 조건은 두지 않는다**(2026-12-01 사용자 결정, DB 설계에서만 뺀다). 그래서 대상 조건 표와 질문 유형의 조건 방식(AND/OR) 칸이 없다. 질문 유형은 그 면접 종류의 모든 지원자에게 쓴다. 질문 유형마다 "참고할 지원자 정보"도 두지 않고, AI는 지원자 정보 전체(블라인드 칸 뺌)를 본다(2026-12-02 사용자가 권장안대로 정함).
+6. 사람은 사번으로 남긴다(`created_by` · `updated_by`). PoC는 사람 이름 글자다.
+
+### 3.15 `applicant_type` — 유형
+
+구분(신입 · 경력) 아래의 지원자 갈래. 화면에서 더하지 않고, 처음 설치할 때 넣는다.
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 |
+| `track` | VARCHAR2(20 CHAR) | N | 구분. `NEW_GRAD`(신입) · `EXPERIENCED`(경력) |
+| `applicant_type_code` | VARCHAR2(30 CHAR) | N | 유형 코드. 겹치지 않는다. 신입 원본의 유형 칸, 경력 원본의 경력 구분 칸과 같은 값이다 |
+| `applicant_type_name` | VARCHAR2(50 CHAR) | N | 화면에 보이는 이름 |
+| `sort_order` | NUMBER(10) | N | 화면에 보이는 순서 |
+| `created_at` | TIMESTAMP | N | 등록일. 넣은 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 설치할 때 넣은 줄은 NULL |
+
+- 제약: 기본 키 `id`, 유니크 `applicant_type_code`, `CHECK (track IN ('NEW_GRAD', 'EXPERIENCED'))`.
+- 화면에서 고치지 않으므로 고친 일시 · 고친 사람이 없다.
+- 처음 값(설치할 때 넣는다):
+
+  | `track` | `applicant_type_code` | `applicant_type_name` | `sort_order` |
+  |---|---|---|---|
+  | `NEW_GRAD` | `OPEN` | 공채 | 1 |
+  | `NEW_GRAD` | `INTERN` | 인턴 | 2 |
+  | `NEW_GRAD` | `SCHOLARSHIP` | 장학생 | 3 |
+  | `EXPERIENCED` | `PHD` | 신입박사 | 4 |
+  | `EXPERIENCED` | `CAREER` | 기업경력 | 5 |
+  | `EXPERIENCED` | `CAREER_PHD` | 기업경력+박사 | 6 |
+  | `EXPERIENCED` | `CAREER_MASTER` | 기업경력+석사 | 7 |
+
+- 경력의 코드는 목업 값이다. 채용 시스템이 주는 경력 구분 값을 받으면 그 값으로 바꾼다(2026-12-02 사용자가 권장안대로 정함). 값은 아직 받지 못했다(`db-rules.md` 13절).
+
+### 3.16 `interview_kind` — 면접 종류
+
+유형 아래에 매달린 면접 하나. **면접 종류 하나가 에이전트 하나다.** 관리자가 더하고 지우고 이름을 고친다(2026-11-27 사용자 결정).
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 |
+| `applicant_type_id` | NUMBER(19) | N | 어느 유형의 면접 종류인가 → `applicant_type.id` |
+| `interview_kind_code` | VARCHAR2(30 CHAR) | N | 면접 종류 코드. 경력은 채용 시스템이 면접 일정에 주는 면접 종류 코드와 같다(관리자가 적는다). 신입은 시스템이 붙인다 |
+| `interview_kind_name` | VARCHAR2(100 CHAR) | N | 화면에 보이는 이름(예: 인성 면접) |
+| `sort_order` | NUMBER(10) | N | 유형 안의 순서 |
+| `is_ai_enabled` | VARCHAR2(1 CHAR) | N | 면접 AI 사용 여부. `Y` 면 면접 방에서 녹음을 글로 받고 실시간 꼬리 질문을 추천한다 |
+| `is_enabled` | VARCHAR2(1 CHAR) | N | 사용 여부. `N` 이면 새 질문을 만들지 않는다 |
+| `has_been_enabled` | VARCHAR2(1 CHAR) | N | 사용 여부를 켠 적이 있는가. `Y` 면 꺼도 이미 만든 질문이 화면에 보인다 |
+| `created_at` | TIMESTAMP | N | 등록일. 더한 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 더한 관리자의 사번. 설치할 때 넣은 줄은 NULL |
+| `updated_at` | TIMESTAMP | Y | 마지막으로 고친 때 |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 마지막으로 고친 사람의 사번 |
+
+- 제약: 기본 키 `id`, 유니크 (`applicant_type_id`, `interview_kind_code`), 유니크 (`applicant_type_id`, `interview_kind_name`), `is_ai_enabled` · `is_enabled` · `has_been_enabled` 는 `IN ('Y', 'N')`.
+- 연결: `applicant_type_id` → `applicant_type.id`(외래 키).
+- 처음 값: 유형마다 `PERSONALITY`(인성 면접, 순서 1) · `JOB`(직무 면접, 순서 2) 두 줄, 모두 14줄. 면접 AI 사용 여부는 신입 `N` · 경력 `Y`, 사용 여부는 모두 `Y`(2026-11-26 사용자 결정).
+
+규칙:
+
+1. **더하기**: 경력은 관리자가 코드를 적는다(채용 시스템의 면접 종류 코드). 신입은 `KIND_` + 번호로 시스템이 붙인다(2026-12-02 사용자가 권장안대로 정함). 더할 때 3.14의 1번대로 세 설정 줄을 함께 만든다. 이미 올린 그 유형의 지원자마다 면접 줄을 더한다(`db-rules.md` 5절 2번).
+2. **코드 고치기**: 경력만, 그 면접 종류로 만든 면접 줄이 없을 때만 고칠 수 있다.
+3. **지우기**: 그 면접 종류로 만든 면접 줄이 있으면 지우지 못한다(409 `AGENT_IN_USE`). 유형의 마지막 면접 종류도 지우지 못한다(409 `AGENT_LAST`). 쓰인 적이 있는 면접 종류는 지우는 대신 사용 여부를 끈다.
+4. **사용 여부를 끄면** 면접 줄과 이미 만든 질문은 그대로 두고 새 질문만 만들지 않는다(`db-rules.md` 5절 2번). 켜면 `has_been_enabled` 를 `Y` 로 바꾼다.
+5. 쓰인 곳(지원자 수 · 면접 수 · 리포트 수)은 저장하지 않고 읽을 때 센다.
+
+### 3.17 `question_generation_setting` — 질문 준비
+
+면접 종류마다 한 줄. 에이전트 상세의 "질문 준비" 탭에서 질문 유형을 뺀 나머지 값.
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `interview_kind_id` | NUMBER(19) | N | 기본 키. 어느 면접 종류의 질문 준비인가 → `interview_kind.id`(1 : 1) |
+| `max_question_count` | NUMBER(2) | N | 최대 질문 수(1~10) |
+| `expected_follow_up_count` | NUMBER(1) | N | 질문마다 예상 꼬리 질문 수(0~4) |
+| `default_persona_id` | NUMBER(19) | Y | 기본 페르소나 → `persona.id`. NULL = 페르소나 없이 만든다 |
+| `banned_question` | VARCHAR2(1000 CHAR) | Y | 공통 금지 질문. 이 면접 종류의 모든 질문 유형에 쓴다 |
+| `created_at` | TIMESTAMP | N | 등록일. 면접 종류를 더할 때 함께 만든 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 설치할 때 넣은 줄은 NULL |
+| `updated_at` | TIMESTAMP | Y | 마지막으로 고친 때 |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 마지막으로 고친 사람의 사번 |
+
+- 제약: 기본 키 `interview_kind_id`(1 : 1이 저절로 지켜진다), `CHECK (max_question_count BETWEEN 1 AND 10)`, `CHECK (expected_follow_up_count BETWEEN 0 AND 4)`.
+- 연결: `interview_kind_id` → `interview_kind.id`, `default_persona_id` → `persona.id`(외래 키).
+- 처음 값: 면접 종류마다 최대 질문 수 5, 예상 꼬리 질문 수 2, 기본 페르소나 NULL(목업의 기본값).
+- 목업은 공통 금지 질문과 나머지 값을 따로 저장하고 저장한 때도 따로 보인다. 여기서는 한 줄이므로 고친 때가 하나다.
+
+### 3.18 `question_type` — 질문 유형
+
+질문 준비마다 여러 개. 질문의 종류(예: 직무 전문성 검증, 협업과 갈등 조정)와 그 질문을 만드는 기준.
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 |
+| `question_generation_setting_id` | NUMBER(19) | N | 어느 질문 준비의 질문 유형인가 → `question_generation_setting.interview_kind_id` |
+| `priority_order` | NUMBER(10) | N | 우선순위(1부터). 최대 질문 수를 넘으면 앞 순위부터 쓴다 |
+| `question_type_name` | VARCHAR2(100 CHAR) | N | 질문 유형 이름 |
+| `description` | VARCHAR2(500 CHAR) | N | 설명(어떤 지원자에게 맞는 질문인가) |
+| `generation_criteria` | CLOB | N | 질문 생성 기준("이렇게 물어라") |
+| `question_examples` | VARCHAR2(1000 CHAR) | Y | 질문 예시. 한 줄에 하나 |
+| `fallback_question` | VARCHAR2(500 CHAR) | Y | 대체 질문. AI가 질문을 못 만들 때 넣는다 |
+| `banned_question` | VARCHAR2(1000 CHAR) | Y | 이 질문 유형의 금지 질문 |
+| `is_enabled` | VARCHAR2(1 CHAR) | N | 사용 여부. `N` 이면 질문을 만들 때 건너뛴다 |
+| `created_at` | TIMESTAMP | N | 등록일. 더한 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 더한 관리자의 사번 |
+| `updated_at` | TIMESTAMP | Y | 마지막으로 고친 때 |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 마지막으로 고친 사람의 사번 |
+
+- 제약: 기본 키 `id`, 유니크 (`question_generation_setting_id`, `question_type_name`), `is_enabled IN ('Y', 'N')`.
+- 연결: `question_generation_setting_id` → `question_generation_setting.interview_kind_id`(외래 키). 질문 준비의 기본 키가 면접 종류 번호이므로 이 칸의 값도 그 면접 종류 번호다. 그래도 가리키는 표는 질문 준비다(2026-12-01 사용자 결정: 질문 유형은 질문 준비에 연결).
+- 처음 값: 없다. 관리자가 넣는다(목업의 견본 질문 유형은 화면을 보기 위한 것이다).
+- 우선순위는 순서를 바꿀 때 여러 줄을 한꺼번에 고치므로 유니크를 걸지 않는다. 서버가 1부터 빈틈없이 다시 매긴다.
+- 질문 유형을 지우면 이미 만든 면접 질문은 남는다. 면접 질문의 `question_type_id` 를 먼저 NULL로 바꾸고, 이름은 면접 질문의 `question_type_name` 에 남는다(3.29).
+
+### 3.19 `follow_up_setting` — 꼬리 질문 추천
+
+면접 종류마다 한 줄. 면접 중 AI가 실시간 꼬리 질문을 추천하는 방법.
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `interview_kind_id` | NUMBER(19) | N | 기본 키. 어느 면접 종류의 설정인가 → `interview_kind.id`(1 : 1) |
+| `generation_guide` | CLOB | N | AI에게 주는 지침 |
+| `recommendation_count` | NUMBER(1) | N | 한 번에 추천할 꼬리 질문 수(1~3) |
+| `use_persona_tone` | VARCHAR2(1 CHAR) | N | 페르소나의 말투 반영. `Y` 면 그 면접위원의 질문 묶음 페르소나 말투로 추천한다 |
+| `banned_question` | VARCHAR2(1000 CHAR) | Y | 금지 질문(면접 중) |
+| `created_at` | TIMESTAMP | N | 등록일 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 설치할 때 넣은 줄은 NULL |
+| `updated_at` | TIMESTAMP | Y | 마지막으로 고친 때 |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 마지막으로 고친 사람의 사번 |
+
+- 제약: 기본 키 `interview_kind_id`(1 : 1이 저절로 지켜진다), `CHECK (recommendation_count BETWEEN 1 AND 3)`, `use_persona_tone IN ('Y', 'N')`.
+- 연결: `interview_kind_id` → `interview_kind.id`(외래 키).
+- 처음 값: 지침 "답변에서 구체적이지 않은 부분을 찾아 사실과 본인의 역할을 확인하는 질문을 만든다.", 추천 수 2, 말투 반영 `Y`, 금지 질문은 경력만 "전 직장의 영업 비밀에 해당하는 내용은 묻지 않는다."(목업의 기본값).
+- 면접 AI 사용 여부가 `N` 인 면접 종류도 이 줄을 가진다. 쓰이지 않을 뿐이다.
+
+### 3.20 `report_setting` — 리포트 작성
+
+면접 종류마다 한 줄. 면접 뒤 AI 리포트를 쓰는 방법. 리포트 항목은 `report_item` 에 따로 둔다.
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `interview_kind_id` | NUMBER(19) | N | 기본 키. 어느 면접 종류의 설정인가 → `interview_kind.id`(1 : 1) |
+| `include_good` | VARCHAR2(1 CHAR) | N | 리포트 항목마다 "잘 드러남"을 쓰는가 |
+| `include_weak` | VARCHAR2(1 CHAR) | N | 리포트 항목마다 "미흡"을 쓰는가 |
+| `include_unknown` | VARCHAR2(1 CHAR) | N | 리포트 항목마다 "확인 안 됨"을 쓰는가 |
+| `include_quote` | VARCHAR2(1 CHAR) | N | 리포트 항목마다 근거가 된 답변을 인용하는가 |
+| `writing_guide` | CLOB | N | 리포트 작성 지침 |
+| `created_at` | TIMESTAMP | N | 등록일 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 설치할 때 넣은 줄은 NULL |
+| `updated_at` | TIMESTAMP | Y | 마지막으로 고친 때(리포트 항목을 고친 때 포함) |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 마지막으로 고친 사람의 사번 |
+
+- 제약: 기본 키 `interview_kind_id`(1 : 1이 저절로 지켜진다), 네 `include_` 칸은 `IN ('Y', 'N')`, **하나 이상 `Y`**: `CHECK (include_good = 'Y' OR include_weak = 'Y' OR include_unknown = 'Y' OR include_quote = 'Y')`.
+- 연결: `interview_kind_id` → `interview_kind.id`(외래 키).
+- 처음 값: 잘 드러남 · 미흡 · 인용 `Y`, 확인 안 됨 `N`, 지침 "점수나 등급은 매기지 않는다. 리포트 항목마다 잘 드러난 부분과 미흡했던 부분을 서술하고 근거가 된 답변을 인용한다. 합격 여부 판단은 쓰지 않는다."(목업의 기본값).
+- 목업 · PoC의 `include.bad` 는 화면 이름("미흡")에 맞춰 `include_weak` 로 바꿨다.
+
+### 3.21 `report_item` — 리포트 항목
+
+리포트 작성마다 여러 개. AI 리포트를 나눠 정리하는 기준(예: 직무 역량, 문제 해결).
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 |
+| `report_setting_id` | NUMBER(19) | N | 어느 리포트 작성의 항목인가 → `report_setting.interview_kind_id` |
+| `sort_order` | NUMBER(10) | N | 리포트에 나오는 순서(1부터) |
+| `item_name` | VARCHAR2(100 CHAR) | N | 리포트 항목 이름 |
+| `description` | VARCHAR2(500 CHAR) | Y | 무엇을 보는 항목인가 |
+| `created_at` | TIMESTAMP | N | 등록일. 더한 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 설치할 때 넣은 줄은 NULL |
+| `updated_at` | TIMESTAMP | Y | 마지막으로 고친 때 |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 마지막으로 고친 사람의 사번 |
+
+- 제약: 기본 키 `id`, 유니크 (`report_setting_id`, `item_name`).
+- 연결: `report_setting_id` → `report_setting.interview_kind_id`(외래 키). 리포트 작성의 기본 키가 면접 종류 번호이므로 이 칸의 값도 그 면접 종류 번호다. 그래도 가리키는 표는 리포트 작성이다(2026-12-01 사용자 결정).
+- 처음 값(목업의 기본값, 리포트 작성마다 세 줄):
+
+  | 면접 종류 | 구분 | 항목(순서대로) |
+  |---|---|---|
+  | `JOB` | 신입 · 경력 | 직무 역량 · 문제 해결 · 협업과 소통 |
+  | `PERSONALITY` | 신입 | 협업과 소통 · 태도와 책임감 · 가치관 |
+  | `PERSONALITY` | 경력 | 협업과 소통 · 이직 동기 · 조직 적응 |
+
+규칙:
+
+1. 화면은 항목 목록을 한꺼번에 저장한다. 서버는 **있던 항목은 `id` 를 그대로 두고 고치고**, 빠진 항목은 지우고, 새 항목은 더한다. 모두 지우고 다시 넣지 않는다(항목마다 고친 일시 · 고친 사람이 남게 하기 위해서다).
+2. 리포트 항목은 하나 이상이어야 저장할 수 있다(목업과 같음).
+3. AI 리포트는 이 표를 가리키지 않고, 만든 때의 항목 이름을 리포트 내용(JSON) 안에 남긴다(3.55). 그래서 항목을 고치거나 지워도 지난 리포트는 바뀌지 않는다.
+
+### 3.22 `persona` — 페르소나
+
+질문의 말투와 방식. 모든 면접 종류가 같이 쓴다. 질문 준비(기본 페르소나)와 질문 묶음(만들 때 쓴 페르소나)이 가리킨다. 시스템 관리의 페르소나 화면에서 관리자가 고친다.
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 |
+| `persona_name` | VARCHAR2(100 CHAR) | N | 페르소나 이름. 겹치지 않는다 |
+| `description` | VARCHAR2(1000 CHAR) | Y | 어떻게 묻는가 |
+| `question_style` | VARCHAR2(100 CHAR) | Y | 질문 방식(예: 반박형 질문) |
+| `follow_up_style` | VARCHAR2(100 CHAR) | Y | 꼬리 질문 방식(예: 근거 추궁) |
+| `suitable_situation` | VARCHAR2(500 CHAR) | Y | 어울리는 때 |
+| `guard_rule` | VARCHAR2(1000 CHAR) | Y | 지킬 선(만들지 않는 표현) |
+| `badge_tone` | VARCHAR2(20 CHAR) | N | 이름 배지의 색. `brand` · `ok` · `warn` · `bad` · `neutral` |
+| `is_enabled` | VARCHAR2(1 CHAR) | N | 사용 여부. `N` 이면 고를 수 없다 |
+| `is_custom` | VARCHAR2(1 CHAR) | N | 관리자가 직접 만든 것인가. `Y` 만 지울 수 있다 |
+| `created_at` | TIMESTAMP | N | 등록일 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 설치할 때 넣은 줄은 NULL |
+| `updated_at` | TIMESTAMP | Y | 마지막으로 고친 때 |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 마지막으로 고친 사람의 사번 |
+
+- 제약: 기본 키 `id`, 유니크 `persona_name`, `CHECK (badge_tone IN ('brand', 'ok', 'warn', 'bad', 'neutral'))`, `is_enabled` · `is_custom` 은 `IN ('Y', 'N')`.
+- 처음 값: 목업의 다섯(기술 심층형 · 압박 검증형 · 경험 행동형 · 표준 구조화형 · 편안한 대화형), 모두 사용 `Y`, 직접 만듦 `N`.
+
+규칙:
+
+1. 이름이 겹치면 409 `PERSONA_NAME_TAKEN`, 비었으면 400 `PERSONA_NAME_REQUIRED`.
+2. 처음 넣은 페르소나(`is_custom` = `N`)는 지우지 못한다(409 `PERSONA_BUILT_IN`). 사용을 끈다.
+3. 사용 중인 페르소나는 하나 이상 남아야 한다(409 `PERSONA_LAST_ONE`).
+4. 직접 만든 페르소나도 **질문 준비나 질문 묶음이 가리키고 있으면 지우지 못하고** 사용을 끈다(2026-12-02 사용자가 권장안대로 정함). 목업은 바로 지운다. 지난 질문 묶음이 어떤 페르소나로 만들었는지 남기기 위해서다.
+5. 사용을 끈 페르소나를 기본 페르소나로 가리키는 질문 준비는 그대로 둔다. 질문을 만들 때 꺼진 페르소나면 페르소나 없이 만든다(2026-12-02 사용자가 권장안대로 정함).
+
+### 3.23 에이전트 설정 · 페르소나에서 PoC와 다른 점
+
+- 표 이름: PoC `IV_RECRUIT_TYPE` → `applicant_type`, `IV_INTERVIEW_KIND` → `interview_kind`, `IV_QUESTION_SETTING` → `question_generation_setting`. 나머지는 `IV_` 만 뗐다.
+- PoC는 질문 유형이 면접 종류를 가리킨다(`IV_QUESTION_TYPE.INTERVIEW_KIND_ID`). 여기서는 질문 준비를 가리킨다(2026-12-01 사용자 결정).
+- PoC의 대상 조건 표(`IV_QTYPE_CONDITION`)와 조건 방식 칸(`CONDITION_JOIN`)을 두지 않는다(2026-12-01 사용자 결정).
+- PoC는 공통 금지 질문을 저장한 때 · 사람을 따로 둔다(`BAN_AT` · `BAN_BY`). 여기서는 질문 준비 한 줄의 고친 때 · 사람 하나다.
+- PoC는 유형에 사용 여부(`IS_ENABLED`)가 있다. 목업에는 유형을 끄는 화면이 없어 두지 않았다.
+- PoC의 페르소나 추천(`IS_RECOMMENDED`)은 목업에서 뺀 값이라 두지 않았다.
+- PoC의 긴 글은 모두 `CLOB` 이다. 여기서는 긴 지침(질문 생성 기준 · 꼬리 질문 지침 · 리포트 작성 지침)만 `CLOB` 이고 나머지는 `VARCHAR2` 다.
+- 예 · 아니오 값은 PoC의 숫자 1 · 0 대신 `Y` · `N` 이다. 사람은 PoC의 이름 글자 대신 사번이다.
+
+### 3.24 `applicant` — 공통 지원자
+
+신입 · 경력 공통의 지원자 한 명. 지원자를 올리거나 가져올 때 만든다(`db-rules.md` 5절 1번). 질문 · 사전 리포트 · 면접 방 · 리포트는 이 표와 면접 표를 가리킨다. 이름 같은 지원자 정보는 원본 표(신입 `new_grad_applicant`, 경력 `experienced_applicant`)에만 있고 여기에 복사하지 않는다(2026-12-02 사용자가 권장안대로 정함). 신입과 경력은 메뉴가 나뉘어 있어 각 화면이 자기 원본만 읽으면 된다.
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 |
+| `track` | VARCHAR2(20 CHAR) | N | 구분. `NEW_GRAD`(신입) · `EXPERIENCED`(경력) |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 원본 키. 신입은 접수번호, 경력은 지원자ID |
+| `applicant_type_id` | NUMBER(19) | N | 지금 유형 → `applicant_type.id` |
+| `created_at` | TIMESTAMP | N | 등록일. 처음 올리거나 가져온 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 올리거나 가져온 관리자의 사번 |
+
+- 제약: 기본 키 `id`, 유니크 (`track`, `applicant_number`)(`db-rules.md` 5절 5번), `CHECK (track IN ('NEW_GRAD', 'EXPERIENCED'))`.
+- 연결: `applicant_type_id` → `applicant_type.id`(외래 키). 원본 표와는 (`track`, `applicant_number`) 글자로 잇는다(외래 키 없음).
+- 구분과 유형의 구분이 같아야 한다(`applicant.track` = `applicant_type.track`). 표가 달라 제약으로 막지 못하므로 서버가 맞춘다.
+- 이 표는 화면에서 고치지 않는다. 다시 올리거나 가져왔더니 유형이 바뀌면 `applicant_type_id` 만 바꾼다(`db-rules.md` 5절 6번). 화면에서 고치는 표가 아니므로 고친 일시 · 고친 사람은 두지 않는다(`db-rules.md` 0절 9번). 언제 누가 올리거나 가져왔는지는 올린 기록(`new_grad_applicant_upload`) · 가져온 기록(`experienced_applicant_import`)에 남는다.
+- 지울 때(다시 올리거나 가져왔더니 빠진 지원자, 면접일 전): 그 지원자의 면접 줄을 모두 지우고(3.25의 "면접 줄을 지울 때"), 사전 리포트 × 첨부파일 → 사전 리포트를 지운 뒤 이 줄을 지운다(`db-rules.md` 5절 3번).
+
+### 3.25 `interview` — 면접
+
+지원자 한 명의 면접 종류 하나. 지원자를 올리거나 가져올 때 그 유형의 면접 종류마다 한 줄씩 만든다. 면접일은 일정이 들어오면 채운다.
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 |
+| `applicant_id` | NUMBER(19) | N | 누구의 면접인가 → `applicant.id` |
+| `interview_kind_id` | NUMBER(19) | N | 어느 면접 종류인가 → `interview_kind.id` |
+| `interview_at` | TIMESTAMP | Y | 면접일. 날짜만 쓰고 시각은 00:00이다. 일정이 없으면 NULL. 경력의 시작 · 끝 시각과 장소는 경력 면접 일정 표에 있다 |
+| `created_at` | TIMESTAMP | N | 등록일. 만든 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 지원자를 올리거나 가져온 관리자의 사번. 면접 종류를 더해 생긴 줄은 그 관리자 |
+| `updated_at` | TIMESTAMP | Y | 마지막으로 면접일이 바뀐 때 |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 그 일정을 올리거나 고친 관리자의 사번. 경력 일정을 가져와 바뀐 것은 가져온 관리자 |
+
+- 제약: 기본 키 `id`, 유니크 (`applicant_id`, `interview_kind_id`).
+- 연결: `applicant_id` → `applicant.id`, `interview_kind_id` → `interview_kind.id`(외래 키).
+- 찾기용 인덱스: `interview_at`(날짜별 면접 목록).
+- **상태 칸이 없다.** 신입은 상태를 관리하지 않는다(4차 미팅 D5). 경력의 진행 중 · 끝남은 면접 방(`interview_session.session_status`, 3.49)에서 읽는다. "취소"도 두지 않는다(`db-rules.md` 10절 5번).
+- **면접일이 지났는가**는 `interview_at` 과 오늘 날짜로 본다. 원본 · 일정 · 질문을 잠그는 규칙(`db-rules.md` 4절 5번 · 7절 5번 · 10절 7번)이 모두 이 칸을 쓴다.
+- 면접 종류의 유형과 지원자의 유형이 같아야 한다. 서버가 맞춘다.
+- **면접 줄을 지울 때**(빠진 지원자 · 유형이 바뀐 지원자, 면접일 전, `db-rules.md` 5절 3 · 6번): 면접위원 메모 → 면접 질문 → 질문 묶음 → 면접 × 면접위원 순서로 먼저 지우고, 경력 면접 일정이 그 면접을 가리키면 `interview_id` 를 NULL로 바꾼 뒤 면접 줄을 지운다. 면접 방 · AI 리포트 · 메일은 면접일부터 생기므로 면접일 전에는 없다.
+
+### 3.26 사전 리포트 · 질문 세 표의 공통 규칙
+
+`pre_interview_report` · `interview_question_set` · `interview_question` 에 함께 쓰는 것. 규칙은 `db-rules.md` 6절이다.
+
+1. **지난 것을 남긴다.** 사전 리포트와 질문 묶음은 다시 만들면 새 줄을 넣고, 앞의 줄은 `is_current` 를 `N` 으로 바꾼다. 지금 쓰는 줄은 사전 리포트는 지원자마다 하나, 질문 묶음은 면접 × 만든 쪽(기본 / 그 면접위원)마다 하나다. 이것은 함수 인덱스(`CASE WHEN is_current = 'Y' THEN … END`)로 막는다.
+2. **"다시 만들 것" 표시.** 지원자 정보 · 첨부파일이 바뀌면 지금 쓰는 사전 리포트 · 기본 질문 묶음의 `needs_regeneration` 을 `Y` 로 바꾸고 까닭을 남긴다(`db-rules.md` 5절 7번 · 8절 4번). 다음 저녁 자동 생성이 새 줄을 만들고, 새 줄의 `creation_cause` 에 그 까닭을 옮긴다. 화면은 다시 만들기 전까지 앞의 내용을 그대로 보여 준다.
+3. **처음 만들기 전에는 줄이 없다**(2026-12-02 사용자가 권장안대로 정함). 질문 묶음이 없는 면접이 화면의 "만들기 전"이다. 면접 줄과 함께 빈 묶음을 미리 만들지 않는다. 저녁 자동 생성은 지금 쓰는 기본 묶음이 없거나 "다시 만들 것"인 면접을 고른다.
+4. **까닭 코드**(`creation_cause` · `needs_regeneration_cause`): `FIRST`(처음) · `APPLICANT_INFO_CHANGED`(지원자 정보가 바뀜) · `ATTACHMENT_CHANGED`(첨부파일 원본이 바뀜) · `MANUAL`(사람이 다시 만들기를 누름).
+5. 만드는 동안은 `RUNNING` 인 줄이 지금 쓰는 줄이 아니다. 다 만들어지면 그 줄을 `is_current` = `Y` 로, 앞의 줄을 `N` 으로 한 트랜잭션에서 바꾼다. 실패하면 앞의 줄을 그대로 쓴다(실패한 줄은 기록으로 남는다).
+
+### 3.27 `pre_interview_report` — 사전 리포트
+
+지원자 한 명의 사전 리포트 한 번. 질문을 만들 때 함께 본다.
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 |
+| `applicant_id` | NUMBER(19) | N | 누구의 사전 리포트인가 → `applicant.id` |
+| `generation_status` | VARCHAR2(20 CHAR) | N | 만든 결과. `RUNNING`(만드는 중) · `SUCCEEDED`(만들어짐) · `FAILED`(실패) |
+| `content` | CLOB | Y | 사전 리포트 전체. 한 줄 요약 · 핵심 · 확인할 점 · 이력을 JSON 하나로 담는다(아래). 만드는 중이거나 실패했으면 NULL |
+| `failure_reason` | VARCHAR2(1000 CHAR) | Y | 실패한 까닭 |
+| `ai_model_name` | VARCHAR2(100 CHAR) | Y | 만들 때 쓴 AI 모델 이름(예: Gemma 4). 시작하기 전에 실패했으면 NULL |
+| `creation_cause` | VARCHAR2(30 CHAR) | N | 만든 까닭(3.26의 4번) |
+| `is_current` | VARCHAR2(1 CHAR) | N | 지금 쓰는 사전 리포트인가 |
+| `needs_regeneration` | VARCHAR2(1 CHAR) | N | 다시 만들 것인가 |
+| `needs_regeneration_cause` | VARCHAR2(30 CHAR) | Y | 다시 만들 까닭(3.26의 4번) |
+| `generated_at` | TIMESTAMP | Y | 다 만든 때 |
+| `created_at` | TIMESTAMP | N | 등록일. 만들기 시작한 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 다시 만들기를 누른 사람의 사번. 저녁 자동 생성은 NULL |
+
+- 제약: 기본 키 `id`, `generation_status IN ('RUNNING', 'SUCCEEDED', 'FAILED')`, `creation_cause` · `needs_regeneration_cause` 는 3.26의 네 값, `is_current` · `needs_regeneration` 은 `IN ('Y', 'N')`, `CHECK (needs_regeneration = 'N' OR needs_regeneration_cause IS NOT NULL)`.
+- 연결: `applicant_id` → `applicant.id`(외래 키).
+- 지금 쓰는 줄은 지원자마다 하나: 함수 유니크 인덱스 `(CASE WHEN is_current = 'Y' THEN applicant_id END)`.
+- 찾기용 인덱스: `applicant_id`.
+- **사전 리포트는 한 칸으로 받는다**(2026-12-02 사용자 결정). `content` 의 모양: `{ "headline": 한 줄 요약, "points": [핵심 글, …], "checks": [확인할 점, …], "history": [{ "label": "학력", "text": "…" }, …] }`. AI가 만든 그대로 담고, 화면에 보이기만 하며 DB에서 찾지 않는다. 모양이 바뀌어도 표를 고치지 않아도 된다. 블라인드 칸(신입: 생년월일 · 국적 · 병역 · 학교지역, 경력: 성별 · 국적 · 병역)은 넣지 않는다.
+- 사람이 고치지 않으므로 고친 일시 · 고친 사람이 없다. 상태 · "다시 만들 것" · 지금 쓰는지는 서버가 바꾼다.
+- **AI 모델 이름을 남긴다**(2026-12-02 사용자가 권장안대로 정함). 시스템 관리 > AI 모델에서 작업마다 모델을 바꿀 수 있으므로, 어떤 모델로 만든 결과인지 남겨 품질 문제를 따라간다(PoC `IV_BRIEFING.MODEL_NAME` 과 같다). 질문 묶음도 같다.
+- 경력은 이 사전 리포트가 첨부파일을 어떻게 썼는지 `pre_interview_report_attachment`(3.43)에 남긴다.
+
+### 3.28 `interview_question_set` — 질문 묶음
+
+한 번 만든 질문 한 벌. 기본 묶음(시스템이 면접마다 만듦)과 면접위원 묶음(면접위원이 다른 페르소나로 다시 만듦)을 같은 표에 두고 `creator_kind` 로 나눈다.
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 |
+| `interview_id` | NUMBER(19) | N | 어느 면접의 질문인가 → `interview.id` |
+| `creator_kind` | VARCHAR2(20 CHAR) | N | 만든 쪽. `DEFAULT`(기본) · `INTERVIEWER`(면접위원) |
+| `interviewer_employee_number` | VARCHAR2(30 CHAR) | Y | 면접위원 묶음을 만든 면접위원의 사번. 기본 묶음은 NULL |
+| `persona_id` | NUMBER(19) | Y | 만들 때 쓴 페르소나 → `persona.id`. NULL = 페르소나 없이 |
+| `pre_interview_report_id` | NUMBER(19) | Y | 만들 때 쓴 사전 리포트 → `pre_interview_report.id`. 사전 리포트를 못 만들었으면 NULL |
+| `regeneration_reasons` | VARCHAR2(200 CHAR) | Y | 면접위원이 고른 다시 만드는 이유. 코드를 쉼표로 잇는다(`NOT_FIT` · `TOO_GENERAL` · `ALREADY_KNOWN` · `GO_DEEPER` · `TONE`). AI에 참고로 넘기는 값이다 |
+| `regeneration_note` | VARCHAR2(1000 CHAR) | Y | 면접위원이 적은 메모 |
+| `target_question_count` | NUMBER(2) | N | 목표 질문 수. 만들기 시작할 때 질문 준비의 최대 질문 수(1~10)를 옮겨 적는다 |
+| `generation_result` | VARCHAR2(20 CHAR) | N | 만든 결과. `RUNNING`(만드는 중) · `OK`(정상) · `SHORT`(개수 부족) · `FALLBACK`(대체 질문이 들어감) · `FAILED`(실패) |
+| `failure_reason` | VARCHAR2(1000 CHAR) | Y | 실패 · 개수 부족의 까닭 |
+| `ai_model_name` | VARCHAR2(100 CHAR) | Y | 만들 때 쓴 AI 모델 이름. 시작하기 전에 실패했으면 NULL |
+| `creation_cause` | VARCHAR2(30 CHAR) | N | 만든 까닭(3.26의 4번) |
+| `is_current` | VARCHAR2(1 CHAR) | N | 지금 쓰는 묶음인가 |
+| `needs_regeneration` | VARCHAR2(1 CHAR) | N | 다시 만들 것인가. 기본 묶음에만 쓴다 |
+| `needs_regeneration_cause` | VARCHAR2(30 CHAR) | Y | 다시 만들 까닭 |
+| `generated_at` | TIMESTAMP | Y | 다 만든 때 |
+| `created_at` | TIMESTAMP | N | 등록일. 만들기 시작한 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 다시 만들기를 누른 사람(관리자 · 면접위원)의 사번. 저녁 자동 생성은 NULL |
+
+- 제약: 기본 키 `id`, `creator_kind IN ('DEFAULT', 'INTERVIEWER')`, `generation_result IN (위 다섯 값)`, `creation_cause` · `needs_regeneration_cause` 는 3.26의 네 값, Y · N 칸 둘.
+  - **만든 쪽과 사번**: `CHECK ((creator_kind = 'DEFAULT' AND interviewer_employee_number IS NULL) OR (creator_kind = 'INTERVIEWER' AND interviewer_employee_number IS NOT NULL))`
+  - **"다시 만들 것"은 기본 묶음만**: `CHECK (needs_regeneration = 'N' OR (creator_kind = 'DEFAULT' AND needs_regeneration_cause IS NOT NULL))`
+- 연결: `interview_id` → `interview.id`, `persona_id` → `persona.id`, `pre_interview_report_id` → `pre_interview_report.id`(외래 키). `interviewer_employee_number` → 사내 유저 표(외래 키 없음).
+- 지금 쓰는 묶음은 면접 × 만든 쪽마다 하나: 함수 유니크 인덱스 `(CASE WHEN is_current = 'Y' THEN interview_id END, CASE WHEN is_current = 'Y' THEN NVL(interviewer_employee_number, '-') END)`.
+- 찾기용 인덱스: `interview_id`.
+- **목표 질문 수를 묶음에 옮겨 적는다**(2026-12-02 사용자가 권장안대로 정함). 화면은 개수 부족을 "만든 수 / 목표 질문 수"(예: `3/5`)로 보여 준다. 만든 수는 이 묶음의 준비된 질문(`parent_question_id` 가 NULL인 줄) 수다. 나중에 에이전트의 최대 질문 수를 바꿔도 지난 묶음의 목표는 바뀌지 않는다. `CHECK (target_question_count BETWEEN 1 AND 10)`.
+- 화면의 "확인 필요"는 `SHORT` · `FALLBACK` · `FAILED` 와 "만들기 전"(지금 쓰는 기본 묶음이 없음)이다. "만들지 않음"(면접 종류의 사용 여부가 `N`)은 저장하지 않고 읽을 때 정한다.
+- 면접위원 화면에는 그 면접위원의 지금 쓰는 묶음, 없으면 기본 묶음을 보여 준다(`db-rules.md` 6절 8번). 기본 질문으로 되돌리면 그 면접위원의 지금 쓰는 묶음을 `N` 으로 바꾼다.
+- 면접일부터는 그 면접의 묶음을 새로 만들지 않는다(질문이 잠긴다).
+- **다시 만드는 이유는 표를 따로 두지 않고 한 칸에 쉼표로 잇는다**(2026-12-02 사용자가 권장안대로 정함). 이유별 통계를 보는 화면이 없고, AI에 참고로 넘기는 값이기 때문이다. DB가 코드 값을 검사하지 못하므로 서버가 다섯 값만 받는다.
+
+### 3.29 `interview_question` — 면접 질문
+
+질문 묶음 안의 질문 하나. 예상 꼬리 질문도 이 표에 두고 위 질문을 가리킨다.
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 |
+| `interview_question_set_id` | NUMBER(19) | N | 어느 묶음의 질문인가 → `interview_question_set.id` |
+| `parent_question_id` | NUMBER(19) | Y | 예상 꼬리 질문이면 위 질문 → `interview_question.id`. 준비된 질문은 NULL |
+| `question_type_id` | NUMBER(19) | Y | 어느 질문 유형으로 만들었나 → `question_type.id`. 예상 꼬리 질문이거나 질문 유형이 지워졌으면 NULL |
+| `question_type_name` | VARCHAR2(100 CHAR) | Y | 만든 때의 질문 유형 이름. 질문 유형을 고치거나 지워도 남는다 |
+| `sequence_number` | NUMBER(3) | N | 순서. 준비된 질문은 묶음 안, 예상 꼬리 질문은 위 질문 안에서 1부터 |
+| `question_text` | VARCHAR2(1000 CHAR) | N | 질문 글 |
+| `referenced_information` | VARCHAR2(500 CHAR) | Y | 참고한 지원자 정보. AI가 본 정보의 이름을 쉼표로 잇는다(예: 학력, 대내외활동, 첨부파일) |
+| `is_fallback` | VARCHAR2(1 CHAR) | N | 대체 질문인가(AI가 못 만들어 질문 유형의 대체 질문을 넣음) |
+| `created_at` | TIMESTAMP | N | 등록일. 묶음과 같은 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 묶음과 같은 사람 |
+
+- 제약: 기본 키 `id`, `is_fallback IN ('Y', 'N')`.
+- 연결: `interview_question_set_id` → `interview_question_set.id`, `parent_question_id` → `interview_question.id`, `question_type_id` → `question_type.id`(외래 키).
+- 찾기용 인덱스: `interview_question_set_id`, `parent_question_id`.
+- 사람이 질문을 고치거나 더하지 않는다(`db-rules.md` 6절 12번). 그래서 고친 일시 · 고친 사람이 없다.
+- 질문 유형을 지울 때는 이 표에서 그 질문 유형을 가리키는 `question_type_id` 를 먼저 NULL로 바꾼다. 이름은 `question_type_name` 에 남아 있다.
+- 면접 방의 받아 적은 말(3.50) · 꼬리 질문 추천(3.51) · 물었음 표시(3.53)가 이 표의 `id` 를 가리킨다. 그래서 묶음을 지우지 않고 남긴다.
+
+### 3.30 `new_grad_schedule_upload` — 신입 일정을 올리거나 고친 기록
+
+신입 면접 일정 파일을 올리거나 화면에서 조를 고칠 때마다 한 줄. 지난 일정의 모습은 남기지 않고, 누가 · 언제 · 무엇을 했는지만 남긴다(`db-rules.md` 7절 4번).
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 |
+| `change_kind` | VARCHAR2(30 CHAR) | N | 무엇을 했나. `APPLICANT_SCHEDULE_FILE`(지원자 일정 파일) · `INTERVIEWER_SCHEDULE_FILE`(면접위원 일정 파일) · `GROUP_EDIT`(화면에서 조 고치기) |
+| `applicant_type_scope` | VARCHAR2(20 CHAR) | Y | 올린 범위의 유형(`OPEN` · `INTERN` · `SCHOLARSHIP`). NULL = 전체 |
+| `file_name` | VARCHAR2(300 CHAR) | Y | 올린 파일 이름. 조 고치기는 NULL |
+| `group_code` | VARCHAR2(30 CHAR) | Y | 고친 조의 평가위원조 코드. 파일 올리기는 NULL |
+| `row_count` | NUMBER(10) | N | 바뀐 줄 수(파일에서 읽은 줄 수, 조 고치기는 그 조의 지원자 + 면접위원 수) |
+| `kept_group_count` | NUMBER(10) | N | 면접일이 지나 그대로 둔 조 수. 조 고치기는 0 |
+| `created_at` | TIMESTAMP | N | 등록일. 올리거나 고친 때 |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 올리거나 고친 관리자의 사번 |
+
+- 제약: 기본 키 `id`, `change_kind IN (위 세 값)`, `applicant_type_scope` 는 세 값 또는 NULL.
+  - **파일과 조**: `CHECK ((change_kind = 'GROUP_EDIT' AND group_code IS NOT NULL AND file_name IS NULL) OR (change_kind <> 'GROUP_EDIT' AND file_name IS NOT NULL AND group_code IS NULL))`
+- 찾기용 인덱스: (`change_kind`, `created_at`).
+- 파일 전체가 거절된 올리기는 아무것도 바뀌지 않으므로 남기지 않는다(신입 지원자 파일과 같다).
+
+### 3.31 `new_grad_interviewer_group` — 평가위원조
+
+신입 조 하나. 조에서 지원자를 모두 빼도 조의 면접일은 남고, 조 단위로 고치고 잠근다(`db-rules.md` 7절 3번).
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `upload_id` | NUMBER(19) | N | 이 조를 마지막으로 바꾼 올리기 · 고치기 → `new_grad_schedule_upload.id` |
+| `group_code` | VARCHAR2(30 CHAR) | N | 평가위원조 코드. 기본 키 |
+| `interview_at` | TIMESTAMP | N | 면접일. 날짜만 쓰고 시각은 00:00이다 |
+| `version` | NUMBER(10) | N | 고칠 때마다 1씩 늘린다. 두 사람이 같은 조를 함께 고치는 것을 막는다(409 `SCHEDULE_CHANGED`) |
+| `created_at` | TIMESTAMP | N | 등록일. 처음 들어온 때 |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 처음 올린 관리자의 사번 |
+| `updated_at` | TIMESTAMP | Y | 마지막으로 고친 때 |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 마지막으로 고친 관리자의 사번 |
+
+- 제약: 기본 키 `group_code`.
+- 연결: `upload_id` → `new_grad_schedule_upload.id`(외래 키). 지원자 일정 · 면접위원 일정과는 `group_code` 글자로 잇는다.
+- **잠김**: `interview_at` 이 오늘보다 앞이면 고칠 수 없다(409 `SCHEDULE_LOCKED`). 오늘의 조는 고칠 수 있다(2026-11-27 사용자 결정). 잠김은 저장하지 않고 읽을 때 정한다.
+- 조의 면접일은 지원자 일정 파일의 면접일자에서 정한다. 한 조에 다른 면접일이 섞이면 파일을 거절한다.
+
+### 3.32 `new_grad_applicant_schedule` — 신입 지원자 일정
+
+지원자 한 명이 어느 조, 몇 번째인지. 지원자 일정 파일과 화면의 조 고치기가 채운다.
+
+| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
+|---|---|---|---|---|
+| `upload_id` | NUMBER(19) | N | 이 줄을 넣은 올리기 · 고치기 → `new_grad_schedule_upload.id` | (더함) |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호. 기본 키(지원자마다 한 조) | 접수번호 |
+| `group_code` | VARCHAR2(30 CHAR) | N | 평가위원조 코드 | 평가위원조 |
+| `interview_order` | NUMBER(5) | N | 평가조. 조 안의 순번(1부터) | 평가조 |
+| `time_slot` | VARCHAR2(10 CHAR) | Y | 시간. `AM`(오전) · `PM`(오후). 저장하고 엑셀로 돌려주기만 하고 화면에는 내지 않는다(2026-11-27 사용자 지시) | 시간 |
+| `created_at` | TIMESTAMP | N | 등록일. 넣은 때 | (더함) |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 올리거나 고친 관리자의 사번 | (더함) |
+
+- 제약: 기본 키 `applicant_number`, 유니크 (`group_code`, `interview_order`), `CHECK (time_slot IS NULL OR time_slot IN ('AM', 'PM'))`.
+- 연결: `upload_id` → `new_grad_schedule_upload.id`(외래 키). 신입 기본사항 · 평가위원조와는 글자(접수번호 · 조 코드)로 잇는다.
+- 파일의 번호 · 이름 · 부문 · 직군 · 전공계열 · 면접일자는 저장하지 않는다. 이름 · 부문 · 직군 · 전공계열은 신입 기본사항에 있고, 면접일자는 조(`new_grad_interviewer_group`)에 둔다.
+- **바꾸는 방법**: 파일을 올리면 범위(유형을 골랐으면 그 유형의 지원자)의 줄을 지우고 새로 넣는다. 조를 고치면 그 조의 줄을 지우고 새로 넣는다. 면접일이 지난 조의 줄은 그대로 둔다. 그래서 고친 일시 · 고친 사람이 없다.
+- 기본사항에 없는 접수번호도 받는다(`db-rules.md` 7절 9번).
+
+### 3.33 `new_grad_interviewer_schedule` — 신입 면접위원 일정
+
+면접위원 한 명이 어느 조에 들었는지. 면접위원 일정 파일과 화면의 조 고치기가 채운다.
+
+| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
+|---|---|---|---|---|
+| `upload_id` | NUMBER(19) | N | 이 줄을 넣은 올리기 · 고치기 → `new_grad_schedule_upload.id` | (더함) |
+| `group_code` | VARCHAR2(30 CHAR) | N | 평가위원조 코드 | 평가위원조 |
+| `employee_number` | VARCHAR2(30 CHAR) | N | 사번 → 사내 유저 표 | 사번 |
+| `knox_id` | VARCHAR2(50 CHAR) | Y | 녹스아이디 | 녹스아이디 |
+| `created_at` | TIMESTAMP | N | 등록일. 넣은 때 | (더함) |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 올리거나 고친 관리자의 사번 | (더함) |
+
+- 제약: 기본 키 (`group_code`, `employee_number`).
+- 연결: `upload_id` → `new_grad_schedule_upload.id`(외래 키). 조 · 사내 유저 표와는 글자로 잇는다.
+- 찾기용 인덱스: `employee_number`(내가 맡은 조 찾기).
+- 파일의 다른 칸(번호 · 평가위원번호 · 평가위원아이디 · 구분 · 이름 · 생년월일 · 회사명 · 부서명 · 직급명 · 최종로그아웃 · 마감여부)은 저장하지 않는다. 이름 · 부서는 사내 유저 표에서 읽는다. 직급명은 읽지도 않는다(2026-11-27 사용자 지시).
+- 한 면접위원이 같은 날 여러 조에 들 수 있다(화면은 알려 주기만 한다).
+- 바꾸는 방법은 지원자 일정과 같다(지우고 새로 넣는다).
+
+### 3.34 `interview_interviewer` — 면접 × 면접위원
+
+면접 한 건에 들어가는 면접위원 한 명. **신입 · 경력 모두 쓴다**(`db-rules.md` 7절 7번). 면접위원이 그 면접을 맡았는지는 이 표 하나로 확인한다.
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `interview_id` | NUMBER(19) | N | 어느 면접인가 → `interview.id` |
+| `employee_number` | VARCHAR2(30 CHAR) | N | 면접위원의 사번 → 사내 유저 표 |
+| `assignment_source` | VARCHAR2(30 CHAR) | N | 어디서 채웠나. `NEW_GRAD_SCHEDULE`(신입 일정) · `EXPERIENCED_SCHEDULE`(경력 일정) |
+| `created_at` | TIMESTAMP | N | 등록일. 채운 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 일정을 올리거나 고치거나 가져온 관리자의 사번 |
+
+- 제약: 기본 키 (`interview_id`, `employee_number`), `assignment_source IN (위 두 값)`.
+- 연결: `interview_id` → `interview.id`(외래 키). 사내 유저 표로는 걸지 않는다.
+- 찾기용 인덱스: `employee_number`(내가 맡은 면접 목록).
+- **채우는 방법**
+  - 신입: 지원자 일정 · 면접위원 일정 · 조 고치기가 바뀌면, 그 조 지원자의 모든 면접 종류 줄에 그 조의 면접위원을 넣는다(`db-rules.md` 7절 8번). 앞의 줄은 지우고 새로 넣는다.
+  - 경력: 경력 면접 일정이 맞춰진 면접 줄에 그 일정의 면접위원을 넣는다(3.45, `db-rules.md` 10절 4번).
+  - 면접일이 지났거나 면접 방을 시작한 면접의 줄은 바꾸지 않는다.
+- 이 표가 바뀌면 면접위원 권한(`permission_assignment`, 3.2)의 만료일을 다시 계산한다.
+- 이 표에서 빠진 면접위원이 다시 만든 질문 묶음은 지우지 않는다(`db-rules.md` 10절 6번).
+
+### 3.35 경력 지원자 정보 일곱 표의 공통 규칙
+
+`experienced_applicant` 와 그 아래 다섯 표, 첨부파일 표에 함께 쓰는 것. 칸은 2026-11-26에 받은 경력 지원자 DB 구조(`docs/schema-experienced-applicant.sql`)를 따르고, 아래만 바꿨다. 규칙은 `db-rules.md` 8절이다.
+
+1. **표 이름**: `exp_` 를 `experienced_applicant_` 로 풀었다(받은 이름 `exp_applicant` → `experienced_applicant`, `exp_language_cert` → `experienced_applicant_language_certificate`).
+2. **칸 이름**: 약어를 풀었다. 받은 이름과의 대응은 표마다 "받은 이름" 열에 적었다. 지원자ID(`applicant_id`)는 공통 지원자 표를 가리키는 칸(`applicant_id`)과 헷갈리지 않게 신입과 같이 `applicant_number` 로 바꿨다.
+3. **더한 칸**: 모든 표에 `created_at` · `created_by`(그 줄을 넣은 가져오기의 때와 누른 관리자). 가져온 기록(`experienced_applicant_import`)과는 잇지 않는다(`db-rules.md` 8절 5번). **번호 칸 `id` 는 첨부파일에만 둔다**(사전 리포트 × 첨부파일이 가리킨다. 2026-12-02 사용자 결정). 나머지 기본 키는 기본사항은 지원자ID, 다섯 표는 (지원자ID, 순번)이다. 순번이 없는 어학 · 자격은 받을 때 순번을 매긴다.
+4. **뺀 칸(블라인드)**: 성별, 국적, 병역구분, 병역기간(`db-rules.md` 8절 9번). 받아도 저장하지 않는다. 성별은 쓰는 화면이 없어 저장하지 않기로 했다(2026-12-02 사용자가 권장안대로 정함). 첨부문서의 "내용"(`content`)도 저장하지 않는다. 원본 파일을 받아 우리가 글자를 뽑는다(2026-11-27 사용자 결정).
+5. **형식**: 날짜(`DATE`) → `TIMESTAMP`(그 날 00:00, 이름은 `_at`). 받은 날짜를 그대로 두므로 끝 날짜(졸업일 · 퇴사일 · 종료일)도 받은 날 그대로다. 우리가 정하는 기간의 "끝 시각은 포함하지 않음" 규칙과 다르다. 긴 글(`TEXT`) → `CLOB`, 여부 → `VARCHAR2(1 CHAR)` `Y` · `N`, 글자 길이는 받은 구조 그대로 `VARCHAR2(n CHAR)`.
+6. **바꾸는 방법**: 지원자 정보 지문(3.36)이 바뀐 지원자는 기본사항 줄을 고치고, 아래 다섯 표의 그 지원자 줄을 지운 뒤 새로 넣는다. 지문이 같으면 아무것도 하지 않는다. 면접일이 지난 지원자는 바꾸지 않는다. 이번에 오지 않은 지원자는 면접일 전이면 여덟 표 모두에서 지운다(`db-rules.md` 8절 4번). 그래서 기본사항을 뺀 표에는 고친 일시 · 고친 사람이 없다.
+7. 아래 다섯 표와 첨부파일 표는 지원자ID 글자로 기본사항과 잇는다(외래 키 없음). 받은 구조는 외래 키가 있지만, 신입과 같은 방식으로 맞췄다.
+
+### 3.36 `experienced_applicant` — 경력 기본사항
+
+지원자당 1줄.
+
+| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
+|---|---|---|---|---|
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 지원자ID. 기본 키 | `applicant_id` |
+| `name` | VARCHAR2(50 CHAR) | N | 이름 | `name` |
+| `sourcing_channel` | VARCHAR2(50 CHAR) | Y | 발굴경로(헤드헌터 · 추천 · 직접지원 등) | `sourcing_channel` |
+| `apply_department_code` | VARCHAR2(20 CHAR) | Y | 지원부서코드 | `apply_dept_code` |
+| `apply_department_name` | VARCHAR2(100 CHAR) | Y | 지원부서명 | `apply_dept_name` |
+| `recruiter_code` | VARCHAR2(20 CHAR) | Y | 채용담당자코드 | `recruiter_code` |
+| `career_type` | VARCHAR2(30 CHAR) | Y | 경력유형. 유형 코드(`applicant_type.applicant_type_code`)와 같은 값 | `career_type` |
+| `data_base_at` | TIMESTAMP | Y | 데이터기준일 | `data_base_date` |
+| `information_fingerprint` | VARCHAR2(64 CHAR) | N | 지원자 정보 지문. 기본사항 + 다섯 표의 내용을 합쳐 SHA-256으로 만든 64자 | (더함) |
+| `last_received_at` | TIMESTAMP | N | 마지막으로 받은 때(지문이 같아도 고친다) | (더함) |
+| `information_changed_at` | TIMESTAMP | Y | 지문이 마지막으로 바뀐 때. 처음 받은 뒤 바뀐 적이 없으면 NULL | (더함) |
+| `created_at` | TIMESTAMP | N | 등록일. 처음 받은 때 | (더함) |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 처음 가져오기를 누른 관리자의 사번 | (더함) |
+
+- 제약: 기본 키 `applicant_number`.
+- 뺀 칸: `gender`, `nationality`, `military_status`, `military_period`(3.35의 4).
+- 경력유형이 비었거나 유형 표에 없는 값이면 이 줄은 넣되 공통 지원자 · 면접을 만들지 않고, 가져오기 결과에 알린다. 다음 가져오기에서 값이 맞으면 그때 만든다.
+- 지문에 넣는 내용: 블라인드 칸을 뺀 받은 칸 전부. 줄의 순서에 따라 지문이 달라지지 않게 표마다 정해진 순서(순번, 어학 · 자격은 구분 · 종류 · 언어 · 등급점수)로 줄을 늘어놓고 만든다.
+- 첨부파일은 지원자 정보 지문에 넣지 않고 파일마다 따로 견준다(3.42).
+
+### 3.37 `experienced_applicant_education` — 경력 학력
+
+| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
+|---|---|---|---|---|
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 지원자ID | `applicant_id` |
+| `sequence_number` | NUMBER(10) | N | 순번 | `seq` |
+| `education_level` | VARCHAR2(30 CHAR) | Y | 구분(학사 · 석사 · 박사 등) | `edu_level` |
+| `is_final_education` | VARCHAR2(1 CHAR) | Y | 최종학력 | `is_final_education` |
+| `is_integrated_phd` | VARCHAR2(1 CHAR) | Y | 석박사통합 | `is_integrated_phd` |
+| `school_name` | VARCHAR2(100 CHAR) | Y | 학교명 | `school_name` |
+| `school_location` | VARCHAR2(100 CHAR) | Y | 소재지 | `school_location` |
+| `major_field` | VARCHAR2(50 CHAR) | Y | 전공계열 | `major_field` |
+| `major_name` | VARCHAR2(100 CHAR) | Y | 전공 | `major_name` |
+| `admission_at` | TIMESTAMP | Y | 입학일 | `admission_date` |
+| `graduation_at` | TIMESTAMP | Y | 졸업일 | `graduation_date` |
+| `graduation_status` | VARCHAR2(20 CHAR) | Y | 졸업여부(졸업 · 수료 · 재학 · 중퇴) | `graduation_status` |
+| `advisor` | VARCHAR2(50 CHAR) | Y | 지도교수 | `advisor` |
+| `lab_name` | VARCHAR2(100 CHAR) | Y | 연구실 | `lab_name` |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때 | (더함) |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 그때 가져오기를 누른 관리자의 사번 | (더함) |
+
+- 제약: 기본 키 (`applicant_number`, `sequence_number`), `is_final_education` · `is_integrated_phd` 는 `IN ('Y', 'N')` 또는 NULL.
+
+### 3.38 `experienced_applicant_work_career` — 경력 기업 경력
+
+| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
+|---|---|---|---|---|
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 지원자ID | `applicant_id` |
+| `sequence_number` | NUMBER(10) | N | 순번 | `seq` |
+| `company_name` | VARCHAR2(100 CHAR) | Y | 기업명 | `company_name` |
+| `is_employed` | VARCHAR2(1 CHAR) | Y | 재직여부 | `is_employed` |
+| `join_at` | TIMESTAMP | Y | 입사일 | `join_date` |
+| `leave_at` | TIMESTAMP | Y | 퇴사일. 재직 중이면 NULL | `leave_date` |
+| `is_main_career` | VARCHAR2(1 CHAR) | Y | 대표경력 | `is_main_career` |
+| `job_title` | VARCHAR2(50 CHAR) | Y | 직책 | `job_title` |
+| `job_duty` | VARCHAR2(100 CHAR) | Y | 직무 | `job_duty` |
+| `work_country` | VARCHAR2(50 CHAR) | Y | 근무국가 | `work_country` |
+| `responsibilities` | CLOB | Y | 담당업무 | `responsibilities` |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때 | (더함) |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 그때 가져오기를 누른 관리자의 사번 | (더함) |
+
+- 제약: 기본 키 (`applicant_number`, `sequence_number`), `is_employed` · `is_main_career` 는 `IN ('Y', 'N')` 또는 NULL.
+
+### 3.39 `experienced_applicant_research_career` — 경력 연구 경력
+
+| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
+|---|---|---|---|---|
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 지원자ID | `applicant_id` |
+| `sequence_number` | NUMBER(10) | N | 순번 | `seq` |
+| `research_organization` | VARCHAR2(100 CHAR) | Y | 연구기관 | `research_org` |
+| `start_at` | TIMESTAMP | Y | 시작일 | `start_date` |
+| `end_at` | TIMESTAMP | Y | 종료일(받은 날 그대로) | `end_date` |
+| `research_title` | VARCHAR2(300 CHAR) | Y | 연구제목 | `research_title` |
+| `research_detail` | CLOB | Y | 연구내용 | `research_detail` |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때 | (더함) |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 그때 가져오기를 누른 관리자의 사번 | (더함) |
+
+- 제약: 기본 키 (`applicant_number`, `sequence_number`).
+
+### 3.40 `experienced_applicant_language_certificate` — 경력 어학 · 자격
+
+받은 구조에 순번이 없어 받을 때 순번을 매긴다. 받을 때마다 순서가 바뀔 수 있어 줄마다 견주지 않고, 지원자 정보 지문은 지원자 단위로 만든다.
+
+| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
+|---|---|---|---|---|
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 지원자ID | `applicant_id` |
+| `sequence_number` | NUMBER(10) | N | 순번. 받은 구조에 없어 받은 목록의 순서대로 1부터 매긴다 | (더함) |
+| `category` | VARCHAR2(20 CHAR) | Y | 구분(어학 · 자격증) | `category` |
+| `certificate_name` | VARCHAR2(100 CHAR) | Y | 종류(TOEIC, OPIc 등) | `cert_name` |
+| `language` | VARCHAR2(30 CHAR) | Y | 언어 | `language` |
+| `grade_score` | VARCHAR2(30 CHAR) | Y | 등급점수(등급 · 점수 섞임. 예: 900 / IH) | `grade_score` |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때 | (더함) |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 그때 가져오기를 누른 관리자의 사번 | (더함) |
+
+- 제약: 기본 키 (`applicant_number`, `sequence_number`).
+- 받은 구조의 `cert_id` 는 목업이 더한 번호라 받지 않는다.
+
+### 3.41 `experienced_applicant_activity` — 경력 활동
+
+| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
+|---|---|---|---|---|
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 지원자ID | `applicant_id` |
+| `sequence_number` | NUMBER(10) | N | 순번 | `seq` |
+| `activity_type` | VARCHAR2(30 CHAR) | Y | 활동구분(면담 · 지원활동 등) | `activity_type` |
+| `activity_name` | VARCHAR2(200 CHAR) | Y | 활동명 | `activity_name` |
+| `start_at` | TIMESTAMP | Y | 활동기간 시작 | `start_date` |
+| `end_at` | TIMESTAMP | Y | 활동기간 종료(받은 날 그대로) | `end_date` |
+| `activity_detail` | CLOB | Y | 활동내용 | `activity_detail` |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때 | (더함) |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 그때 가져오기를 누른 관리자의 사번 | (더함) |
+
+- 제약: 기본 키 (`applicant_number`, `sequence_number`).
+
+### 3.42 `experienced_applicant_attachment` — 경력 첨부파일
+
+첨부파일 하나. 원본 파일은 서버의 파일 저장소에 두고, 여기에는 원본 정보와 **마지막 추출 결과**만 둔다(`db-rules.md` 8절 6 · 7번).
+
+| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
+|---|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 | (더함) |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 지원자ID | `applicant_id` |
+| `sequence_number` | NUMBER(10) | N | 순번 | `seq` |
+| `document_type` | VARCHAR2(30 CHAR) | Y | 문서유형(이력서 · 경력기술서 · 포트폴리오 등) | `doc_type` |
+| `file_name` | VARCHAR2(255 CHAR) | N | 파일명 | `file_name` |
+| `file_size` | NUMBER(19) | Y | 파일크기(byte) | `file_size` |
+| `file_kind` | VARCHAR2(20 CHAR) | N | 원본 형식. `WORD` · `PPT` · `PDF` · `IMAGE` · `OTHER`(파일 이름의 확장자로 정한다) | (더함) |
+| `file_fingerprint` | VARCHAR2(64 CHAR) | N | 파일 지문. 원본 파일 내용의 SHA-256 64자 | (더함) |
+| `storage_path` | VARCHAR2(500 CHAR) | N | 파일 저장소 안의 원본 위치 | (더함) |
+| `extraction_status` | VARCHAR2(20 CHAR) | N | 추출 결과. `RUNNING`(추출 중) · `OK`(정상) · `LOW`(글자 적음) · `FAILED`(실패) | (더함) |
+| `extraction_method` | VARCHAR2(10 CHAR) | Y | 추출 방법. `TEXT`(텍스트 추출) · `OCR`. 추출을 시작하기 전에는 NULL | (더함) |
+| `extracted_character_count` | NUMBER(10) | Y | 뽑힌 글자 수 | (더함) |
+| `extracted_text` | CLOB | Y | 뽑힌 글. 사람이 고치지 않는다(2026-11-27 사용자 결정) | (더함) |
+| `extraction_failure_reason` | VARCHAR2(1000 CHAR) | Y | 실패 · 글자 적음의 까닭 | (더함) |
+| `extraction_round` | NUMBER(5) | N | 추출 회차. 처음 1, 다시 추출할 때마다 1씩 늘린다 | (더함) |
+| `extracted_at` | TIMESTAMP | Y | 마지막 추출이 끝난 때 | (더함) |
+| `extracted_by` | VARCHAR2(30 CHAR) | Y | 다시 추출을 누른 관리자의 사번. 가져오기에서 저절로 추출했으면 NULL | (더함) |
+| `created_at` | TIMESTAMP | N | 등록일. 처음 받은 때 | (더함) |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 처음 가져오기를 누른 관리자의 사번 | (더함) |
+
+- 제약: 기본 키 `id`, 유니크 (`applicant_number`, `sequence_number`), `file_kind IN (위 다섯 값)`, `extraction_status IN (위 네 값)`, `extraction_method IS NULL OR extraction_method IN ('TEXT', 'OCR')`, `CHECK (extraction_round >= 1)`.
+- 뺀 칸: `content`(3.35의 4).
+- **원본 파일은 DB에 넣지 않는다.** 저장소의 종류(서버 디스크 · 사내 파일 서버 등)는 개발 환경에서 정한다. `storage_path` 는 그 저장소 안의 위치다.
+- **가져올 때**(`db-rules.md` 8절 4번)
+  - 새 파일: 줄을 넣고 추출한다(회차 1).
+  - 파일 지문이 다름: 파일을 바꾸고 다시 추출한다(회차 + 1). 사전 리포트 · 기본 질문 묶음을 "다시 만들 것"(`ATTACHMENT_CHANGED`)으로 표시한다.
+  - 지문이 같음: 아무것도 하지 않는다.
+  - 이번에 오지 않은 파일: 줄과 저장소의 원본을 지운다. 사전 리포트 × 첨부파일(3.43)의 그 줄은 `attachment_id` 를 NULL로 바꾸고 남긴다.
+- **관리자가 다시 추출할 때**: 회차 + 1, `extracted_by` 에 사번. 사전 리포트 · 질문은 다시 만들지 않는다(`db-rules.md` 9절 4번).
+- 면접일이 지난 지원자의 첨부파일은 바꾸거나 다시 추출하지 않는다.
+- 추출 결과는 사람이 버튼을 눌러 바꾸지만 칸을 직접 고치지는 않으므로, 고친 일시 · 고친 사람 대신 `extracted_at` · `extracted_by` 를 둔다.
+
+### 3.43 `pre_interview_report_attachment` — 사전 리포트 × 첨부파일
+
+경력 사전 리포트 하나가 첨부파일 하나를 어떻게 썼는지. 사전 리포트를 만들 때 그 지원자의 첨부파일마다 한 줄씩 넣는다(`db-rules.md` 9절 5번).
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 |
+| `pre_interview_report_id` | NUMBER(19) | N | 어느 사전 리포트인가 → `pre_interview_report.id` |
+| `attachment_id` | NUMBER(19) | Y | 어느 첨부파일인가 → `experienced_applicant_attachment.id`. 그 뒤 파일이 없어졌으면 NULL |
+| `file_name` | VARCHAR2(255 CHAR) | N | 그때의 파일명. 파일이 없어져도 남는다 |
+| `usage_status` | VARCHAR2(20 CHAR) | N | 어떻게 썼나. `USED`(썼다) · `FAILED`(추출 실패라 빼고 만듦) · `LOW`(글자 적음이라 빼고 만듦) |
+| `used_extraction_round` | NUMBER(5) | Y | 쓴 추출 회차. 쓰지 못했으면 NULL |
+| `created_at` | TIMESTAMP | N | 등록일. 사전 리포트와 같은 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 사전 리포트와 같은 사람 |
+
+- 제약: 기본 키 `id`, `usage_status IN (위 세 값)`, `CHECK ((usage_status = 'USED' AND used_extraction_round IS NOT NULL) OR (usage_status <> 'USED' AND used_extraction_round IS NULL))`.
+- 연결: `pre_interview_report_id` → `pre_interview_report.id`, `attachment_id` → `experienced_applicant_attachment.id`(외래 키).
+- 찾기용 인덱스: `pre_interview_report_id`, `attachment_id`.
+- (사전 리포트, 첨부파일)에 유니크를 걸지 않는다. 파일이 없어져 `attachment_id` 가 NULL이 된 줄이 한 사전 리포트에 둘 이상 남을 수 있는데, Oracle은 일부 칸만 NULL인 유니크 키도 겹침으로 막기 때문이다. 한 사전 리포트에 같은 첨부파일을 두 번 넣지 않는 것은 서버가 지킨다.
+- **화면이 이 표로 아는 것**
+  - 뺀 첨부파일: `usage_status` 가 `USED` 가 아닌 줄.
+  - 사전 리포트를 만든 뒤 다시 추출된 첨부파일("바뀐 첨부파일"): 첨부파일의 지금 회차가 `used_extraction_round` 보다 크거나, 쓰지 못했던 파일이 지금은 정상인 것.
+  - 질문 묶음은 자기가 가리키는 사전 리포트(3.28)를 거쳐 같은 것을 안다.
+- 신입 사전 리포트에는 이 줄이 없다.
+
+### 3.44 `experienced_applicant_import` — 경력 지원자 정보를 가져온 기록
+
+"지원자 정보 가져오기"를 한 번 할 때마다 한 줄. 다른 표와 잇지 않는다(`db-rules.md` 8절 5번). 화면의 "마지막으로 가져온 때"도 이 표에서 읽는다.
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 |
+| `import_status` | VARCHAR2(20 CHAR) | N | 결과. `RUNNING`(가져오는 중) · `SUCCEEDED`(성공) · `FAILED`(실패) |
+| `failure_reason` | VARCHAR2(1000 CHAR) | Y | 실패한 까닭(채용 시스템이 응답하지 않음 등) |
+| `received_applicant_count` | NUMBER(10) | Y | 받은 지원자 수 |
+| `new_applicant_count` | NUMBER(10) | Y | 새로 온 지원자 수 |
+| `changed_applicant_count` | NUMBER(10) | Y | 지원자 정보 지문이 바뀐 지원자 수 |
+| `unchanged_applicant_count` | NUMBER(10) | Y | 그대로인 지원자 수 |
+| `removed_applicant_count` | NUMBER(10) | Y | 이번에 오지 않아 지운 지원자 수 |
+| `locked_applicant_count` | NUMBER(10) | Y | 면접일이 지나 바꾸지 않은 지원자 수 |
+| `changed_attachment_count` | NUMBER(10) | Y | 새로 오거나 지문이 바뀌어 추출하는 첨부파일 수 |
+| `schedule_alert_count` | NUMBER(10) | Y | 면접 일정에서 알린 건수(맞는 면접이 없거나 둘 옴, 3.45) |
+| `finished_at` | TIMESTAMP | Y | 끝난 때. 가져오는 중이면 NULL |
+| `created_at` | TIMESTAMP | N | 등록일. 시작한 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 가져오기를 누른 관리자의 사번. 예약해서 저절로 돌았으면 NULL |
+
+- 제약: 기본 키 `id`, `import_status IN (위 세 값)`.
+- 찾기용 인덱스: `created_at`.
+- 가져오기는 한 번에 하나만 돈다. `RUNNING` 인 줄이 있으면 새로 시작하지 않는다(409 `IMPORT_RUNNING`).
+- 수들은 끝날 때 채운다. 실패하면 그때까지 바꾼 것을 모두 되돌리고(한 트랜잭션), 수는 NULL로 둔다.
+
+### 3.45 `experienced_interview_schedule` — 경력 면접 일정
+
+채용 시스템이 준 면접 한 건. 지원자 정보를 가져올 때 함께 들어오고 화면에서는 보기만 한다(`db-rules.md` 10절). 공통 표(면접의 면접일, 면접 × 면접위원)는 이 표에서 채운다.
+
+| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
+|---|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 | (더함) |
+| `schedule_number` | VARCHAR2(30 CHAR) | N | 면접ID. 겹치지 않는다 | `interview_id` |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 지원자ID | `applicant_id` |
+| `interview_kind_code` | VARCHAR2(30 CHAR) | N | 면접 종류 코드 | `interview_type` |
+| `start_at` | TIMESTAMP | N | 시작 시각(면접일 포함) | `interview_date` + `start_time` |
+| `end_at` | TIMESTAMP | Y | 끝 시각(이 시각은 포함하지 않음) | `interview_date` + `end_time` |
+| `place_name` | VARCHAR2(100 CHAR) | Y | 장소 | `room_name` |
+| `interview_id` | NUMBER(19) | Y | 맞춘 면접 줄 → `interview.id`. 맞추지 못했으면 NULL | (더함) |
+| `match_status` | VARCHAR2(20 CHAR) | N | 면접 줄과 맞춘 결과(아래 값) | (더함) |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때 | (더함) |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 그때 가져오기를 누른 관리자의 사번 | (더함) |
+
+`match_status` 값(`db-rules.md` 10절 3번):
+
+| 값 | 뜻 | `interview_id` |
+|---|---|---|
+| `MATCHED` | 지원자 + 면접 종류가 같은 면접 줄에 맞췄다 | 채움 |
+| `DUPLICATE` | 같은 지원자의 같은 면접 종류 일정이 이미 있다(먼저 온 것이 맞춰짐) | NULL |
+| `UNKNOWN_KIND` | 그 지원자의 유형에 없는 면접 종류다 | NULL |
+| `NO_APPLICANT` | 그 지원자의 면접 줄이 없다(경력유형을 모름 등) | NULL |
+
+- 제약: 기본 키 `id`, 유니크 `schedule_number`, 유니크 `interview_id`(NULL은 여럿 있어도 된다), `match_status IN (위 네 값)`, `CHECK ((match_status = 'MATCHED' AND interview_id IS NOT NULL) OR (match_status <> 'MATCHED' AND interview_id IS NULL))`, `CHECK (end_at IS NULL OR end_at > start_at)`.
+- 연결: `interview_id` → `interview.id`(외래 키). 경력 기본사항과는 지원자ID 글자로 잇는다.
+- 찾기용 인덱스: `applicant_number`, `start_at`(날짜별 일정 보기).
+- **맞춘 뒤 채우는 것**: 면접의 `interview_at` 에 `start_at` 의 날짜를 넣고, 면접 × 면접위원(3.34)을 이 일정의 면접위원으로 채운다.
+- **다시 가져올 때**: 면접ID로 견주어 바뀐 줄을 고치고, 새 줄을 넣고, 오지 않은 줄을 지운다. 지운 일정의 면접은 면접일 · 면접위원만 비운다(`db-rules.md` 10절 5번). 면접일이 지났거나 면접 방을 시작한 면접의 일정은 바꾸지 않는다. 사람이 고치지 않으므로 고친 일시 · 고친 사람이 없다.
+- "일정이 없는 지원자"는 이 표에 줄이 없는 경력 지원자다. 저장하지 않고 읽을 때 센다.
+- 받는 실제 값은 아직 확인하지 않았다. 지금 칸은 목업의 값이다(`db-rules.md` 13절 10번).
+
+### 3.46 `experienced_interview_schedule_interviewer` — 경력 면접 일정 × 면접위원
+
+경력 면접 한 건에 들어가는 면접위원 한 명.
+
+| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
+|---|---|---|---|---|
+| `schedule_id` | NUMBER(19) | N | 어느 일정인가 → `experienced_interview_schedule.id` | (더함) |
+| `employee_number` | VARCHAR2(30 CHAR) | N | 사번 → 사내 유저 표 | `employee_no` |
+| `knox_id` | VARCHAR2(50 CHAR) | Y | 녹스아이디 | `knox_id` |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때 | (더함) |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 그때 가져오기를 누른 관리자의 사번 | (더함) |
+
+- 제약: 기본 키 (`schedule_id`, `employee_number`).
+- 연결: `schedule_id` → `experienced_interview_schedule.id`(외래 키). 사내 유저 표로는 걸지 않는다.
+- 찾기용 인덱스: `employee_number`.
+- 받은 이름 · 부서명은 저장하지 않는다. 사내 유저 표에서 읽는다.
+- 다시 가져올 때 그 일정의 줄을 지우고 새로 넣는다.
+
+### 3.47 지원자 · 면접 · 질문 · 일정에서 PoC와 다른 점
+
+- **공통 지원자 · 면접**: PoC 면접 표(`IV_INTERVIEW`)는 상태(`STATUS`)를 두고, 경력 일정이 없어지면 면접을 취소로 바꾼다. 여기서는 신입 · 경력 모두 지원자를 올릴 때 면접 종류마다 면접 줄을 만들고, 상태 칸을 두지 않는다.
+- **사전 리포트**: PoC `IV_BRIEFING` 은 면접마다 하나다. 여기서는 지원자마다이고, 다시 만들면 지난 것을 남긴다.
+- **질문 묶음**: PoC는 신입 묶음(`IV_NG_QSET`) · 경력 묶음(`IV_EX_QSET`) · 내 묶음(`IV_MY_QSET`, 질문을 JSON 한 칸에 넣음)이 따로다. 여기서는 `interview_question_set` 하나에 만든 쪽으로 나누고, 질문은 줄 단위(`interview_question`)로 둔다.
+- **면접 × 면접위원**: PoC `IV_INTERVIEW_ASSIGNEE` 는 경력만 넣어 신입 면접위원이 권한 확인에서 막혔다. 여기서는 신입 · 경력 모두 넣는다.
+- **신입 일정**: PoC `IV_NG_GROUP` 은 조 코드와 면접일만 둔다. 여기서는 일정 올린 기록 · 지원자 일정 · 면접위원 일정을 줄 단위 표로 따로 둔다.
+- **경력 원본**: PoC `IV_EX_TABLE` 은 표마다 JSON 한 칸에 통째로 넣고 매번 전부 다시 쓴다. 여기서는 줄 단위 표에 두고, 지문으로 견주어 바뀐 지원자만 바꾼다.
+- **첨부파일**: PoC `IV_EX_ATTACH` 는 가져올 때마다 모두 다시 추출한다. 여기서는 파일 지문이 바뀐 파일만 추출하고, 원본 위치 · 회차를 둔다.
+- **가져온 기록**: PoC `IV_EX_SYNC` 의 수(지원자 · 더함 · 면접 · 그대로 둠)를 늘려 새로 옴 · 바뀜 · 그대로 · 빠짐 · 잠김 · 첨부파일 · 일정 알림을 센다.
+
+### 3.48 면접 진행 · 면접 뒤 여덟 표의 공통 규칙
+
+면접 방부터 메일 발송까지 함께 쓰는 것. 엔티티와 연결은 `db-entity-erd.md` 11 · 12절, 규칙은 `db-rules.md` 11 · 12절이다. 칸은 목업의 면접 방 · 면접 후 화면, 경력 > 면접 평가 화면과 PoC 표(`IV_ROOM` · `IV_UTTERANCE` · `IV_FOLLOW_UP` · `IV_MY_MEMO` · `IV_REPORT` · `IV_MAIL_DELIVERY`)를 견주어 정했다.
+
+1. **경력만 쓴다.** 신입 면접에는 이 표의 줄이 생기지 않는다(물었음 표시는 13절 4번이 정해지면 신입도 쓸 수 있다).
+2. **번호 칸**: 다른 표가 가리키는 면접 방 · 받아 적은 말 · 꼬리 질문 추천과, 가리키는 칸이 둘 가운데 하나라 받은 키로 쓸 수 없는 물었음 표시에 `id` 를 둔다. 채택 · 메모 · 메일은 (가리키는 줄, 사번)을, AI 리포트는 면접 번호를 기본 키로 쓴다.
+3. **면접위원마다 따로인 표**(채택 · 물었음 표시 · 메모 · 메일)는 사번 칸 `employee_number` 를 가진다. 사내 유저 표로는 외래 키를 걸지 않는다.
+4. **자동 작업의 상태**(AI 리포트 · 메일): `PENDING`(대기) · `RUNNING`(하는 중) · `RETRY`(실패해서 다시 시도를 기다림) · `SUCCEEDED`(됨) · `FAILED`(정한 횟수를 모두 실패) · `SKIPPED`(하지 않음). 다시 시도하는 횟수와 간격은 설정 값이다. 시도할 때마다 `attempt_count` 를 늘리고, 실패하면 `failure_reason` 과 `next_attempt_at` 을 채운다.
+
+### 3.49 `interview_session` — 면접 방
+
+경력 면접 한 건의 방 하나. 그 면접의 면접위원이 처음 열 때 만든다.
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키 |
+| `interview_id` | NUMBER(19) | N | 어느 면접의 방인가 → `interview.id`. 겹치지 않는다(1 : 0..1) |
+| `session_status` | VARCHAR2(20 CHAR) | N | 상태. `CREATED`(열었지만 시작 전) · `LIVE`(진행 중) · `ENDED`(끝남) |
+| `main_interviewer_employee_number` | VARCHAR2(30 CHAR) | Y | 마이크를 맡은 면접위원(메인 면접위원)의 사번. 면접 AI를 쓰지 않거나 아직 정하지 않았으면 NULL |
+| `speech_recognition_model_name` | VARCHAR2(100 CHAR) | Y | 받아 적기에 쓴 음성 인식 모델 이름. 면접 AI를 쓰지 않으면 NULL |
+| `started_at` | TIMESTAMP | Y | 시작한 때 |
+| `started_by` | VARCHAR2(30 CHAR) | Y | 시작을 누른 면접위원의 사번 |
+| `ended_at` | TIMESTAMP | Y | 끝낸 때 |
+| `ended_by` | VARCHAR2(30 CHAR) | Y | 끝내기를 누른 면접위원의 사번 |
+| `created_at` | TIMESTAMP | N | 등록일. 방을 처음 연 때 |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 방을 처음 연 면접위원의 사번 |
+
+- 제약: 기본 키 `id`, 유니크 `interview_id`, `session_status IN ('CREATED', 'LIVE', 'ENDED')`, `CHECK (started_at IS NOT NULL OR session_status = 'CREATED')`, `CHECK (ended_at IS NOT NULL OR session_status <> 'ENDED')`.
+- 연결: `interview_id` → `interview.id`(외래 키).
+- 시작은 면접일에만 할 수 있다(409 `INTERVIEW_NOT_TODAY`). 시작하면 그 면접의 일정 · 면접위원 · 질문 묶음을 바꾸지 않는다.
+- 끝내면 AI 리포트(3.55) 줄을 `PENDING` 으로 넣는다. 면접 종류의 면접 AI 사용 여부나 사용 여부가 `N` 이면 `SKIPPED` 로 넣는다.
+- 시작 · 끝은 누른 사람과 때를 칸으로 두므로 고친 일시 · 고친 사람이 없다.
+
+### 3.50 `interview_utterance` — 받아 적은 말
+
+면접 방에서 받아 적은 말 한 토막. 면접 AI를 쓰는 면접에만 생긴다.
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키 |
+| `interview_session_id` | NUMBER(19) | N | 어느 방의 말인가 → `interview_session.id` |
+| `sequence_number` | NUMBER(10) | N | 방 안의 순번(1부터) |
+| `speaker` | VARCHAR2(20 CHAR) | N | 말한 사람. `INTERVIEWER`(면접위원) · `CANDIDATE`(지원자) · `UNKNOWN`(미확인) |
+| `speaker_method` | VARCHAR2(20 CHAR) | Y | 말한 사람을 어떻게 알아냈나. `MANUAL`(사람이 지정) · `QUESTION_MATCH`(질문과 일치) · `RULE`(말투 규칙) · `LLM`(AI 문맥 판정) · `CHANNEL`(마이크 분리) |
+| `raw_text` | VARCHAR2(1000 CHAR) | N | 받아 적은 그대로의 글 |
+| `refined_text` | VARCHAR2(1000 CHAR) | Y | 다듬은 글. 다듬기 전이면 NULL |
+| `start_offset_milliseconds` | NUMBER(10) | Y | 방을 시작한 때부터 말이 시작된 때까지(1/1000초) |
+| `end_offset_milliseconds` | NUMBER(10) | Y | 방을 시작한 때부터 말이 끝난 때까지(1/1000초) |
+| `interview_question_id` | NUMBER(19) | Y | 어느 질문에 대한 말인가 → `interview_question.id`. 모르면 NULL |
+| `created_at` | TIMESTAMP | N | 등록일. 받아 적은 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 시스템이 넣으므로 NULL |
+| `updated_at` | TIMESTAMP | Y | 면접위원이 말한 사람을 고친 때 |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 말한 사람을 고친 면접위원의 사번 |
+
+- 제약: 기본 키 `id`, 유니크 (`interview_session_id`, `sequence_number`), `speaker IN (위 세 값)`, `speaker_method IS NULL OR speaker_method IN (위 다섯 값)`.
+- 연결: `interview_session_id` → `interview_session.id`, `interview_question_id` → `interview_question.id`(외래 키).
+- 말이 1000자를 넘으면 받아 적는 쪽(Agent)이 다음 토막으로 나눈다.
+- 면접위원이 화면에서 말한 사람을 고치면 `speaker` 와 `speaker_method`(`MANUAL`)를 바꾸고 고친 일시 · 고친 사람을 남긴다.
+
+### 3.51 `follow_up_recommendation` — 실시간 꼬리 질문 추천
+
+면접 방에서 AI가 추천한 꼬리 질문 하나. 면접위원 모두가 같이 본다.
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키 |
+| `interview_session_id` | NUMBER(19) | N | 어느 방의 추천인가 → `interview_session.id` |
+| `interview_utterance_id` | NUMBER(19) | Y | 보고 만든 말 → `interview_utterance.id` |
+| `interview_question_id` | NUMBER(19) | Y | 이어 묻는 질문 → `interview_question.id`. 모르면 NULL |
+| `origin_kind` | VARCHAR2(20 CHAR) | N | 출처. `PREPARED`(미리 만든 예상 꼬리 질문을 추천) · `ANSWER`(답변에서 새로 만듦) |
+| `prepared_question_id` | NUMBER(19) | Y | 추천한 예상 꼬리 질문 → `interview_question.id`. `PREPARED` 일 때만 채운다 |
+| `recommendation_text` | VARCHAR2(1000 CHAR) | N | 추천한 질문 글 |
+| `rationale` | VARCHAR2(500 CHAR) | Y | 추천한 까닭(예: 판단한 근거의 수치 확인) |
+| `created_at` | TIMESTAMP | N | 등록일. 추천한 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 면접위원이 "꼬리 질문 지금 만들기"를 눌렀으면 그 사번, 저절로 추천했으면 NULL |
+
+- 제약: 기본 키 `id`, `origin_kind IN ('PREPARED', 'ANSWER')`, `CHECK ((origin_kind = 'PREPARED' AND prepared_question_id IS NOT NULL) OR (origin_kind = 'ANSWER' AND prepared_question_id IS NULL))`.
+- 연결: `interview_session_id` → `interview_session.id`, `interview_utterance_id` → `interview_utterance.id`, `interview_question_id` · `prepared_question_id` → `interview_question.id`(외래 키).
+- 찾기용 인덱스: `interview_session_id`.
+- 한 번에 추천하는 수는 그 면접 종류의 꼬리 질문 추천(`follow_up_setting.recommendation_count`)이다. 같은 말에 추천이 두 번 오면(저절로 + "지금 만들기") 둘 다 남긴다.
+- 사람이 고치지 않으므로 고친 일시 · 고친 사람이 없다.
+
+### 3.52 `follow_up_adoption` — 꼬리 질문 채택
+
+면접위원 한 명이 추천 하나를 채택해 자기 질문 목록에 넣은 것. 면접위원마다 따로다(2026-11-27 사용자 결정).
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `follow_up_recommendation_id` | NUMBER(19) | N | 어느 추천인가 → `follow_up_recommendation.id` |
+| `employee_number` | VARCHAR2(30 CHAR) | N | 채택한 면접위원의 사번 |
+| `adoption_method` | VARCHAR2(20 CHAR) | N | 채택 방법. `CLICK`(눌러서) · `SPOKEN`(말로 물어 저절로) |
+| `created_at` | TIMESTAMP | N | 등록일. 채택한 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 눌러서 채택했으면 그 면접위원의 사번, 말로 물어 저절로 채택했으면 NULL |
+
+- 제약: 기본 키 (`follow_up_recommendation_id`, `employee_number`), `adoption_method IN ('CLICK', 'SPOKEN')`.
+- 연결: `follow_up_recommendation_id` → `follow_up_recommendation.id`(외래 키).
+- 찾기용 인덱스: `employee_number`.
+- 물었는지는 이 표에 두지 않는다. 물었음 표시(3.53)에 둔다(`db-rules.md` 11절 6번).
+- 미리 만든 예상 꼬리 질문을 채택하면 그 면접위원의 목록에 그 예상 꼬리 질문이 보인다(숨겨 두었던 것을 보이게 한다).
+
+### 3.53 `question_asked_mark` — 물었음 표시
+
+면접위원 한 명이 질문 하나에 "물었음"을 표시한 것. 한 줄은 **면접 질문 또는 꼬리 질문 추천 가운데 하나**만 가리킨다(`db-rules.md` 11절 6 · 7번).
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키 |
+| `employee_number` | VARCHAR2(30 CHAR) | N | 표시한 면접위원의 사번 |
+| `interview_question_id` | NUMBER(19) | Y | 물은 준비된 질문 · 예상 꼬리 질문 → `interview_question.id` |
+| `follow_up_recommendation_id` | NUMBER(19) | Y | 물은 꼬리 질문(답변에서 만든 것) → `follow_up_recommendation.id` |
+| `asked_at_sequence_number` | NUMBER(10) | Y | 표시한 때의 받아 적은 말 순번. 받아 적은 말이 없으면 NULL |
+| `created_at` | TIMESTAMP | N | 등록일. 표시한 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 눌러서 표시했으면 그 면접위원의 사번, 말로 물어 저절로 표시했으면 NULL |
+
+- 제약: 기본 키 `id`.
+  - **둘 가운데 하나만**: `CHECK ((interview_question_id IS NOT NULL AND follow_up_recommendation_id IS NULL) OR (interview_question_id IS NULL AND follow_up_recommendation_id IS NOT NULL))`
+  - **면접위원마다 한 번**: 함수 유니크 인덱스 둘 — `(CASE WHEN interview_question_id IS NOT NULL THEN employee_number END, interview_question_id)`, `(CASE WHEN follow_up_recommendation_id IS NOT NULL THEN employee_number END, follow_up_recommendation_id)`. 보통 유니크로 (사번, 질문)을 걸면 질문 칸이 NULL인 줄끼리 겹친다고 막히기 때문이다.
+- 연결: `interview_question_id` → `interview_question.id`, `follow_up_recommendation_id` → `follow_up_recommendation.id`(외래 키).
+- 찾기용 인덱스: `interview_question_id`, `follow_up_recommendation_id`, `employee_number`.
+- **표시를 지우면 줄을 지운다**(`db-rules.md` 0절 11번).
+- 면접 방이 아니라 질문에 붙는다. 어느 면접인지는 질문(→ 질문 묶음 → 면접) 또는 추천(→ 면접 방 → 면접)을 따라가면 나온다.
+
+### 3.54 `interviewer_memo` — 면접위원 메모
+
+면접위원 한 명이 면접 한 건에 남긴 메모. 방을 열기 전에도 쓰고, 면접 뒤 리포트 화면에서 본다.
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `interview_id` | NUMBER(19) | N | 어느 면접의 메모인가 → `interview.id` |
+| `employee_number` | VARCHAR2(30 CHAR) | N | 쓴 면접위원의 사번 |
+| `memo_text` | CLOB | Y | 메모. 다 지우면 NULL |
+| `created_at` | TIMESTAMP | N | 등록일. 처음 저장한 때 |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 쓴 면접위원의 사번 |
+| `updated_at` | TIMESTAMP | Y | 마지막으로 저장한 때 |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 마지막으로 저장한 사람의 사번(쓴 면접위원) |
+
+- 제약: 기본 키 (`interview_id`, `employee_number`).
+- 연결: `interview_id` → `interview.id`(외래 키).
+- 면접 × 면접위원(3.34)에 있는 면접위원만 쓸 수 있다. 다른 면접위원의 메모는 보이지 않는다.
+- AI 리포트에는 넣지 않는다.
+
+### 3.55 `interview_report` — AI 리포트
+
+경력 면접 한 건의 AI 리포트. 면접 방이 끝나면 넣고 서버가 저절로 만든다(`db-rules.md` 12절).
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `interview_id` | NUMBER(19) | N | 기본 키. 어느 면접의 리포트인가 → `interview.id`(1 : 0..1) |
+| `report_status` | VARCHAR2(20 CHAR) | N | 상태(3.48의 4번 여섯 값) |
+| `content` | CLOB | Y | 리포트 전체. 한 줄 제목 · 전체 의견 · 리포트 항목마다의 잘 드러남 · 미흡 · 확인 안 됨 · 인용을 JSON 하나로 담는다(아래). 만들기 전이면 NULL |
+| `referenced_question_count` | NUMBER(5) | Y | 참고한 질문 수(모든 면접위원의 질문에서 같은 질문 유형은 하나로 센다) |
+| `ai_model_name` | VARCHAR2(100 CHAR) | Y | 만들 때 쓴 AI 모델 이름 |
+| `attempt_count` | NUMBER(3) | N | 시도한 횟수. 처음 0 |
+| `next_attempt_at` | TIMESTAMP | Y | 다음에 다시 시도할 때. `RETRY` 일 때만 채운다 |
+| `failure_reason` | VARCHAR2(1000 CHAR) | Y | 마지막 실패 까닭 |
+| `generated_at` | TIMESTAMP | Y | 다 만든 때 |
+| `created_at` | TIMESTAMP | N | 등록일. 면접 방이 끝나 넣은 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 시스템이 넣으므로 NULL |
+
+- 제약: 기본 키 `interview_id`, `report_status IN (3.48의 4번 여섯 값)`, `CHECK (attempt_count >= 0)`, `CHECK (report_status <> 'RETRY' OR next_attempt_at IS NOT NULL)`.
+- 연결: `interview_id` → `interview.id`(외래 키).
+- 찾기용 인덱스: (`report_status`, `next_attempt_at`)(다시 시도할 리포트 찾기).
+- **리포트는 한 칸으로 받는다**(`db-rules.md` 12절 5번). `content` 의 모양: `{ "headline": 한 줄 제목, "overall": 전체 의견, "items": [{ "name": 리포트 항목 이름, "description": 설명, "good": 잘 드러남, "weak": 미흡, "unknown": 확인 안 됨, "quote": 인용 }, …] }`. 넣지 않기로 한 내용(리포트 작성의 `include_` 칸이 `N`)은 NULL이다. 항목 이름은 만든 때의 것이 남는다.
+- 다시 만들기 버튼이 없으므로 한 면접에 한 줄이고, 다시 시도해도 같은 줄을 고친다. 사람이 고치지 않으므로 고친 일시 · 고친 사람이 없다.
+
+### 3.56 `mail_delivery` — 메일 발송
+
+AI 리포트를 면접위원 한 명에게 보내는 메일 하나. 리포트가 만들어지면 면접 × 면접위원(3.34)의 면접위원마다 한 줄씩 넣는다.
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `interview_report_id` | NUMBER(19) | N | 어느 리포트의 메일인가 → `interview_report.interview_id`(리포트의 기본 키 = 면접 번호) |
+| `employee_number` | VARCHAR2(30 CHAR) | N | 받는 면접위원의 사번 |
+| `delivery_status` | VARCHAR2(20 CHAR) | N | 상태(3.48의 4번 여섯 값) |
+| `recipient_email` | VARCHAR2(200 CHAR) | Y | 보낸 주소. 보낼 때 사내 유저 표에서 읽어 남긴다 |
+| `attempt_count` | NUMBER(3) | N | 시도한 횟수. 처음 0 |
+| `next_attempt_at` | TIMESTAMP | Y | 다음에 다시 시도할 때. `RETRY` 일 때만 채운다 |
+| `failure_reason` | VARCHAR2(1000 CHAR) | Y | 마지막 실패 까닭(예: 받는 사람의 메일 주소를 찾을 수 없습니다) |
+| `sent_at` | TIMESTAMP | Y | 보낸 때 |
+| `created_at` | TIMESTAMP | N | 등록일. 넣은 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 시스템이 넣으므로 NULL |
+
+- 제약: 기본 키 (`interview_report_id`, `employee_number`), `delivery_status IN (3.48의 4번 여섯 값)`, `CHECK (attempt_count >= 0)`, `CHECK (delivery_status <> 'RETRY' OR next_attempt_at IS NOT NULL)`.
+- 연결: `interview_report_id` → `interview_report.interview_id`(외래 키).
+- 찾기용 인덱스: (`delivery_status`, `next_attempt_at`), `employee_number`(면접위원 화면의 "내 메일").
+- 메일 제목 · 본문은 저장하지 않는다. 리포트 내용에서 그때 만든다.
+- 리포트가 `SKIPPED` 이면 메일 줄을 넣지 않는다.
+
+### 3.57 면접 진행 · 면접 뒤에서 PoC와 다른 점
+
+- **면접 방**: PoC `IV_ROOM` 은 끝낸 사람을 사용자 번호로 두고 메인 면접위원이 없다. 여기서는 시작 · 끝낸 사람을 사번으로, 메인 면접위원(마이크)을 칸으로 둔다. 방 기록(`IV_ROOM_EVENT`)은 두지 않는다.
+- **꼬리 질문**: PoC `IV_FOLLOW_UP` 은 추천 하나에 채택 여부(`IS_USED`) 칸 하나라 면접위원마다 채택을 나누지 못한다. 여기서는 채택을 면접위원마다 따로 둔다(2026-11-27 사용자 결정).
+- **물었음**: PoC는 질문 표의 칸(`IS_ASKED` · `ASKED_AT_SEQ`)이라 질문마다 하나다. 여기서는 면접위원마다 표시하고, 답변에서 만든 꼬리 질문에도 표시한다.
+- **메모**: PoC `IV_MY_MEMO` 와 같다(사용자 번호 대신 사번).
+- **AI 리포트**: PoC `IV_REPORT` 는 버전(`VERSION_NO`) · 근거(`BASIS`) · 자세히(`DETAIL_LEVEL`)를 두고 작업 상태는 `IV_AI_JOB` 에 둔다. 여기서는 다시 만들기가 없어 한 줄이고, 작업 상태를 리포트 표에 직접 둔다.
+- **메일**: PoC `IV_MAIL_DELIVERY` 는 제목 · 본문 · 받는 사람 이름을 저장한다. 여기서는 받는 주소만 남기고 제목 · 본문은 저장하지 않는다.

@@ -1,17 +1,26 @@
-// DB 설계 문서(docs/db-design.md)의 표별 설명에서 Oracle 19c 생성 스크립트(docs/db-schema-oracle.sql)를 만든다.
+// DB 설계 문서(docs/20261201/db-design.md)의 표별 설명에서 Oracle 19c 생성 스크립트(docs/20261201/db-schema-oracle.sql)를 만든다.
 // 칸(이름 · 형식 · NULL · 뜻)은 문서의 표에서 읽고, 제약 · 인덱스 · 처음 값은 아래 CONSTRAINTS 에 적는다.
 // 문서에 표를 더하거나 제약을 바꾸면 CONSTRAINTS 도 함께 고친 뒤 다시 돌린다: node tools/db/build-oracle-ddl.js
 const fs = require('fs')
 const path = require('path')
 
 const ROOT = path.resolve(__dirname, '..', '..')
-const DOC = path.join(ROOT, 'docs', 'db-design.md')
-const OUT = path.join(ROOT, 'docs', 'db-schema-oracle.sql')
+const DOC = path.join(ROOT, 'docs', '20261201', 'db-design.md')
+const OUT = path.join(ROOT, 'docs', '20261201', 'db-schema-oracle.sql')
 
+// 시퀀스를 한 번에 늘리는 수 = 개발팀 코드의 allocationSize
+const SEQUENCE_STEP = 50
 const NEW_GRAD_KINDS = ['APPLICANT', 'EDUCATION', 'COURSE', 'CERTIFICATE', 'AWARD', 'ACTIVITY', 'CAREER', 'ESSAY']
 const list = (values) => values.map((v) => `'${v}'`).join(', ')
 const yesNo = (column) => ({ name: `${column}_check`, check: `${column} IS NULL OR ${column} IN ('Y', 'N')` })
 const uploadKey = { name: 'upload_id_foreign_key', columns: ['upload_id'], references: 'new_grad_applicant_upload(id)' }
+// 사전 리포트 · 질문 묶음을 만든 까닭 · 다시 만들 까닭(문서 3.26의 4번)
+const CAUSES = ['FIRST', 'APPLICANT_INFO_CHANGED', 'ATTACHMENT_CHANGED', 'MANUAL']
+// AI 리포트 · 메일 같은 자동 작업의 상태(문서 3.48의 4번)
+const JOB_STATES = ['PENDING', 'RUNNING', 'RETRY', 'SUCCEEDED', 'FAILED', 'SKIPPED']
+const scheduleKey = { name: 'upload_id_foreign_key', columns: ['upload_id'], references: 'new_grad_schedule_upload(id)' }
+// id 가 없는 원본 표의 기본 키(지원자 번호 + 순번)
+const sequenceKey = ['applicant_number', 'sequence_number']
 
 // 표마다: unique(유니크), check(검사), foreignKeys(우리 표끼리의 외래 키), indexes(찾기용), seed(처음 값)
 const CONSTRAINTS = {
@@ -42,26 +51,325 @@ const CONSTRAINTS = {
     indexes: [{ name: 'information_kind_index', columns: ['information_kind', 'created_at'] }],
   },
   new_grad_applicant: {
-    unique: [{ name: 'applicant_number_unique', columns: ['applicant_number'] }],
+    primaryKey: ['applicant_number'],
     check: [{ name: 'applicant_type_check', check: `applicant_type IN (${list(['OPEN', 'INTERN', 'SCHOLARSHIP'])})` }],
     foreignKeys: [uploadKey],
   },
   new_grad_applicant_education: {
-    unique: [{ name: 'sequence_unique', columns: ['applicant_number', 'sequence_number'] }],
+    primaryKey: sequenceKey,
     check: [yesNo('is_apply_education')],
     foreignKeys: [uploadKey],
   },
-  new_grad_applicant_course: { foreignKeys: [uploadKey], indexes: [{ name: 'applicant_number_index', columns: ['applicant_number'] }] },
-  new_grad_applicant_certificate: { foreignKeys: [uploadKey], indexes: [{ name: 'applicant_number_index', columns: ['applicant_number'] }] },
-  new_grad_applicant_award: { unique: [{ name: 'sequence_unique', columns: ['applicant_number', 'sequence_number'] }], foreignKeys: [uploadKey] },
-  new_grad_applicant_activity: { unique: [{ name: 'sequence_unique', columns: ['applicant_number', 'sequence_number'] }], foreignKeys: [uploadKey] },
+  new_grad_applicant_course: { primaryKey: sequenceKey, foreignKeys: [uploadKey] },
+  new_grad_applicant_certificate: { primaryKey: sequenceKey, foreignKeys: [uploadKey] },
+  new_grad_applicant_award: { primaryKey: sequenceKey, foreignKeys: [uploadKey] },
+  new_grad_applicant_activity: { primaryKey: sequenceKey, foreignKeys: [uploadKey] },
   new_grad_applicant_career: {
-    unique: [{ name: 'sequence_unique', columns: ['applicant_number', 'sequence_number'] }],
+    primaryKey: sequenceKey,
     check: [yesNo('is_intern')],
     foreignKeys: [uploadKey],
   },
-  new_grad_applicant_essay: { unique: [{ name: 'applicant_number_unique', columns: ['applicant_number'] }], foreignKeys: [uploadKey] },
+  new_grad_applicant_essay: { primaryKey: ['applicant_number'], foreignKeys: [uploadKey] },
+
+  // ---- 에이전트 설정 · 페르소나 (문서 3.14 ~ 3.23) ----
+  applicant_type: {
+    unique: [{ name: 'applicant_type_code_unique', columns: ['applicant_type_code'] }],
+    check: [{ name: 'track_check', check: `track IN (${list(['NEW_GRAD', 'EXPERIENCED'])})` }],
+    seed: [
+      ['NEW_GRAD', 'OPEN', '공채', 1], ['NEW_GRAD', 'INTERN', '인턴', 2], ['NEW_GRAD', 'SCHOLARSHIP', '장학생', 3],
+      ['EXPERIENCED', 'PHD', '신입박사', 4], ['EXPERIENCED', 'CAREER', '기업경력', 5], ['EXPERIENCED', 'CAREER_PHD', '기업경력+박사', 6], ['EXPERIENCED', 'CAREER_MASTER', '기업경력+석사', 7],
+    ].map(([track, code, name, order]) => `INSERT INTO applicant_type (track, applicant_type_code, applicant_type_name, sort_order, created_at) VALUES ('${track}', '${code}', '${name}', ${order}, SYSTIMESTAMP);`),
+  },
+  interview_kind: {
+    unique: [
+      { name: 'code_unique', columns: ['applicant_type_id', 'interview_kind_code'] },
+      { name: 'name_unique', columns: ['applicant_type_id', 'interview_kind_name'] },
+    ],
+    check: [yesNo('is_ai_enabled'), yesNo('is_enabled'), yesNo('has_been_enabled')],
+    foreignKeys: [{ name: 'applicant_type_id_foreign_key', columns: ['applicant_type_id'], references: 'applicant_type(id)' }],
+    // 유형마다 인성 · 직무. 면접 AI 사용 여부는 신입 N · 경력 Y(2026-11-26 사용자 결정)
+    seed: [['PERSONALITY', '인성 면접', 1], ['JOB', '직무 면접', 2]].map(([code, name, order]) =>
+      `INSERT INTO interview_kind (applicant_type_id, interview_kind_code, interview_kind_name, sort_order, is_ai_enabled, is_enabled, has_been_enabled, created_at) SELECT id, '${code}', '${name}', ${order}, CASE track WHEN 'EXPERIENCED' THEN 'Y' ELSE 'N' END, 'Y', 'Y', SYSTIMESTAMP FROM applicant_type;`),
+  },
+  question_generation_setting: {
+    primaryKey: ['interview_kind_id'],
+    check: [
+      { name: 'max_question_count_check', check: 'max_question_count BETWEEN 1 AND 10' },
+      { name: 'expected_follow_up_count_check', check: 'expected_follow_up_count BETWEEN 0 AND 4' },
+    ],
+    foreignKeys: [
+      { name: 'interview_kind_id_foreign_key', columns: ['interview_kind_id'], references: 'interview_kind(id)' },
+      { name: 'default_persona_id_foreign_key', columns: ['default_persona_id'], references: 'persona(id)' },
+    ],
+    seed: ['INSERT INTO question_generation_setting (interview_kind_id, max_question_count, expected_follow_up_count, created_at) SELECT id, 5, 2, SYSTIMESTAMP FROM interview_kind;'],
+  },
+  question_type: {
+    unique: [{ name: 'name_unique', columns: ['question_generation_setting_id', 'question_type_name'] }],
+    check: [yesNo('is_enabled')],
+    foreignKeys: [{ name: 'question_generation_setting_id_foreign_key', columns: ['question_generation_setting_id'], references: 'question_generation_setting(interview_kind_id)' }],
+  },
+  follow_up_setting: {
+    primaryKey: ['interview_kind_id'],
+    check: [{ name: 'recommendation_count_check', check: 'recommendation_count BETWEEN 1 AND 3' }, yesNo('use_persona_tone')],
+    foreignKeys: [{ name: 'interview_kind_id_foreign_key', columns: ['interview_kind_id'], references: 'interview_kind(id)' }],
+    seed: [
+      "INSERT INTO follow_up_setting (interview_kind_id, generation_guide, recommendation_count, use_persona_tone, banned_question, created_at) SELECT k.id, '답변에서 구체적이지 않은 부분을 찾아 사실과 본인의 역할을 확인하는 질문을 만든다.', 2, 'Y', CASE t.track WHEN 'EXPERIENCED' THEN '전 직장의 영업 비밀에 해당하는 내용은 묻지 않는다.' END, SYSTIMESTAMP FROM interview_kind k JOIN applicant_type t ON t.id = k.applicant_type_id;",
+    ],
+  },
+  report_setting: {
+    primaryKey: ['interview_kind_id'],
+    check: [
+      yesNo('include_good'), yesNo('include_weak'), yesNo('include_unknown'), yesNo('include_quote'),
+      { name: 'include_one_check', check: "include_good = 'Y' OR include_weak = 'Y' OR include_unknown = 'Y' OR include_quote = 'Y'" },
+    ],
+    foreignKeys: [{ name: 'interview_kind_id_foreign_key', columns: ['interview_kind_id'], references: 'interview_kind(id)' }],
+    seed: [
+      "INSERT INTO report_setting (interview_kind_id, include_good, include_weak, include_unknown, include_quote, writing_guide, created_at) SELECT id, 'Y', 'Y', 'N', 'Y', '점수나 등급은 매기지 않는다. 리포트 항목마다 잘 드러난 부분과 미흡했던 부분을 서술하고 근거가 된 답변을 인용한다. 합격 여부 판단은 쓰지 않는다.', SYSTIMESTAMP FROM interview_kind;",
+    ],
+  },
+  report_item: {
+    unique: [{ name: 'item_name_unique', columns: ['report_setting_id', 'item_name'] }],
+    foreignKeys: [{ name: 'report_setting_id_foreign_key', columns: ['report_setting_id'], references: 'report_setting(interview_kind_id)' }],
+    // 면접 종류 · 구분마다 세 항목(목업 mocks/data.js 의 reportDefault)
+    seed: [
+      ['JOB', null, [['직무 역량', '직무 지식과 경험을 구체적 사례로 설명하는가'], ['문제 해결', '문제의 원인을 파악하고 해결한 과정이 논리적인가'], ['협업과 소통', '함께 일하는 상황에서 본인의 역할과 행동이 드러나는가']]],
+      ['PERSONALITY', 'NEW_GRAD', [['협업과 소통', '갈등 상황에서 본인의 역할과 행동이 드러나는가'], ['태도와 책임감', '맡은 일을 끝까지 해내고 결과에 책임지는 모습이 보이는가'], ['가치관', '중요하게 여기는 원칙이 실제 선택과 행동으로 이어졌는가']]],
+      ['PERSONALITY', 'EXPERIENCED', [['협업과 소통', '이해관계가 다른 상대와 일할 때 본인의 역할과 행동이 드러나는가'], ['이직 동기', '회사를 옮긴 기준이 일관되고 이번 지원과 이어지는가'], ['조직 적응', '새 조직의 방식에 맞추고 필요한 변화를 제안한 경험이 있는가']]],
+    ].flatMap(([kind, track, items]) => items.map(([name, description], i) =>
+      `INSERT INTO report_item (report_setting_id, sort_order, item_name, description, created_at) SELECT r.interview_kind_id, ${i + 1}, '${name}', '${description}', SYSTIMESTAMP FROM report_setting r JOIN interview_kind k ON k.id = r.interview_kind_id JOIN applicant_type t ON t.id = k.applicant_type_id WHERE k.interview_kind_code = '${kind}'${track ? ` AND t.track = '${track}'` : ''};`)),
+  },
+  persona: {
+    unique: [{ name: 'persona_name_unique', columns: ['persona_name'] }],
+    check: [{ name: 'badge_tone_check', check: `badge_tone IN (${list(['brand', 'ok', 'warn', 'bad', 'neutral'])})` }, yesNo('is_enabled'), yesNo('is_custom')],
+    // 목업 mocks/data.js 의 견본 다섯
+    seed: [
+      ['기술 심층형', 'brand', '구조와 원리, 대안 사이의 장단점을 단계별로 파고듭니다.', '원리·대안 질문', '장단점 심화', '설계 판단과 기술 이해를 깊게 볼 때', '정답을 유도하지 않고 지원자가 실제로 한 선택을 묻습니다.'],
+      ['압박 검증형', 'bad', '서류의 주장에 반론을 걸고, 수치와 근거가 나올 때까지 같은 지점을 다시 묻습니다.', '반박형 질문', '근거 추궁', '성과 주장이 크고 검증되지 않은 항목이 많을 때', '압박은 주장과 근거에만 겁니다. 인격·감정을 자극하는 표현은 만들지 않습니다.'],
+      ['경험 행동형', 'ok', '상황, 과제, 행동, 결과 순서로 실제 사례를 끌어냅니다.', '행동 사례 질문', '빠진 단계 보완', '본인 역할과 실행의 구체성을 확인할 때', '가정이 아니라 실제로 있었던 일만 묻습니다.'],
+      ['표준 구조화형', 'neutral', '모든 지원자에게 같은 질문을 같은 순서로 묻고, 빠진 근거만 짧게 확인합니다.', '구조화 질문', '근거 확인', '여러 지원자를 같은 기준으로 비교할 때', '준비한 질문 표현을 그대로 씁니다.'],
+      ['편안한 대화형', 'warn', '열린 질문으로 시작해 지원자가 스스로 이야기를 이어 가도록 돕습니다.', '열린 질문', '이어 말하기 유도', '긴장도가 높은 지원자를 만날 때', '칭찬이나 평가로 들릴 수 있는 표현은 최소로 씁니다.'],
+    ].map(([name, tone, description, question, followUp, fit, guard]) =>
+      `INSERT INTO persona (persona_name, description, question_style, follow_up_style, suitable_situation, guard_rule, badge_tone, is_enabled, is_custom, created_at) VALUES ('${name}', '${description}', '${question}', '${followUp}', '${fit}', '${guard}', '${tone}', 'Y', 'N', SYSTIMESTAMP);`),
+  },
+
+  // ---- 지원자와 면접 · 사전 리포트 · 질문 (문서 3.24 ~ 3.29) ----
+  applicant: {
+    unique: [{ name: 'track_applicant_number_unique', columns: ['track', 'applicant_number'] }],
+    check: [{ name: 'track_check', check: `track IN (${list(['NEW_GRAD', 'EXPERIENCED'])})` }],
+    foreignKeys: [{ name: 'applicant_type_id_foreign_key', columns: ['applicant_type_id'], references: 'applicant_type(id)' }],
+  },
+  interview: {
+    unique: [{ name: 'applicant_kind_unique', columns: ['applicant_id', 'interview_kind_id'] }],
+    foreignKeys: [
+      { name: 'applicant_id_foreign_key', columns: ['applicant_id'], references: 'applicant(id)' },
+      { name: 'interview_kind_id_foreign_key', columns: ['interview_kind_id'], references: 'interview_kind(id)' },
+    ],
+    indexes: [{ name: 'interview_at_index', columns: ['interview_at'] }],
+  },
+  pre_interview_report: {
+    check: [
+      { name: 'generation_status_check', check: `generation_status IN (${list(['RUNNING', 'SUCCEEDED', 'FAILED'])})` },
+      { name: 'creation_cause_check', check: `creation_cause IN (${list(CAUSES)})` },
+      { name: 'needs_regeneration_cause_check', check: `needs_regeneration_cause IS NULL OR needs_regeneration_cause IN (${list(CAUSES)})` },
+      yesNo('is_current'), yesNo('needs_regeneration'),
+      { name: 'needs_regeneration_reason_check', check: "needs_regeneration = 'N' OR needs_regeneration_cause IS NOT NULL" },
+    ],
+    foreignKeys: [{ name: 'applicant_id_foreign_key', columns: ['applicant_id'], references: 'applicant(id)' }],
+    indexes: [{ name: 'applicant_id_index', columns: ['applicant_id'] }],
+    // 지금 쓰는 사전 리포트는 지원자마다 하나
+    extra: ["CREATE UNIQUE INDEX pre_interview_report_current_unique ON pre_interview_report (CASE WHEN is_current = 'Y' THEN applicant_id END);"],
+  },
+  interview_question_set: {
+    check: [
+      { name: 'creator_kind_check', check: `creator_kind IN (${list(['DEFAULT', 'INTERVIEWER'])})` },
+      { name: 'creator_employee_check', check: "(creator_kind = 'DEFAULT' AND interviewer_employee_number IS NULL) OR (creator_kind = 'INTERVIEWER' AND interviewer_employee_number IS NOT NULL)" },
+      { name: 'target_question_count_check', check: 'target_question_count BETWEEN 1 AND 10' },
+      { name: 'generation_result_check', check: `generation_result IN (${list(['RUNNING', 'OK', 'SHORT', 'FALLBACK', 'FAILED'])})` },
+      { name: 'creation_cause_check', check: `creation_cause IN (${list(CAUSES)})` },
+      { name: 'needs_regeneration_cause_check', check: `needs_regeneration_cause IS NULL OR needs_regeneration_cause IN (${list(CAUSES)})` },
+      yesNo('is_current'), yesNo('needs_regeneration'),
+      { name: 'needs_regeneration_default_check', check: "needs_regeneration = 'N' OR (creator_kind = 'DEFAULT' AND needs_regeneration_cause IS NOT NULL)" },
+    ],
+    foreignKeys: [
+      { name: 'interview_id_foreign_key', columns: ['interview_id'], references: 'interview(id)' },
+      { name: 'persona_id_foreign_key', columns: ['persona_id'], references: 'persona(id)' },
+      { name: 'pre_interview_report_id_foreign_key', columns: ['pre_interview_report_id'], references: 'pre_interview_report(id)' },
+    ],
+    indexes: [{ name: 'interview_id_index', columns: ['interview_id'] }],
+    // 지금 쓰는 묶음은 면접 × 만든 쪽(기본 / 그 면접위원)마다 하나
+    extra: ["CREATE UNIQUE INDEX interview_question_set_current_unique ON interview_question_set (CASE WHEN is_current = 'Y' THEN interview_id END, CASE WHEN is_current = 'Y' THEN NVL(interviewer_employee_number, '-') END);"],
+  },
+  interview_question: {
+    check: [yesNo('is_fallback')],
+    foreignKeys: [
+      { name: 'interview_question_set_id_foreign_key', columns: ['interview_question_set_id'], references: 'interview_question_set(id)' },
+      { name: 'parent_question_id_foreign_key', columns: ['parent_question_id'], references: 'interview_question(id)' },
+      { name: 'question_type_id_foreign_key', columns: ['question_type_id'], references: 'question_type(id)' },
+    ],
+    indexes: [{ name: 'interview_question_set_id_index', columns: ['interview_question_set_id'] }, { name: 'parent_question_id_index', columns: ['parent_question_id'] }],
+  },
+
+  // ---- 신입 면접 일정 (문서 3.30 ~ 3.34) ----
+  new_grad_schedule_upload: {
+    check: [
+      { name: 'change_kind_check', check: `change_kind IN (${list(['APPLICANT_SCHEDULE_FILE', 'INTERVIEWER_SCHEDULE_FILE', 'GROUP_EDIT'])})` },
+      { name: 'applicant_type_scope_check', check: `applicant_type_scope IS NULL OR applicant_type_scope IN (${list(['OPEN', 'INTERN', 'SCHOLARSHIP'])})` },
+      { name: 'file_or_group_check', check: "(change_kind = 'GROUP_EDIT' AND group_code IS NOT NULL AND file_name IS NULL) OR (change_kind <> 'GROUP_EDIT' AND file_name IS NOT NULL AND group_code IS NULL)" },
+    ],
+    indexes: [{ name: 'change_kind_index', columns: ['change_kind', 'created_at'] }],
+  },
+  new_grad_interviewer_group: { primaryKey: ['group_code'], foreignKeys: [scheduleKey] },
+  new_grad_applicant_schedule: {
+    primaryKey: ['applicant_number'],
+    unique: [{ name: 'group_order_unique', columns: ['group_code', 'interview_order'] }],
+    check: [{ name: 'time_slot_check', check: "time_slot IS NULL OR time_slot IN ('AM', 'PM')" }],
+    foreignKeys: [scheduleKey],
+  },
+  new_grad_interviewer_schedule: {
+    primaryKey: ['group_code', 'employee_number'],
+    foreignKeys: [scheduleKey],
+    indexes: [{ name: 'employee_number_index', columns: ['employee_number'] }],
+  },
+  interview_interviewer: {
+    primaryKey: ['interview_id', 'employee_number'],
+    check: [{ name: 'assignment_source_check', check: `assignment_source IN (${list(['NEW_GRAD_SCHEDULE', 'EXPERIENCED_SCHEDULE'])})` }],
+    foreignKeys: [{ name: 'interview_id_foreign_key', columns: ['interview_id'], references: 'interview(id)' }],
+    indexes: [{ name: 'employee_number_index', columns: ['employee_number'] }],
+  },
+
+  // ---- 경력 지원자 정보 · 첨부파일 · 일정 (문서 3.35 ~ 3.46) ----
+  experienced_applicant: { primaryKey: ['applicant_number'] },
+  experienced_applicant_education: { primaryKey: sequenceKey, check: [yesNo('is_final_education'), yesNo('is_integrated_phd')] },
+  experienced_applicant_work_career: { primaryKey: sequenceKey, check: [yesNo('is_employed'), yesNo('is_main_career')] },
+  experienced_applicant_research_career: { primaryKey: sequenceKey },
+  experienced_applicant_language_certificate: { primaryKey: sequenceKey },
+  experienced_applicant_activity: { primaryKey: sequenceKey },
+  experienced_applicant_attachment: {
+    unique: [{ name: 'sequence_unique', columns: sequenceKey }],
+    check: [
+      { name: 'file_kind_check', check: `file_kind IN (${list(['WORD', 'PPT', 'PDF', 'IMAGE', 'OTHER'])})` },
+      { name: 'extraction_status_check', check: `extraction_status IN (${list(['RUNNING', 'OK', 'LOW', 'FAILED'])})` },
+      { name: 'extraction_method_check', check: "extraction_method IS NULL OR extraction_method IN ('TEXT', 'OCR')" },
+      { name: 'extraction_round_check', check: 'extraction_round >= 1' },
+    ],
+  },
+  pre_interview_report_attachment: {
+    // 유니크를 걸지 않는다: 파일이 없어져 attachment_id 가 NULL이 된 줄이 한 사전 리포트에 둘 이상일 수 있다(Oracle은 일부만 NULL인 유니크 키를 겹침으로 본다)
+    indexes: [{ name: 'pre_interview_report_id_index', columns: ['pre_interview_report_id'] }, { name: 'attachment_id_index', columns: ['attachment_id'] }],
+    check: [
+      { name: 'usage_status_check', check: `usage_status IN (${list(['USED', 'FAILED', 'LOW'])})` },
+      { name: 'used_round_check', check: "(usage_status = 'USED' AND used_extraction_round IS NOT NULL) OR (usage_status <> 'USED' AND used_extraction_round IS NULL)" },
+    ],
+    foreignKeys: [
+      { name: 'pre_interview_report_id_foreign_key', columns: ['pre_interview_report_id'], references: 'pre_interview_report(id)' },
+      { name: 'attachment_id_foreign_key', columns: ['attachment_id'], references: 'experienced_applicant_attachment(id)' },
+    ],
+  },
+  experienced_applicant_import: {
+    check: [{ name: 'import_status_check', check: `import_status IN (${list(['RUNNING', 'SUCCEEDED', 'FAILED'])})` }],
+    indexes: [{ name: 'created_at_index', columns: ['created_at'] }],
+  },
+  experienced_interview_schedule: {
+    unique: [{ name: 'schedule_number_unique', columns: ['schedule_number'] }, { name: 'interview_id_unique', columns: ['interview_id'] }],
+    check: [
+      { name: 'match_status_check', check: `match_status IN (${list(['MATCHED', 'DUPLICATE', 'UNKNOWN_KIND', 'NO_APPLICANT'])})` },
+      { name: 'matched_interview_check', check: "(match_status = 'MATCHED' AND interview_id IS NOT NULL) OR (match_status <> 'MATCHED' AND interview_id IS NULL)" },
+      { name: 'period_check', check: 'end_at IS NULL OR end_at > start_at' },
+    ],
+    foreignKeys: [{ name: 'interview_id_foreign_key', columns: ['interview_id'], references: 'interview(id)' }],
+    indexes: [{ name: 'applicant_number_index', columns: ['applicant_number'] }, { name: 'start_at_index', columns: ['start_at'] }],
+  },
+  experienced_interview_schedule_interviewer: {
+    primaryKey: ['schedule_id', 'employee_number'],
+    foreignKeys: [{ name: 'schedule_id_foreign_key', columns: ['schedule_id'], references: 'experienced_interview_schedule(id)' }],
+    indexes: [{ name: 'employee_number_index', columns: ['employee_number'] }],
+  },
+
+  // ---- 면접 진행 · 면접 뒤 (문서 3.48 ~ 3.57) ----
+  interview_session: {
+    unique: [{ name: 'interview_id_unique', columns: ['interview_id'] }],
+    check: [
+      { name: 'session_status_check', check: `session_status IN (${list(['CREATED', 'LIVE', 'ENDED'])})` },
+      { name: 'started_check', check: "started_at IS NOT NULL OR session_status = 'CREATED'" },
+      { name: 'ended_check', check: "ended_at IS NOT NULL OR session_status <> 'ENDED'" },
+    ],
+    foreignKeys: [{ name: 'interview_id_foreign_key', columns: ['interview_id'], references: 'interview(id)' }],
+  },
+  interview_utterance: {
+    unique: [{ name: 'sequence_unique', columns: ['interview_session_id', 'sequence_number'] }],
+    check: [
+      { name: 'speaker_check', check: `speaker IN (${list(['INTERVIEWER', 'CANDIDATE', 'UNKNOWN'])})` },
+      { name: 'speaker_method_check', check: `speaker_method IS NULL OR speaker_method IN (${list(['MANUAL', 'QUESTION_MATCH', 'RULE', 'LLM', 'CHANNEL'])})` },
+    ],
+    foreignKeys: [
+      { name: 'interview_session_id_foreign_key', columns: ['interview_session_id'], references: 'interview_session(id)' },
+      { name: 'interview_question_id_foreign_key', columns: ['interview_question_id'], references: 'interview_question(id)' },
+    ],
+  },
+  follow_up_recommendation: {
+    check: [
+      { name: 'origin_kind_check', check: "origin_kind IN ('PREPARED', 'ANSWER')" },
+      { name: 'prepared_question_check', check: "(origin_kind = 'PREPARED' AND prepared_question_id IS NOT NULL) OR (origin_kind = 'ANSWER' AND prepared_question_id IS NULL)" },
+    ],
+    foreignKeys: [
+      { name: 'interview_session_id_foreign_key', columns: ['interview_session_id'], references: 'interview_session(id)' },
+      { name: 'interview_utterance_id_foreign_key', columns: ['interview_utterance_id'], references: 'interview_utterance(id)' },
+      { name: 'interview_question_id_foreign_key', columns: ['interview_question_id'], references: 'interview_question(id)' },
+      { name: 'prepared_question_id_foreign_key', columns: ['prepared_question_id'], references: 'interview_question(id)' },
+    ],
+    indexes: [{ name: 'interview_session_id_index', columns: ['interview_session_id'] }],
+  },
+  follow_up_adoption: {
+    primaryKey: ['follow_up_recommendation_id', 'employee_number'],
+    check: [{ name: 'adoption_method_check', check: "adoption_method IN ('CLICK', 'SPOKEN')" }],
+    foreignKeys: [{ name: 'follow_up_recommendation_id_foreign_key', columns: ['follow_up_recommendation_id'], references: 'follow_up_recommendation(id)' }],
+    indexes: [{ name: 'employee_number_index', columns: ['employee_number'] }],
+  },
+  question_asked_mark: {
+    check: [{ name: 'one_target_check', check: '(interview_question_id IS NOT NULL AND follow_up_recommendation_id IS NULL) OR (interview_question_id IS NULL AND follow_up_recommendation_id IS NOT NULL)' }],
+    foreignKeys: [
+      { name: 'interview_question_id_foreign_key', columns: ['interview_question_id'], references: 'interview_question(id)' },
+      { name: 'follow_up_recommendation_id_foreign_key', columns: ['follow_up_recommendation_id'], references: 'follow_up_recommendation(id)' },
+    ],
+    indexes: [
+      { name: 'interview_question_id_index', columns: ['interview_question_id'] },
+      { name: 'follow_up_recommendation_id_index', columns: ['follow_up_recommendation_id'] },
+      { name: 'employee_number_index', columns: ['employee_number'] },
+    ],
+    // 면접위원마다 한 질문에 한 번. 일부 칸이 NULL인 보통 유니크는 NULL끼리도 겹친다고 막으므로 함수 인덱스로 건다
+    extra: [
+      'CREATE UNIQUE INDEX question_asked_mark_question_unique ON question_asked_mark (CASE WHEN interview_question_id IS NOT NULL THEN employee_number END, interview_question_id);',
+      'CREATE UNIQUE INDEX question_asked_mark_recommendation_unique ON question_asked_mark (CASE WHEN follow_up_recommendation_id IS NOT NULL THEN employee_number END, follow_up_recommendation_id);',
+    ],
+  },
+  interviewer_memo: {
+    primaryKey: ['interview_id', 'employee_number'],
+    foreignKeys: [{ name: 'interview_id_foreign_key', columns: ['interview_id'], references: 'interview(id)' }],
+  },
+  interview_report: {
+    primaryKey: ['interview_id'],
+    check: [
+      { name: 'report_status_check', check: `report_status IN (${list(JOB_STATES)})` },
+      { name: 'attempt_count_check', check: 'attempt_count >= 0' },
+      { name: 'retry_check', check: "report_status <> 'RETRY' OR next_attempt_at IS NOT NULL" },
+    ],
+    foreignKeys: [{ name: 'interview_id_foreign_key', columns: ['interview_id'], references: 'interview(id)' }],
+    indexes: [{ name: 'report_status_index', columns: ['report_status', 'next_attempt_at'] }],
+  },
+  mail_delivery: {
+    primaryKey: ['interview_report_id', 'employee_number'],
+    check: [
+      { name: 'delivery_status_check', check: `delivery_status IN (${list(JOB_STATES)})` },
+      { name: 'attempt_count_check', check: 'attempt_count >= 0' },
+      { name: 'retry_check', check: "delivery_status <> 'RETRY' OR next_attempt_at IS NOT NULL" },
+    ],
+    foreignKeys: [{ name: 'interview_report_id_foreign_key', columns: ['interview_report_id'], references: 'interview_report(interview_id)' }],
+    indexes: [{ name: 'delivery_status_index', columns: ['delivery_status', 'next_attempt_at'] }, { name: 'employee_number_index', columns: ['employee_number'] }],
+  },
 }
+
+// 처음 값을 넣는 순서(가리키는 표가 먼저). 여기 없는 표는 문서 순서대로 그 뒤에 넣는다
+const SEED_ORDER = ['permission', 'applicant_type', 'persona', 'interview_kind', 'question_generation_setting', 'follow_up_setting', 'report_setting', 'report_item']
 
 // ---- 문서 읽기 ----
 const doc = fs.readFileSync(DOC, 'utf8').replace(/\r\n/g, '\n')
@@ -85,7 +393,11 @@ for (const sec of sections) {
 const problems = []
 for (const t of tables) {
   if (!t.columns.length) problems.push(`${t.name}: 칸을 못 읽음`)
-  if (!t.columns.some((c) => c.name === 'id')) problems.push(`${t.name}: id 칸이 없음`)
+  const hasId = t.columns.some((c) => c.name === 'id')
+  const pk = (CONSTRAINTS[t.name] || {}).primaryKey
+  if (hasId && pk) problems.push(`${t.name}: id 칸이 있는데 primaryKey 도 적었음`)
+  if (!hasId && !pk) problems.push(`${t.name}: id 칸도 primaryKey 도 없음`)
+  ;(pk || []).forEach((col) => t.columns.some((c) => c.name === col && !c.nullable) || problems.push(`${t.name}: 기본 키 칸 ${col} 이 문서에 없거나 NULL 허용`))
   if (!CONSTRAINTS[t.name]) problems.push(`${t.name}: 도구의 CONSTRAINTS 에 없음`)
   const names = new Set(t.columns.map((c) => c.name))
   const c = CONSTRAINTS[t.name] || {}
@@ -104,34 +416,49 @@ if (problems.length) {
 // ---- 쓰기 ----
 const out = []
 out.push('-- DSInterview DB 생성 스크립트 (Oracle 19c)')
-out.push('-- 이 파일은 손으로 고치지 않는다. docs/db-design.md 를 고친 뒤 node tools/db/build-oracle-ddl.js 로 다시 만든다.')
-out.push(`-- 표 ${tables.length}개. 사내 유저 · 부서 표로는 외래 키를 걸지 않는다.`)
+out.push('-- 이 파일은 손으로 고치지 않는다. docs/20261201/db-design.md 를 고친 뒤 node tools/db/build-oracle-ddl.js 로 다시 만든다.')
+out.push(`-- 표 ${tables.length}개. 번호 칸(id)이 있는 표는 표마다 시퀀스(표_sequence)로 번호를 매긴다. 사내 유저 · 부서 표로는 외래 키를 걸지 않는다.`)
 out.push('')
+const foreignKeys = []
 for (const t of tables) {
   const c = CONSTRAINTS[t.name]
   checkName(t.name)
   out.push(`-- ${t.name}: ${t.title}`)
+  const hasId = t.columns.some((col) => col.name === 'id')
+  const sequence = `${t.name}_sequence`
+  if (hasId) {
+    checkName(sequence)
+    // 개발팀 코드(JPA)의 allocationSize 와 같은 수만큼 한 번에 늘린다(문서 머리의 번호 규칙)
+    out.push(`CREATE SEQUENCE ${sequence} START WITH 1 INCREMENT BY ${SEQUENCE_STEP};`)
+  }
   out.push(`CREATE TABLE ${t.name} (`)
   const lines = t.columns.map((col) => {
-    const type = col.name === 'id' ? `${col.type} GENERATED BY DEFAULT AS IDENTITY` : col.type
+    const type = col.name === 'id' ? `${col.type} DEFAULT ${sequence}.NEXTVAL` : col.type
     checkName(col.name)
-    // 자동 번호 칸은 Oracle이 NOT NULL 을 저절로 건다
-    const notNull = !col.nullable && col.name !== 'id' ? ' NOT NULL' : ''
+    const notNull = !col.nullable ? ' NOT NULL' : ''
     return `  ${col.name.padEnd(28)} ${type}${notNull}`
   })
   const named = (n) => { const full = `${t.name}_${n}`; checkName(full); return full }
-  lines.push(`  CONSTRAINT ${named('primary_key')} PRIMARY KEY (id)`)
+  lines.push(`  CONSTRAINT ${named('primary_key')} PRIMARY KEY (${hasId ? 'id' : c.primaryKey.join(', ')})`)
   ;(c.unique || []).forEach((u) => lines.push(`  CONSTRAINT ${named(u.name)} UNIQUE (${u.columns.join(', ')})`))
   ;(c.check || []).forEach((k) => lines.push(`  CONSTRAINT ${named(k.name)} CHECK (${k.check})`))
-  ;(c.foreignKeys || []).forEach((f) => lines.push(`  CONSTRAINT ${named(f.name)} FOREIGN KEY (${f.columns.join(', ')}) REFERENCES ${f.references}`))
+  // 외래 키는 모든 표를 만든 뒤 ALTER TABLE 로 건다(문서에서 가리키는 표가 뒤에 나와도 되게)
+  ;(c.foreignKeys || []).forEach((f) => foreignKeys.push(`ALTER TABLE ${t.name} ADD CONSTRAINT ${named(f.name)} FOREIGN KEY (${f.columns.join(', ')}) REFERENCES ${f.references};`))
   out.push(lines.join(',\n'))
   out.push(');')
   ;(c.indexes || []).forEach((i) => out.push(`CREATE INDEX ${named(i.name)} ON ${t.name} (${i.columns.join(', ')});`))
+  ;(c.extra || []).forEach((x) => out.push(x)) // 함수 인덱스처럼 칸 목록으로 적을 수 없는 것
   out.push(`COMMENT ON TABLE ${t.name} IS ${quote(t.title)};`)
   t.columns.forEach((col) => out.push(`COMMENT ON COLUMN ${t.name}.${col.name} IS ${quote(col.meaning)};`))
   out.push('')
 }
-const seeds = tables.flatMap((t) => CONSTRAINTS[t.name].seed || [])
+if (foreignKeys.length) {
+  out.push('-- 외래 키(우리 표끼리)')
+  out.push(...foreignKeys)
+  out.push('')
+}
+const seedTables = [...SEED_ORDER.filter((n) => tables.some((t) => t.name === n)), ...tables.map((t) => t.name).filter((n) => !SEED_ORDER.includes(n))]
+const seeds = seedTables.flatMap((n) => CONSTRAINTS[n].seed || [])
 if (seeds.length) {
   out.push('-- 처음 값')
   out.push(...seeds)
