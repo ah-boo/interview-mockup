@@ -656,9 +656,9 @@ PoC와 다른 점:
 
 `new_grad_applicant` 와 그 아래 일곱 표에 함께 쓰는 것. 칸은 2026-11-26에 받은 신입 지원자 DB 구조(`docs/schema-newgrad-applicant.sql`)를 따르고, 아래만 바꿨다(2026-12-01 사용자 결정).
 
-1. **표 이름**: 경력과 나누기 위해 `new_grad_` 를 앞에 붙였다(받은 이름 `applicant` → `new_grad_applicant`).
-2. **칸 이름**: 약어를 풀었다. 엑셀은 한글 머리로 받으므로 이름을 바꿔도 올리는 데 지장이 없다. 받은 이름과의 대응은 표마다 "받은 이름" 열에 적었다.
-3. **더한 칸**: 모든 표에 `upload_id`(그 줄을 넣은 올리기 → `new_grad_applicant_upload.id`, 외래 키), `created_at` · `created_by`(등록일 · 등록자 = 그 줄을 넣은 올리기의 때와 사람). **번호 칸 `id` 는 두지 않는다**(2026-12-02 사용자 결정). 기본 키는 기본사항 · 에세이는 접수번호, 나머지는 (접수번호, 순번)이다. 순번이 없는 입력과목 · 어학및자격은 올릴 때 파일의 줄 순서대로 순번을 매기고, 받은 구조의 `course_id` · `cert_id` 는 받지 않는다.
+1. **표 이름**: 경력과 나누기 위해 `new_grad_` 로 시작한다.
+2. **칸 이름**: 약어 없이 우리가 정했다. 엑셀 항목이 어떤 이름 · 모양으로 들어오는지 아직 모르므로, 원본 항목과 칸의 짝은 양식을 받은 뒤 개발할 때 정한다. 그래서 표에 원본 이름을 적지 않는다(2026-12-02 사용자 결정).
+3. **더한 칸**: 모든 표에 `upload_id`(그 줄을 넣은 올리기 → `new_grad_applicant_upload.id`, 외래 키), `created_at` · `created_by`(등록일 · 등록자 = 그 줄을 넣은 올리기의 때와 사람). **번호 칸 `id` 는 두지 않는다**(2026-12-02 사용자 결정). 기본 키는 기본사항 · 에세이는 접수번호, 나머지는 (접수번호, 순번)이다. 순번이 없는 입력과목 · 어학및자격은 올릴 때 파일의 줄 순서대로 순번을 매긴다.
 4. **뺀 칸(블라인드)**: 생년월일, 국적, 병역 8칸(병역사항 · 비대상면제구분 · 면제세부사유 · 군별 · 전역구분 · 전역계급 · 입대일 · 전역일), 학교지역. 엑셀에 있어도 읽지 않고 저장하지 않는다. 사전 리포트에서도 빼는 칸이다(PoC와 같음).
 5. **형식**: 날짜 → `TIMESTAMP`, 긴 글(`TEXT`) → `CLOB`, 년월 → `VARCHAR2(7 CHAR)`('YYYY-MM'), 여부 → `VARCHAR2(1 CHAR)` `Y` · `N`, 소수 → `NUMBER(전체 자리, 소수 자리)`, 글자 길이는 받은 구조 그대로 `VARCHAR2(n CHAR)`.
 6. **채용 시즌**: 나누지 않는다. 신입 지원자는 한 묶음이다(목업과 같음). 회차가 필요해지면 그때 칸을 더한다.
@@ -677,83 +677,83 @@ PoC와 다른 점:
 
 지원자당 1줄.
 
-| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
-|---|---|---|---|---|
-| `upload_id` | NUMBER(19) | N | 넣은 올리기 | (더함) |
-| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호. 기본 키 | `applicant_no` |
-| `name` | VARCHAR2(50 CHAR) | N | 이름 | `name` |
-| `applicant_type` | VARCHAR2(20 CHAR) | N | 유형 코드 `OPEN`(공채) · `INTERN`(인턴) · `SCHOLARSHIP`(장학생) | `applicant_type` |
-| `apply_division` | VARCHAR2(50 CHAR) | Y | 지원부문 | `apply_division` |
-| `job_group` | VARCHAR2(50 CHAR) | Y | 그룹직군 | `job_group` |
-| `job_category` | VARCHAR2(50 CHAR) | Y | 지원직군 | `job_category` |
-| `major_field` | VARCHAR2(50 CHAR) | Y | 전공계열 | `major_field` |
-| `hobby_and_skill` | VARCHAR2(200 CHAR) | Y | 취미및특기 | `hobby_skill` |
-| `respected_person` | VARCHAR2(100 CHAR) | Y | 존경인물 | `respected_person` |
-| `respected_reason` | CLOB | Y | 존경이유 | `respected_reason` |
-| `test_type` | VARCHAR2(50 CHAR) | Y | 검사유형 | `test_type` |
-| `final_education` | VARCHAR2(50 CHAR) | Y | 최종학력 | `final_education` |
-| `apply_education` | VARCHAR2(50 CHAR) | Y | 지원학력 | `apply_education` |
-| `main_activities` | CLOB | Y | 주요활동사항 | `main_activities` |
-| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) | (더함) |
-| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 | (더함) |
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `upload_id` | NUMBER(19) | N | 넣은 올리기 |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호. 기본 키 |
+| `name` | VARCHAR2(50 CHAR) | N | 이름 |
+| `applicant_type` | VARCHAR2(20 CHAR) | N | 유형 코드 `OPEN`(공채) · `INTERN`(인턴) · `SCHOLARSHIP`(장학생) |
+| `apply_division` | VARCHAR2(50 CHAR) | Y | 지원부문 |
+| `job_group` | VARCHAR2(50 CHAR) | Y | 그룹직군 |
+| `job_category` | VARCHAR2(50 CHAR) | Y | 지원직군 |
+| `major_field` | VARCHAR2(50 CHAR) | Y | 전공계열 |
+| `hobby_and_skill` | VARCHAR2(200 CHAR) | Y | 취미및특기 |
+| `respected_person` | VARCHAR2(100 CHAR) | Y | 존경인물 |
+| `respected_reason` | CLOB | Y | 존경이유 |
+| `test_type` | VARCHAR2(50 CHAR) | Y | 검사유형 |
+| `final_education` | VARCHAR2(50 CHAR) | Y | 최종학력 |
+| `apply_education` | VARCHAR2(50 CHAR) | Y | 지원학력 |
+| `main_activities` | CLOB | Y | 주요활동사항 |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 |
 
 - 제약: 기본 키 `applicant_number`, `CHECK (applicant_type IN ('OPEN', 'INTERN', 'SCHOLARSHIP'))`.
 - 유형 코드는 유형 표(`applicant_type.applicant_type_code`, 3.15)의 코드와 같다.
-- 뺀 칸: `birth_date`, `nationality`, `military_status`, `exemption_type`, `exemption_reason`, `military_branch`, `discharge_type`, `discharge_rank`, `enlist_date`, `discharge_date`(3.4의 4).
+- 뺀 칸: 생년월일, 국적, 병역 8칸(3.4의 4).
 
 ### 3.6 `new_grad_applicant_education` — 신입 학력사항
 
 지원자당 여러 줄.
 
-| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
-|---|---|---|---|---|
-| `upload_id` | NUMBER(19) | N | 넣은 올리기 | (더함) |
-| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | `applicant_no` |
-| `sequence_number` | NUMBER(10) | N | 순서 | `seq` |
-| `education_level` | VARCHAR2(30 CHAR) | Y | 학력 | `edu_level` |
-| `admission_year_month` | VARCHAR2(7 CHAR) | Y | 입학년월 | `admission_ym` |
-| `graduation_year_month` | VARCHAR2(7 CHAR) | Y | 졸업년월 | `graduation_ym` |
-| `graduation_status` | VARCHAR2(20 CHAR) | Y | 졸업여부(졸업 · 졸업예정 · 재학 · 중퇴) | `graduation_status` |
-| `school_name` | VARCHAR2(100 CHAR) | Y | 학교명 | `school_name` |
-| `is_apply_education` | VARCHAR2(1 CHAR) | Y | 지원학력여부 `Y` · `N` | `is_apply_education` |
-| `major_field` | VARCHAR2(50 CHAR) | Y | 전공계열 | `major_field` |
-| `major_name` | VARCHAR2(100 CHAR) | Y | 전공명 | `major_name` |
-| `college_name` | VARCHAR2(100 CHAR) | Y | 단과대학 | `college_name` |
-| `grade_point_maximum` | NUMBER(3,2) | Y | 만점학점 | `gpa_max` |
-| `grade_point_earned` | NUMBER(3,2) | Y | 취득학점 | `gpa_earned` |
-| `grade_point_converted` | NUMBER(5,2) | Y | 환산학점 | `gpa_converted` |
-| `academic_note` | CLOB | Y | 학업과정중특이사항 | `academic_note` |
-| `graduate_detail_major` | VARCHAR2(100 CHAR) | Y | 석사이상세부전공 | `grad_detail_major` |
-| `graduate_thesis_title` | VARCHAR2(300 CHAR) | Y | 석사이상논문명 | `grad_thesis_title` |
-| `advisor` | VARCHAR2(50 CHAR) | Y | 지도교수 | `advisor` |
-| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) | (더함) |
-| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 | (더함) |
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `upload_id` | NUMBER(19) | N | 넣은 올리기 |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 |
+| `sequence_number` | NUMBER(10) | N | 순서 |
+| `education_level` | VARCHAR2(30 CHAR) | Y | 학력 |
+| `admission_year_month` | VARCHAR2(7 CHAR) | Y | 입학년월 |
+| `graduation_year_month` | VARCHAR2(7 CHAR) | Y | 졸업년월 |
+| `graduation_status` | VARCHAR2(20 CHAR) | Y | 졸업여부(졸업 · 졸업예정 · 재학 · 중퇴) |
+| `school_name` | VARCHAR2(100 CHAR) | Y | 학교명 |
+| `is_apply_education` | VARCHAR2(1 CHAR) | Y | 지원학력여부 `Y` · `N` |
+| `major_field` | VARCHAR2(50 CHAR) | Y | 전공계열 |
+| `major_name` | VARCHAR2(100 CHAR) | Y | 전공명 |
+| `college_name` | VARCHAR2(100 CHAR) | Y | 단과대학 |
+| `grade_point_maximum` | NUMBER(3,2) | Y | 만점학점 |
+| `grade_point_earned` | NUMBER(3,2) | Y | 취득학점 |
+| `grade_point_converted` | NUMBER(5,2) | Y | 환산학점 |
+| `academic_note` | CLOB | Y | 학업과정중특이사항 |
+| `graduate_detail_major` | VARCHAR2(100 CHAR) | Y | 석사이상세부전공 |
+| `graduate_thesis_title` | VARCHAR2(300 CHAR) | Y | 석사이상논문명 |
+| `advisor` | VARCHAR2(50 CHAR) | Y | 지도교수 |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 |
 
 - 제약: 기본 키 (`applicant_number`, `sequence_number`), `CHECK (is_apply_education IS NULL OR is_apply_education IN ('Y', 'N'))`.
-- 뺀 칸: `school_region`(학교지역).
+- 뺀 칸: 학교지역(3.4의 4).
 
 ### 3.7 `new_grad_applicant_course` — 신입 입력과목(수강과목)
 
 지원자당 여러 줄. 받은 구조에 순서 칸이 없어 올릴 때 순번을 매긴다.
 
-| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
-|---|---|---|---|---|
-| `upload_id` | NUMBER(19) | N | 넣은 올리기 | (더함) |
-| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | `applicant_no` |
-| `sequence_number` | NUMBER(10) | N | 순번. 받은 구조에 없어 올린 파일의 줄 순서대로 1부터 매긴다 | (더함) |
-| `grade_year` | NUMBER(2) | Y | 학년 | `grade_year` |
-| `course_year` | NUMBER(4) | Y | 수강년도 | `course_year` |
-| `semester` | VARCHAR2(10 CHAR) | Y | 학기 | `semester` |
-| `course_type` | VARCHAR2(20 CHAR) | Y | 구분(전공필수 · 전공선택 등) | `course_type` |
-| `course_name` | VARCHAR2(100 CHAR) | Y | 전공과목명 | `course_name` |
-| `credit` | NUMBER(3,1) | Y | 이수학점(예 3) | `credit` |
-| `grade` | VARCHAR2(5 CHAR) | Y | 성적(예 A+) | `grade` |
-| `remark` | VARCHAR2(200 CHAR) | Y | 비고 | `remark` |
-| `school_name` | VARCHAR2(100 CHAR) | Y | 학교 | `school_name` |
-| `major_field` | VARCHAR2(50 CHAR) | Y | 전공계열 | `major_field` |
-| `major_name` | VARCHAR2(100 CHAR) | Y | 전공 | `major_name` |
-| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) | (더함) |
-| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 | (더함) |
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `upload_id` | NUMBER(19) | N | 넣은 올리기 |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 |
+| `sequence_number` | NUMBER(10) | N | 순번. 받은 구조에 없어 올린 파일의 줄 순서대로 1부터 매긴다 |
+| `grade_year` | NUMBER(2) | Y | 학년 |
+| `course_year` | NUMBER(4) | Y | 수강년도 |
+| `semester` | VARCHAR2(10 CHAR) | Y | 학기 |
+| `course_type` | VARCHAR2(20 CHAR) | Y | 구분(전공필수 · 전공선택 등) |
+| `course_name` | VARCHAR2(100 CHAR) | Y | 전공과목명 |
+| `credit` | NUMBER(3,1) | Y | 이수학점(예 3) |
+| `grade` | VARCHAR2(5 CHAR) | Y | 성적(예 A+) |
+| `remark` | VARCHAR2(200 CHAR) | Y | 비고 |
+| `school_name` | VARCHAR2(100 CHAR) | Y | 학교 |
+| `major_field` | VARCHAR2(50 CHAR) | Y | 전공계열 |
+| `major_name` | VARCHAR2(100 CHAR) | Y | 전공 |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 |
 
 - 제약: 기본 키 (`applicant_number`, `sequence_number`). 접수번호로 찾을 때 이 기본 키 인덱스를 쓴다.
 
@@ -761,21 +761,21 @@ PoC와 다른 점:
 
 지원자당 여러 줄. 받은 구조에 순서 칸이 없어 올릴 때 순번을 매긴다.
 
-| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
-|---|---|---|---|---|
-| `upload_id` | NUMBER(19) | N | 넣은 올리기 | (더함) |
-| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | `applicant_no` |
-| `sequence_number` | NUMBER(10) | N | 순번. 받은 구조에 없어 올린 파일의 줄 순서대로 1부터 매긴다 | (더함) |
-| `category` | VARCHAR2(20 CHAR) | Y | 구분값(어학 · 자격증) | `category` |
-| `certificate_name` | VARCHAR2(100 CHAR) | Y | 자격종류 | `cert_name` |
-| `certificate_grade` | VARCHAR2(30 CHAR) | Y | 자격등급 | `cert_grade` |
-| `score` | NUMBER(6,1) | Y | 자격취득점수 | `score` |
-| `maximum_score` | NUMBER(6,1) | Y | 자격만점 | `max_score` |
-| `acquired_at` | TIMESTAMP | Y | 취득일자 | `acquired_date` |
-| `certificate_number` | VARCHAR2(50 CHAR) | Y | 취득번호 | `cert_number` |
-| `test_location` | VARCHAR2(100 CHAR) | Y | 응시장소 | `test_location` |
-| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) | (더함) |
-| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 | (더함) |
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `upload_id` | NUMBER(19) | N | 넣은 올리기 |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 |
+| `sequence_number` | NUMBER(10) | N | 순번. 받은 구조에 없어 올린 파일의 줄 순서대로 1부터 매긴다 |
+| `category` | VARCHAR2(20 CHAR) | Y | 구분값(어학 · 자격증) |
+| `certificate_name` | VARCHAR2(100 CHAR) | Y | 자격종류 |
+| `certificate_grade` | VARCHAR2(30 CHAR) | Y | 자격등급 |
+| `score` | NUMBER(6,1) | Y | 자격취득점수 |
+| `maximum_score` | NUMBER(6,1) | Y | 자격만점 |
+| `acquired_at` | TIMESTAMP | Y | 취득일자 |
+| `certificate_number` | VARCHAR2(50 CHAR) | Y | 취득번호 |
+| `test_location` | VARCHAR2(100 CHAR) | Y | 응시장소 |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 |
 
 - 제약: 기본 키 (`applicant_number`, `sequence_number`). 접수번호로 찾을 때 이 기본 키 인덱스를 쓴다.
 
@@ -783,18 +783,18 @@ PoC와 다른 점:
 
 지원자당 여러 줄.
 
-| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
-|---|---|---|---|---|
-| `upload_id` | NUMBER(19) | N | 넣은 올리기 | (더함) |
-| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | `applicant_no` |
-| `sequence_number` | NUMBER(10) | N | 입력순서 | `seq` |
-| `award_type` | VARCHAR2(20 CHAR) | Y | 구분(교내 · 교외) | `award_type` |
-| `award_year_month` | VARCHAR2(7 CHAR) | Y | 수상년월 | `award_ym` |
-| `award_name` | VARCHAR2(200 CHAR) | Y | 수상명 | `award_name` |
-| `award_organization` | VARCHAR2(100 CHAR) | Y | 수상단체 | `award_org` |
-| `award_detail` | CLOB | Y | 수상상세설명 | `award_detail` |
-| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) | (더함) |
-| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 | (더함) |
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `upload_id` | NUMBER(19) | N | 넣은 올리기 |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 |
+| `sequence_number` | NUMBER(10) | N | 입력순서 |
+| `award_type` | VARCHAR2(20 CHAR) | Y | 구분(교내 · 교외) |
+| `award_year_month` | VARCHAR2(7 CHAR) | Y | 수상년월 |
+| `award_name` | VARCHAR2(200 CHAR) | Y | 수상명 |
+| `award_organization` | VARCHAR2(100 CHAR) | Y | 수상단체 |
+| `award_detail` | CLOB | Y | 수상상세설명 |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 |
 
 - 제약: 기본 키 (`applicant_number`, `sequence_number`).
 
@@ -802,19 +802,19 @@ PoC와 다른 점:
 
 지원자당 여러 줄.
 
-| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
-|---|---|---|---|---|
-| `upload_id` | NUMBER(19) | N | 넣은 올리기 | (더함) |
-| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | `applicant_no` |
-| `sequence_number` | NUMBER(10) | N | 입력순서 | `seq` |
-| `category` | VARCHAR2(20 CHAR) | Y | 구분(교내 · 교외) | `category` |
-| `activity_type` | VARCHAR2(30 CHAR) | Y | 활동구분(동아리 · 봉사 · 공모전 등) | `activity_type` |
-| `start_year_month` | VARCHAR2(7 CHAR) | Y | 시작년월 | `start_ym` |
-| `end_year_month` | VARCHAR2(7 CHAR) | Y | 종료년월 | `end_ym` |
-| `activity_name` | VARCHAR2(200 CHAR) | Y | 활동명 | `activity_name` |
-| `activity_detail` | CLOB | Y | 활동상세설명 | `activity_detail` |
-| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) | (더함) |
-| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 | (더함) |
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `upload_id` | NUMBER(19) | N | 넣은 올리기 |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 |
+| `sequence_number` | NUMBER(10) | N | 입력순서 |
+| `category` | VARCHAR2(20 CHAR) | Y | 구분(교내 · 교외) |
+| `activity_type` | VARCHAR2(30 CHAR) | Y | 활동구분(동아리 · 봉사 · 공모전 등) |
+| `start_year_month` | VARCHAR2(7 CHAR) | Y | 시작년월 |
+| `end_year_month` | VARCHAR2(7 CHAR) | Y | 종료년월 |
+| `activity_name` | VARCHAR2(200 CHAR) | Y | 활동명 |
+| `activity_detail` | CLOB | Y | 활동상세설명 |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 |
 
 - 제약: 기본 키 (`applicant_number`, `sequence_number`).
 
@@ -822,20 +822,20 @@ PoC와 다른 점:
 
 지원자당 여러 줄.
 
-| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
-|---|---|---|---|---|
-| `upload_id` | NUMBER(19) | N | 넣은 올리기 | (더함) |
-| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | `applicant_no` |
-| `sequence_number` | NUMBER(10) | N | 경력입력순서 | `seq` |
-| `company_name` | VARCHAR2(100 CHAR) | Y | 근무처 | `company_name` |
-| `department` | VARCHAR2(100 CHAR) | Y | 부서명 | `department` |
-| `position` | VARCHAR2(50 CHAR) | Y | 직위 | `position` |
-| `job_duty` | VARCHAR2(100 CHAR) | Y | 직무 | `job_duty` |
-| `location` | VARCHAR2(100 CHAR) | Y | 소재지 | `location` |
-| `is_intern` | VARCHAR2(1 CHAR) | Y | 인턴여부 `Y` · `N` | `is_intern` |
-| `career_detail` | CLOB | Y | 경력상세설명 | `career_detail` |
-| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) | (더함) |
-| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 | (더함) |
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `upload_id` | NUMBER(19) | N | 넣은 올리기 |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 |
+| `sequence_number` | NUMBER(10) | N | 경력입력순서 |
+| `company_name` | VARCHAR2(100 CHAR) | Y | 근무처 |
+| `department` | VARCHAR2(100 CHAR) | Y | 부서명 |
+| `position` | VARCHAR2(50 CHAR) | Y | 직위 |
+| `job_duty` | VARCHAR2(100 CHAR) | Y | 직무 |
+| `location` | VARCHAR2(100 CHAR) | Y | 소재지 |
+| `is_intern` | VARCHAR2(1 CHAR) | Y | 인턴여부 `Y` · `N` |
+| `career_detail` | CLOB | Y | 경력상세설명 |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 |
 
 - 제약: 기본 키 (`applicant_number`, `sequence_number`), `CHECK (is_intern IS NULL OR is_intern IN ('Y', 'N'))`.
 
@@ -843,20 +843,20 @@ PoC와 다른 점:
 
 지원자당 1줄. 엑셀이 한 줄에 주제와 글 네 쌍을 담아 오므로 받은 모양대로 둔다.
 
-| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
-|---|---|---|---|---|
-| `upload_id` | NUMBER(19) | N | 넣은 올리기 | (더함) |
-| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호. 기본 키 | `applicant_no` |
-| `essay_topic_1` | VARCHAR2(500 CHAR) | Y | 에세이주제1 | `essay_topic1` |
-| `essay_1` | CLOB | Y | 에세이1 | `essay1` |
-| `essay_topic_2` | VARCHAR2(500 CHAR) | Y | 에세이주제2 | `essay_topic2` |
-| `essay_2` | CLOB | Y | 에세이2 | `essay2` |
-| `essay_topic_3` | VARCHAR2(500 CHAR) | Y | 에세이주제3 | `essay_topic3` |
-| `essay_3` | CLOB | Y | 에세이3 | `essay3` |
-| `essay_topic_4` | VARCHAR2(500 CHAR) | Y | 에세이주제4 | `essay_topic4` |
-| `essay_4` | CLOB | Y | 에세이4 | `essay4` |
-| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) | (더함) |
-| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 | (더함) |
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `upload_id` | NUMBER(19) | N | 넣은 올리기 |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호. 기본 키 |
+| `essay_topic_1` | VARCHAR2(500 CHAR) | Y | 에세이주제1 |
+| `essay_1` | CLOB | Y | 에세이1 |
+| `essay_topic_2` | VARCHAR2(500 CHAR) | Y | 에세이주제2 |
+| `essay_2` | CLOB | Y | 에세이2 |
+| `essay_topic_3` | VARCHAR2(500 CHAR) | Y | 에세이주제3 |
+| `essay_3` | CLOB | Y | 에세이3 |
+| `essay_topic_4` | VARCHAR2(500 CHAR) | Y | 에세이주제4 |
+| `essay_4` | CLOB | Y | 에세이4 |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 |
 
 - 제약: 기본 키 `applicant_number`.
 
@@ -1294,15 +1294,15 @@ PoC와 다른 점:
 
 지원자 한 명이 어느 조, 몇 번째인지. 지원자 일정 파일과 화면의 조 고치기가 채운다.
 
-| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
-|---|---|---|---|---|
-| `upload_id` | NUMBER(19) | N | 이 줄을 넣은 올리기 · 고치기 → `new_grad_schedule_upload.id` | (더함) |
-| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호. 기본 키(지원자마다 한 조) | 접수번호 |
-| `group_code` | VARCHAR2(30 CHAR) | N | 평가위원조 코드 | 평가위원조 |
-| `interview_order` | NUMBER(5) | N | 평가조. 조 안의 순번(1부터) | 평가조 |
-| `time_slot` | VARCHAR2(10 CHAR) | Y | 시간. `AM`(오전) · `PM`(오후). 저장하고 엑셀로 돌려주기만 하고 화면에는 내지 않는다(2026-11-27 사용자 지시) | 시간 |
-| `created_at` | TIMESTAMP | N | 등록일. 넣은 때 | (더함) |
-| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 올리거나 고친 관리자의 사번 | (더함) |
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `upload_id` | NUMBER(19) | N | 이 줄을 넣은 올리기 · 고치기 → `new_grad_schedule_upload.id` |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호. 기본 키(지원자마다 한 조) |
+| `group_code` | VARCHAR2(30 CHAR) | N | 평가위원조 코드 |
+| `interview_order` | NUMBER(5) | N | 평가조. 조 안의 순번(1부터) |
+| `time_slot` | VARCHAR2(10 CHAR) | Y | 시간. `AM`(오전) · `PM`(오후). 저장하고 엑셀로 돌려주기만 하고 화면에는 내지 않는다(2026-11-27 사용자 지시) |
+| `created_at` | TIMESTAMP | N | 등록일. 넣은 때 |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 올리거나 고친 관리자의 사번 |
 
 - 제약: 기본 키 `applicant_number`, 유니크 (`group_code`, `interview_order`), `CHECK (time_slot IS NULL OR time_slot IN ('AM', 'PM'))`.
 - 연결: `upload_id` → `new_grad_schedule_upload.id`(외래 키). 신입 기본사항 · 평가위원조와는 글자(접수번호 · 조 코드)로 잇는다.
@@ -1314,14 +1314,14 @@ PoC와 다른 점:
 
 면접위원 한 명이 어느 조에 들었는지. 면접위원 일정 파일과 화면의 조 고치기가 채운다.
 
-| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
-|---|---|---|---|---|
-| `upload_id` | NUMBER(19) | N | 이 줄을 넣은 올리기 · 고치기 → `new_grad_schedule_upload.id` | (더함) |
-| `group_code` | VARCHAR2(30 CHAR) | N | 평가위원조 코드 | 평가위원조 |
-| `employee_number` | VARCHAR2(30 CHAR) | N | 사번 → 사내 유저 표 | 사번 |
-| `knox_id` | VARCHAR2(50 CHAR) | Y | 녹스아이디 | 녹스아이디 |
-| `created_at` | TIMESTAMP | N | 등록일. 넣은 때 | (더함) |
-| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 올리거나 고친 관리자의 사번 | (더함) |
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `upload_id` | NUMBER(19) | N | 이 줄을 넣은 올리기 · 고치기 → `new_grad_schedule_upload.id` |
+| `group_code` | VARCHAR2(30 CHAR) | N | 평가위원조 코드 |
+| `employee_number` | VARCHAR2(30 CHAR) | N | 사번 → 사내 유저 표 |
+| `knox_id` | VARCHAR2(50 CHAR) | Y | 녹스아이디 |
+| `created_at` | TIMESTAMP | N | 등록일. 넣은 때 |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 올리거나 고친 관리자의 사번 |
 
 - 제약: 기본 키 (`group_code`, `employee_number`).
 - 연결: `upload_id` → `new_grad_schedule_upload.id`(외래 키). 조 · 사내 유저 표와는 글자로 잇는다.
@@ -1356,8 +1356,8 @@ PoC와 다른 점:
 
 `experienced_applicant` 와 그 아래 다섯 표, 첨부파일 표에 함께 쓰는 것. 칸은 2026-11-26에 받은 경력 지원자 DB 구조(`docs/schema-experienced-applicant.sql`)를 따르고, 아래만 바꿨다. 규칙은 `db-rules.md` 8절이다.
 
-1. **표 이름**: `exp_` 를 `experienced_applicant_` 로 풀었다(받은 이름 `exp_applicant` → `experienced_applicant`, `exp_language_cert` → `experienced_applicant_language_certificate`).
-2. **칸 이름**: 약어를 풀었다. 받은 이름과의 대응은 표마다 "받은 이름" 열에 적었다. 지원자ID(`applicant_id`)는 공통 지원자 표를 가리키는 칸(`applicant_id`)과 헷갈리지 않게 신입과 같이 `applicant_number` 로 바꿨다.
+1. **표 이름**: 신입과 나누기 위해 `experienced_` 로 시작한다.
+2. **칸 이름**: 약어 없이 우리가 정했다. 채용 시스템이 어떤 이름 · 모양으로 주는지 아직 모르므로, 원본 항목과 칸의 짝은 받은 뒤 개발할 때 정한다(2026-12-02 사용자 결정). 지원자ID는 공통 지원자 표를 가리키는 칸(`applicant_id`)과 헷갈리지 않게 신입과 같이 `applicant_number` 로 둔다.
 3. **더한 칸**: 모든 표에 `created_at` · `created_by`(그 줄을 넣은 가져오기의 때와 누른 관리자). 가져온 기록(`experienced_applicant_import`)과는 잇지 않는다(`db-rules.md` 8절 5번). **번호 칸 `id` 는 첨부파일에만 둔다**(사전 리포트 × 첨부파일이 가리킨다. 2026-12-02 사용자 결정). 나머지 기본 키는 기본사항은 지원자ID, 다섯 표는 (지원자ID, 순번)이다. 순번이 없는 어학 · 자격은 받을 때 순번을 매긴다.
 4. **뺀 칸(블라인드)**: 성별, 국적, 병역구분, 병역기간(`db-rules.md` 8절 9번). 받아도 저장하지 않는다. 성별은 쓰는 화면이 없어 저장하지 않기로 했다(2026-12-02 사용자가 권장안대로 정함). 첨부문서의 "내용"(`content`)도 저장하지 않는다. 원본 파일을 받아 우리가 글자를 뽑는다(2026-11-27 사용자 결정).
 5. **형식**: 날짜(`DATE`) → `TIMESTAMP`(그 날 00:00, 이름은 `_at`). 받은 날짜를 그대로 두므로 끝 날짜(졸업일 · 퇴사일 · 종료일)도 받은 날 그대로다. 우리가 정하는 기간의 "끝 시각은 포함하지 않음" 규칙과 다르다. 긴 글(`TEXT`) → `CLOB`, 여부 → `VARCHAR2(1 CHAR)` `Y` · `N`, 글자 길이는 받은 구조 그대로 `VARCHAR2(n CHAR)`.
@@ -1368,84 +1368,84 @@ PoC와 다른 점:
 
 지원자당 1줄.
 
-| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
-|---|---|---|---|---|
-| `applicant_number` | VARCHAR2(20 CHAR) | N | 지원자ID. 기본 키 | `applicant_id` |
-| `name` | VARCHAR2(50 CHAR) | N | 이름 | `name` |
-| `sourcing_channel` | VARCHAR2(50 CHAR) | Y | 발굴경로(헤드헌터 · 추천 · 직접지원 등) | `sourcing_channel` |
-| `apply_department_code` | VARCHAR2(20 CHAR) | Y | 지원부서코드 | `apply_dept_code` |
-| `apply_department_name` | VARCHAR2(100 CHAR) | Y | 지원부서명 | `apply_dept_name` |
-| `recruiter_code` | VARCHAR2(20 CHAR) | Y | 채용담당자코드 | `recruiter_code` |
-| `career_type` | VARCHAR2(30 CHAR) | Y | 경력유형. 유형 코드(`applicant_type.applicant_type_code`)와 같은 값 | `career_type` |
-| `data_base_at` | TIMESTAMP | Y | 데이터기준일 | `data_base_date` |
-| `information_fingerprint` | VARCHAR2(64 CHAR) | N | 지원자 정보 지문. 기본사항 + 다섯 표의 내용을 합쳐 SHA-256으로 만든 64자 | (더함) |
-| `last_received_at` | TIMESTAMP | N | 마지막으로 받은 때(지문이 같아도 고친다) | (더함) |
-| `information_changed_at` | TIMESTAMP | Y | 지문이 마지막으로 바뀐 때. 처음 받은 뒤 바뀐 적이 없으면 NULL | (더함) |
-| `created_at` | TIMESTAMP | N | 등록일. 처음 받은 때 | (더함) |
-| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 처음 가져오기를 누른 관리자의 사번 | (더함) |
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 지원자ID. 기본 키 |
+| `name` | VARCHAR2(50 CHAR) | N | 이름 |
+| `sourcing_channel` | VARCHAR2(50 CHAR) | Y | 발굴경로(헤드헌터 · 추천 · 직접지원 등) |
+| `apply_department_code` | VARCHAR2(20 CHAR) | Y | 지원부서코드 |
+| `apply_department_name` | VARCHAR2(100 CHAR) | Y | 지원부서명 |
+| `recruiter_code` | VARCHAR2(20 CHAR) | Y | 채용담당자코드 |
+| `career_type` | VARCHAR2(30 CHAR) | Y | 경력유형. 유형 코드(`applicant_type.applicant_type_code`)와 같은 값 |
+| `data_base_at` | TIMESTAMP | Y | 데이터기준일 |
+| `information_fingerprint` | VARCHAR2(64 CHAR) | N | 지원자 정보 지문. 기본사항 + 다섯 표의 내용을 합쳐 SHA-256으로 만든 64자 |
+| `last_received_at` | TIMESTAMP | N | 마지막으로 받은 때(지문이 같아도 고친다) |
+| `information_changed_at` | TIMESTAMP | Y | 지문이 마지막으로 바뀐 때. 처음 받은 뒤 바뀐 적이 없으면 NULL |
+| `created_at` | TIMESTAMP | N | 등록일. 처음 받은 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 처음 가져오기를 누른 관리자의 사번 |
 
 - 제약: 기본 키 `applicant_number`.
-- 뺀 칸: `gender`, `nationality`, `military_status`, `military_period`(3.35의 4).
+- 뺀 칸: 성별, 국적, 병역구분, 병역기간(3.35의 4).
 - 경력유형이 비었거나 유형 표에 없는 값이면 이 줄은 넣되 공통 지원자 · 면접을 만들지 않고, 가져오기 결과에 알린다. 다음 가져오기에서 값이 맞으면 그때 만든다.
 - 지문에 넣는 내용: 블라인드 칸을 뺀 받은 칸 전부. 줄의 순서에 따라 지문이 달라지지 않게 표마다 정해진 순서(순번, 어학 · 자격은 구분 · 종류 · 언어 · 등급점수)로 줄을 늘어놓고 만든다.
 - 첨부파일은 지원자 정보 지문에 넣지 않고 파일마다 따로 견준다(3.42).
 
 ### 3.37 `experienced_applicant_education` — 경력 학력
 
-| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
-|---|---|---|---|---|
-| `applicant_number` | VARCHAR2(20 CHAR) | N | 지원자ID | `applicant_id` |
-| `sequence_number` | NUMBER(10) | N | 순번 | `seq` |
-| `education_level` | VARCHAR2(30 CHAR) | Y | 구분(학사 · 석사 · 박사 등) | `edu_level` |
-| `is_final_education` | VARCHAR2(1 CHAR) | Y | 최종학력 | `is_final_education` |
-| `is_integrated_phd` | VARCHAR2(1 CHAR) | Y | 석박사통합 | `is_integrated_phd` |
-| `school_name` | VARCHAR2(100 CHAR) | Y | 학교명 | `school_name` |
-| `school_location` | VARCHAR2(100 CHAR) | Y | 소재지 | `school_location` |
-| `major_field` | VARCHAR2(50 CHAR) | Y | 전공계열 | `major_field` |
-| `major_name` | VARCHAR2(100 CHAR) | Y | 전공 | `major_name` |
-| `admission_at` | TIMESTAMP | Y | 입학일 | `admission_date` |
-| `graduation_at` | TIMESTAMP | Y | 졸업일 | `graduation_date` |
-| `graduation_status` | VARCHAR2(20 CHAR) | Y | 졸업여부(졸업 · 수료 · 재학 · 중퇴) | `graduation_status` |
-| `advisor` | VARCHAR2(50 CHAR) | Y | 지도교수 | `advisor` |
-| `lab_name` | VARCHAR2(100 CHAR) | Y | 연구실 | `lab_name` |
-| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때 | (더함) |
-| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 그때 가져오기를 누른 관리자의 사번 | (더함) |
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 지원자ID |
+| `sequence_number` | NUMBER(10) | N | 순번 |
+| `education_level` | VARCHAR2(30 CHAR) | Y | 구분(학사 · 석사 · 박사 등) |
+| `is_final_education` | VARCHAR2(1 CHAR) | Y | 최종학력 |
+| `is_integrated_phd` | VARCHAR2(1 CHAR) | Y | 석박사통합 |
+| `school_name` | VARCHAR2(100 CHAR) | Y | 학교명 |
+| `school_location` | VARCHAR2(100 CHAR) | Y | 소재지 |
+| `major_field` | VARCHAR2(50 CHAR) | Y | 전공계열 |
+| `major_name` | VARCHAR2(100 CHAR) | Y | 전공 |
+| `admission_at` | TIMESTAMP | Y | 입학일 |
+| `graduation_at` | TIMESTAMP | Y | 졸업일 |
+| `graduation_status` | VARCHAR2(20 CHAR) | Y | 졸업여부(졸업 · 수료 · 재학 · 중퇴) |
+| `advisor` | VARCHAR2(50 CHAR) | Y | 지도교수 |
+| `lab_name` | VARCHAR2(100 CHAR) | Y | 연구실 |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 그때 가져오기를 누른 관리자의 사번 |
 
 - 제약: 기본 키 (`applicant_number`, `sequence_number`), `is_final_education` · `is_integrated_phd` 는 `IN ('Y', 'N')` 또는 NULL.
 
 ### 3.38 `experienced_applicant_work_career` — 경력 기업 경력
 
-| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
-|---|---|---|---|---|
-| `applicant_number` | VARCHAR2(20 CHAR) | N | 지원자ID | `applicant_id` |
-| `sequence_number` | NUMBER(10) | N | 순번 | `seq` |
-| `company_name` | VARCHAR2(100 CHAR) | Y | 기업명 | `company_name` |
-| `is_employed` | VARCHAR2(1 CHAR) | Y | 재직여부 | `is_employed` |
-| `join_at` | TIMESTAMP | Y | 입사일 | `join_date` |
-| `leave_at` | TIMESTAMP | Y | 퇴사일. 재직 중이면 NULL | `leave_date` |
-| `is_main_career` | VARCHAR2(1 CHAR) | Y | 대표경력 | `is_main_career` |
-| `job_title` | VARCHAR2(50 CHAR) | Y | 직책 | `job_title` |
-| `job_duty` | VARCHAR2(100 CHAR) | Y | 직무 | `job_duty` |
-| `work_country` | VARCHAR2(50 CHAR) | Y | 근무국가 | `work_country` |
-| `responsibilities` | CLOB | Y | 담당업무 | `responsibilities` |
-| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때 | (더함) |
-| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 그때 가져오기를 누른 관리자의 사번 | (더함) |
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 지원자ID |
+| `sequence_number` | NUMBER(10) | N | 순번 |
+| `company_name` | VARCHAR2(100 CHAR) | Y | 기업명 |
+| `is_employed` | VARCHAR2(1 CHAR) | Y | 재직여부 |
+| `join_at` | TIMESTAMP | Y | 입사일 |
+| `leave_at` | TIMESTAMP | Y | 퇴사일. 재직 중이면 NULL |
+| `is_main_career` | VARCHAR2(1 CHAR) | Y | 대표경력 |
+| `job_title` | VARCHAR2(50 CHAR) | Y | 직책 |
+| `job_duty` | VARCHAR2(100 CHAR) | Y | 직무 |
+| `work_country` | VARCHAR2(50 CHAR) | Y | 근무국가 |
+| `responsibilities` | CLOB | Y | 담당업무 |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 그때 가져오기를 누른 관리자의 사번 |
 
 - 제약: 기본 키 (`applicant_number`, `sequence_number`), `is_employed` · `is_main_career` 는 `IN ('Y', 'N')` 또는 NULL.
 
 ### 3.39 `experienced_applicant_research_career` — 경력 연구 경력
 
-| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
-|---|---|---|---|---|
-| `applicant_number` | VARCHAR2(20 CHAR) | N | 지원자ID | `applicant_id` |
-| `sequence_number` | NUMBER(10) | N | 순번 | `seq` |
-| `research_organization` | VARCHAR2(100 CHAR) | Y | 연구기관 | `research_org` |
-| `start_at` | TIMESTAMP | Y | 시작일 | `start_date` |
-| `end_at` | TIMESTAMP | Y | 종료일(받은 날 그대로) | `end_date` |
-| `research_title` | VARCHAR2(300 CHAR) | Y | 연구제목 | `research_title` |
-| `research_detail` | CLOB | Y | 연구내용 | `research_detail` |
-| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때 | (더함) |
-| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 그때 가져오기를 누른 관리자의 사번 | (더함) |
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 지원자ID |
+| `sequence_number` | NUMBER(10) | N | 순번 |
+| `research_organization` | VARCHAR2(100 CHAR) | Y | 연구기관 |
+| `start_at` | TIMESTAMP | Y | 시작일 |
+| `end_at` | TIMESTAMP | Y | 종료일(받은 날 그대로) |
+| `research_title` | VARCHAR2(300 CHAR) | Y | 연구제목 |
+| `research_detail` | CLOB | Y | 연구내용 |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 그때 가져오기를 누른 관리자의 사번 |
 
 - 제약: 기본 키 (`applicant_number`, `sequence_number`).
 
@@ -1453,33 +1453,32 @@ PoC와 다른 점:
 
 받은 구조에 순번이 없어 받을 때 순번을 매긴다. 받을 때마다 순서가 바뀔 수 있어 줄마다 견주지 않고, 지원자 정보 지문은 지원자 단위로 만든다.
 
-| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
-|---|---|---|---|---|
-| `applicant_number` | VARCHAR2(20 CHAR) | N | 지원자ID | `applicant_id` |
-| `sequence_number` | NUMBER(10) | N | 순번. 받은 구조에 없어 받은 목록의 순서대로 1부터 매긴다 | (더함) |
-| `category` | VARCHAR2(20 CHAR) | Y | 구분(어학 · 자격증) | `category` |
-| `certificate_name` | VARCHAR2(100 CHAR) | Y | 종류(TOEIC, OPIc 등) | `cert_name` |
-| `language` | VARCHAR2(30 CHAR) | Y | 언어 | `language` |
-| `grade_score` | VARCHAR2(30 CHAR) | Y | 등급점수(등급 · 점수 섞임. 예: 900 / IH) | `grade_score` |
-| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때 | (더함) |
-| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 그때 가져오기를 누른 관리자의 사번 | (더함) |
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 지원자ID |
+| `sequence_number` | NUMBER(10) | N | 순번. 받은 구조에 없어 받은 목록의 순서대로 1부터 매긴다 |
+| `category` | VARCHAR2(20 CHAR) | Y | 구분(어학 · 자격증) |
+| `certificate_name` | VARCHAR2(100 CHAR) | Y | 종류(TOEIC, OPIc 등) |
+| `language` | VARCHAR2(30 CHAR) | Y | 언어 |
+| `grade_score` | VARCHAR2(30 CHAR) | Y | 등급점수(등급 · 점수 섞임. 예: 900 / IH) |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 그때 가져오기를 누른 관리자의 사번 |
 
 - 제약: 기본 키 (`applicant_number`, `sequence_number`).
-- 받은 구조의 `cert_id` 는 목업이 더한 번호라 받지 않는다.
 
 ### 3.41 `experienced_applicant_activity` — 경력 활동
 
-| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
-|---|---|---|---|---|
-| `applicant_number` | VARCHAR2(20 CHAR) | N | 지원자ID | `applicant_id` |
-| `sequence_number` | NUMBER(10) | N | 순번 | `seq` |
-| `activity_type` | VARCHAR2(30 CHAR) | Y | 활동구분(면담 · 지원활동 등) | `activity_type` |
-| `activity_name` | VARCHAR2(200 CHAR) | Y | 활동명 | `activity_name` |
-| `start_at` | TIMESTAMP | Y | 활동기간 시작 | `start_date` |
-| `end_at` | TIMESTAMP | Y | 활동기간 종료(받은 날 그대로) | `end_date` |
-| `activity_detail` | CLOB | Y | 활동내용 | `activity_detail` |
-| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때 | (더함) |
-| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 그때 가져오기를 누른 관리자의 사번 | (더함) |
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 지원자ID |
+| `sequence_number` | NUMBER(10) | N | 순번 |
+| `activity_type` | VARCHAR2(30 CHAR) | Y | 활동구분(면담 · 지원활동 등) |
+| `activity_name` | VARCHAR2(200 CHAR) | Y | 활동명 |
+| `start_at` | TIMESTAMP | Y | 활동기간 시작 |
+| `end_at` | TIMESTAMP | Y | 활동기간 종료(받은 날 그대로) |
+| `activity_detail` | CLOB | Y | 활동내용 |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 그때 가져오기를 누른 관리자의 사번 |
 
 - 제약: 기본 키 (`applicant_number`, `sequence_number`).
 
@@ -1487,30 +1486,30 @@ PoC와 다른 점:
 
 첨부파일 하나. 원본 파일은 서버의 파일 저장소에 두고, 여기에는 원본 정보와 **마지막 추출 결과**만 둔다(`db-rules.md` 8절 6 · 7번).
 
-| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
-|---|---|---|---|---|
-| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 | (더함) |
-| `applicant_number` | VARCHAR2(20 CHAR) | N | 지원자ID | `applicant_id` |
-| `sequence_number` | NUMBER(10) | N | 순번 | `seq` |
-| `document_type` | VARCHAR2(30 CHAR) | Y | 문서유형(이력서 · 경력기술서 · 포트폴리오 등) | `doc_type` |
-| `file_name` | VARCHAR2(255 CHAR) | N | 파일명 | `file_name` |
-| `file_size` | NUMBER(19) | Y | 파일크기(byte) | `file_size` |
-| `file_kind` | VARCHAR2(20 CHAR) | N | 원본 형식. `WORD` · `PPT` · `PDF` · `IMAGE` · `OTHER`(파일 이름의 확장자로 정한다) | (더함) |
-| `file_fingerprint` | VARCHAR2(64 CHAR) | N | 파일 지문. 원본 파일 내용의 SHA-256 64자 | (더함) |
-| `storage_path` | VARCHAR2(500 CHAR) | N | 파일 저장소 안의 원본 위치 | (더함) |
-| `extraction_status` | VARCHAR2(20 CHAR) | N | 추출 결과. `RUNNING`(추출 중) · `OK`(정상) · `LOW`(글자 적음) · `FAILED`(실패) | (더함) |
-| `extraction_method` | VARCHAR2(10 CHAR) | Y | 추출 방법. `TEXT`(텍스트 추출) · `OCR`. 추출을 시작하기 전에는 NULL | (더함) |
-| `extracted_character_count` | NUMBER(10) | Y | 뽑힌 글자 수 | (더함) |
-| `extracted_text` | CLOB | Y | 뽑힌 글. 사람이 고치지 않는다(2026-11-27 사용자 결정) | (더함) |
-| `extraction_failure_reason` | VARCHAR2(1000 CHAR) | Y | 실패 · 글자 적음의 까닭 | (더함) |
-| `extraction_round` | NUMBER(5) | N | 추출 회차. 처음 1, 다시 추출할 때마다 1씩 늘린다 | (더함) |
-| `extracted_at` | TIMESTAMP | Y | 마지막 추출이 끝난 때 | (더함) |
-| `extracted_by` | VARCHAR2(30 CHAR) | Y | 다시 추출을 누른 관리자의 사번. 가져오기에서 저절로 추출했으면 NULL | (더함) |
-| `created_at` | TIMESTAMP | N | 등록일. 처음 받은 때 | (더함) |
-| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 처음 가져오기를 누른 관리자의 사번 | (더함) |
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 지원자ID |
+| `sequence_number` | NUMBER(10) | N | 순번 |
+| `document_type` | VARCHAR2(30 CHAR) | Y | 문서유형(이력서 · 경력기술서 · 포트폴리오 등) |
+| `file_name` | VARCHAR2(255 CHAR) | N | 파일명 |
+| `file_size` | NUMBER(19) | Y | 파일크기(byte) |
+| `file_kind` | VARCHAR2(20 CHAR) | N | 원본 형식. `WORD` · `PPT` · `PDF` · `IMAGE` · `OTHER`(파일 이름의 확장자로 정한다) |
+| `file_fingerprint` | VARCHAR2(64 CHAR) | N | 파일 지문. 원본 파일 내용의 SHA-256 64자 |
+| `storage_path` | VARCHAR2(500 CHAR) | N | 파일 저장소 안의 원본 위치 |
+| `extraction_status` | VARCHAR2(20 CHAR) | N | 추출 결과. `RUNNING`(추출 중) · `OK`(정상) · `LOW`(글자 적음) · `FAILED`(실패) |
+| `extraction_method` | VARCHAR2(10 CHAR) | Y | 추출 방법. `TEXT`(텍스트 추출) · `OCR`. 추출을 시작하기 전에는 NULL |
+| `extracted_character_count` | NUMBER(10) | Y | 뽑힌 글자 수 |
+| `extracted_text` | CLOB | Y | 뽑힌 글. 사람이 고치지 않는다(2026-11-27 사용자 결정) |
+| `extraction_failure_reason` | VARCHAR2(1000 CHAR) | Y | 실패 · 글자 적음의 까닭 |
+| `extraction_round` | NUMBER(5) | N | 추출 회차. 처음 1, 다시 추출할 때마다 1씩 늘린다 |
+| `extracted_at` | TIMESTAMP | Y | 마지막 추출이 끝난 때 |
+| `extracted_by` | VARCHAR2(30 CHAR) | Y | 다시 추출을 누른 관리자의 사번. 가져오기에서 저절로 추출했으면 NULL |
+| `created_at` | TIMESTAMP | N | 등록일. 처음 받은 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 처음 가져오기를 누른 관리자의 사번 |
 
 - 제약: 기본 키 `id`, 유니크 (`applicant_number`, `sequence_number`), `file_kind IN (위 다섯 값)`, `extraction_status IN (위 네 값)`, `extraction_method IS NULL OR extraction_method IN ('TEXT', 'OCR')`, `CHECK (extraction_round >= 1)`.
-- 뺀 칸: `content`(3.35의 4).
+- 뺀 칸: 첨부문서의 내용(3.35의 4).
 - **원본 파일은 DB에 넣지 않는다.** 저장소의 종류(서버 디스크 · 사내 파일 서버 등)는 개발 환경에서 정한다. `storage_path` 는 그 저장소 안의 위치다.
 - **가져올 때**(`db-rules.md` 8절 4번)
   - 새 파일: 줄을 넣고 추출한다(회차 1).
@@ -1576,19 +1575,19 @@ PoC와 다른 점:
 
 채용 시스템이 준 면접 한 건. 지원자 정보를 가져올 때 함께 들어오고 화면에서는 보기만 한다(`db-rules.md` 10절). 공통 표(면접의 면접일, 면접 × 면접위원)는 이 표에서 채운다.
 
-| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
-|---|---|---|---|---|
-| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 | (더함) |
-| `schedule_number` | VARCHAR2(30 CHAR) | N | 면접ID. 겹치지 않는다 | `interview_id` |
-| `applicant_number` | VARCHAR2(20 CHAR) | N | 지원자ID | `applicant_id` |
-| `interview_kind_code` | VARCHAR2(30 CHAR) | N | 면접 종류 코드 | `interview_type` |
-| `start_at` | TIMESTAMP | N | 시작 시각(면접일 포함) | `interview_date` + `start_time` |
-| `end_at` | TIMESTAMP | Y | 끝 시각(이 시각은 포함하지 않음) | `interview_date` + `end_time` |
-| `place_name` | VARCHAR2(100 CHAR) | Y | 장소 | `room_name` |
-| `interview_id` | NUMBER(19) | Y | 맞춘 면접 줄 → `interview.id`. 맞추지 못했으면 NULL | (더함) |
-| `match_status` | VARCHAR2(20 CHAR) | N | 면접 줄과 맞춘 결과(아래 값) | (더함) |
-| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때 | (더함) |
-| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 그때 가져오기를 누른 관리자의 사번 | (더함) |
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 |
+| `schedule_number` | VARCHAR2(30 CHAR) | N | 면접ID. 겹치지 않는다 |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 지원자ID |
+| `interview_kind_code` | VARCHAR2(30 CHAR) | N | 면접 종류 코드 |
+| `start_at` | TIMESTAMP | N | 시작 시각(면접일 포함) |
+| `end_at` | TIMESTAMP | Y | 끝 시각(이 시각은 포함하지 않음) |
+| `place_name` | VARCHAR2(100 CHAR) | Y | 장소 |
+| `interview_id` | NUMBER(19) | Y | 맞춘 면접 줄 → `interview.id`. 맞추지 못했으면 NULL |
+| `match_status` | VARCHAR2(20 CHAR) | N | 면접 줄과 맞춘 결과(아래 값) |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 그때 가져오기를 누른 관리자의 사번 |
 
 `match_status` 값(`db-rules.md` 10절 3번):
 
@@ -1611,18 +1610,18 @@ PoC와 다른 점:
 
 경력 면접 한 건에 들어가는 면접위원 한 명.
 
-| 칸 | 형식 | NULL | 뜻 | 받은 이름 |
-|---|---|---|---|---|
-| `schedule_id` | NUMBER(19) | N | 어느 일정인가 → `experienced_interview_schedule.id` | (더함) |
-| `employee_number` | VARCHAR2(30 CHAR) | N | 사번 → 사내 유저 표 | `employee_no` |
-| `knox_id` | VARCHAR2(50 CHAR) | Y | 녹스아이디 | `knox_id` |
-| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때 | (더함) |
-| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 그때 가져오기를 누른 관리자의 사번 | (더함) |
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `schedule_id` | NUMBER(19) | N | 어느 일정인가 → `experienced_interview_schedule.id` |
+| `employee_number` | VARCHAR2(30 CHAR) | N | 사번 → 사내 유저 표 |
+| `knox_id` | VARCHAR2(50 CHAR) | Y | 녹스아이디 |
+| `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 그때 가져오기를 누른 관리자의 사번 |
 
 - 제약: 기본 키 (`schedule_id`, `employee_number`).
 - 연결: `schedule_id` → `experienced_interview_schedule.id`(외래 키). 사내 유저 표로는 걸지 않는다.
 - 찾기용 인덱스: `employee_number`.
-- 받은 이름 · 부서명은 저장하지 않는다. 사내 유저 표에서 읽는다.
+- 면접위원의 이름 · 부서명은 저장하지 않는다. 사내 유저 표에서 읽는다.
 - 다시 가져올 때 그 일정의 줄을 지우고 새로 넣는다.
 
 ### 3.47 지원자 · 면접 · 질문 · 일정에서 PoC와 다른 점
