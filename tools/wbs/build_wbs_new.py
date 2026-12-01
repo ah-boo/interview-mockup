@@ -18,11 +18,17 @@ HTML = os.path.join(ROOT, "docs", "wbs-new-build-summary.html")
 LAYERS = ["준비", "화면", "서버", "AI", "연동", "확인"]
 EFFECTS = ["많이", "보통", "적게"]
 ZONES = ["A", "B", "C", "함께"]
-PLACES = ["로컬", "로컬 · 사내망", "개발 서버"]
-WEEKS = ["5", "6", "7", "8", "9", "10", "11"]
-WLABEL = {"5": "11/30~12/4", "6": "12/7~11", "7": "12/14~18", "8": "12/21~24", "9": "12/28~31", "10": "1/4~8", "11": "1/11~15"}
-DAYS = {"5": 5, "6": 5, "7": 5, "8": 4, "9": 4, "10": 5, "11": 5}
-DEV = {"10", "11"}
+PLACES = ["사내 로컬", "개발 서버"]
+# 10주 차는 둘로 나눈다(2026-12-01 사용자 결정: 개발 서버로 옮기기 시작 1/6).
+# 10a = 1/4 ~ 5(사내 로컬 개발을 이어 감), 10b = 1/6 ~ 8(개발 서버)
+WEEKS = ["5", "6", "7", "8", "9", "10a", "10b", "11"]
+WNAME = {w: w.rstrip("ab") for w in WEEKS}
+ORDER = {w: i for i, w in enumerate(WEEKS)}
+WLABEL = {"5": "11/30~12/4", "6": "12/7~11", "7": "12/14~18", "8": "12/21~24", "9": "12/28~31", "10a": "1/4~5", "10b": "1/6~8", "11": "1/11~15"}
+DAYS = {"5": 5, "6": 5, "7": 5, "8": 4, "9": 4, "10a": 2, "10b": 3, "11": 5}
+DEV = {"10b", "11"}
+LOCAL_NAME = "사내 로컬 개발 (11/30 ~ 1/5)"
+DEV_NAME = "개발 서버 (1/6 ~ 1/15)"
 PEOPLE = 3
 ZNAME = {"A": "A 공통 · 설정 · 운영", "B": "B 신입 · AI 생성", "C": "C 경력 · 면접 방"}
 EFFECT_MEAN = {
@@ -53,12 +59,12 @@ def parse():
             assert week in WEEKS, (i, week, "작업 하나는 한 주에만 둔다")
             tasks.append(dict(id=i, name=name, layer=layer, eff=eff, days=float(days), week=week,
                               zone=zone, place=place, ref=ref, pre=pre))
-    ws = {k["id"]: int(k["week"]) for k in tasks}
+    ws = {k["id"]: ORDER[k["week"]] for k in tasks}
     for k in tasks:
         for p in re.findall(r"\d+\.\d+\.\d+", k["pre"]):
             assert p in ws, (k["id"], "없는 작업을 먼저로 가리킴", p)
             if ws[p] > ws[k["id"]]:
-                print("주의: %s(%s주)가 먼저 끝나야 할 %s(%s주)보다 앞에 있다" % (k["id"], k["week"], p, ws[p]))
+                print("주의: %s(%s)가 먼저 끝나야 할 %s보다 앞에 있다" % (k["id"], WLABEL[k["week"]], p))
     return groups, features, tasks
 
 
@@ -73,7 +79,7 @@ def feat(tid):
 def loads(tasks):
     zw, gw = defaultdict(float), defaultdict(float)
     for k in tasks:
-        ws = week_list(k["week"])
+        ws = [k["week"]]
         for w in ws:
             s = k["days"] / len(ws)
             gw[(grp(k["id"]), w)] += s
@@ -103,11 +109,11 @@ def md(groups, features, tasks):
     L.append("| | 넣은 일 | 쓸 수 있는 날(3명) | 남음(+) · 넘침(-) |")
     L.append("|---|---|---|---|")
     L.append("| 전체 | %s | %d | %s |" % (f1(n["total"]), n["cap_dec"] + n["cap_jan"], f1(n["cap_dec"] + n["cap_jan"] - n["total"])))
-    L.append("| 12월 로컬 개발 (5 ~ 9주) | %s | %d | **%s** |" % (f1(n["dec"]), n["cap_dec"], f1(n["cap_dec"] - n["dec"])))
-    L.append("| 1월 개발 서버 (10 ~ 11주) | %s | %d | %s |" % (f1(n["jan"]), n["cap_jan"], f1(n["cap_jan"] - n["jan"])))
+    L.append("| " + LOCAL_NAME + " | %s | %d | **%s** |" % (f1(n["dec"]), n["cap_dec"], f1(n["cap_dec"] - n["dec"])))
+    L.append("| " + DEV_NAME + " | %s | %d | %s |" % (f1(n["jan"]), n["cap_jan"], f1(n["cap_jan"] - n["jan"])))
     L.append("")
     L.append("### 묶음별 · 주 차별 (일)\n")
-    L.append("| 묶음 | " + " | ".join("%s주<br>%s" % (w, WLABEL[w]) for w in WEEKS) + " | 합 |")
+    L.append("| 묶음 | " + " | ".join("%s주<br>%s" % (WNAME[w], WLABEL[w]) for w in WEEKS) + " | 합 |")
     L.append("|---|" + "---|" * (len(WEEKS) + 1))
     for g in groups:
         cells = [f1(n["gw"][(g["id"], w)]) if n["gw"][(g["id"], w)] > 0.04 else "" for w in WEEKS]
@@ -120,7 +126,7 @@ def md(groups, features, tasks):
     L.append("| **주별 합 / 쓸 수 있는 날** | %s | %s |" % (" | ".join(row), f1(n["total"])))
     L.append("")
     L.append("### 구역별 · 주 차별 (일, 한 사람이 하루 1일)\n")
-    L.append("| 구역 | " + " | ".join("%s주 (%d일)" % (w, DAYS[w]) for w in WEEKS) + " | 12월 | 1월 |")
+    L.append("| 구역 | " + " | ".join("%s주 %s (%d일)" % (WNAME[w], WLABEL[w], DAYS[w]) for w in WEEKS) + " | 사내 로컬 | 개발 서버 |")
     L.append("|---|" + "---|" * (len(WEEKS) + 2))
     for z in "ABC":
         cells = []
@@ -147,7 +153,7 @@ def md(groups, features, tasks):
         L.append("| %s | %d | %s |" % (l, len(ts), f1(sum(k["days"] for k in ts))))
     L.append("")
     L.append("## 3. 기능별 작업\n")
-    L.append("칸: **층** = 준비 / 화면 / 서버 / AI / 연동 / 확인 · **AI** = 바이브코딩이 줄여 주는 정도 · **일** = 한 사람 날 수(지시 · 검토 · 테스트 포함) · **주** = 주 차와 날짜(작업 하나는 한 주에만 둔다) · **어디서** = 로컬 / 로컬 · 사내망 / 개발 서버. 근거(명세 절) · 먼저 끝나야 하는 것 · 구역은 엑셀에 있다.\n")
+    L.append("칸: **층** = 준비 / 화면 / 서버 / AI / 연동 / 확인 · **AI** = 바이브코딩이 줄여 주는 정도 · **일** = 한 사람 날 수(지시 · 검토 · 테스트 포함) · **주** = 주 차와 날짜(작업 하나는 한 주에만 둔다) · **어디서** = 사내 로컬 / 개발 서버. 근거(명세 절) · 먼저 끝나야 하는 것 · 구역은 엑셀에 있다.\n")
     for g in groups:
         gt = [k for k in tasks if grp(k["id"]) == g["id"]]
         L.append("### %s. %s (%s일)\n" % (g["id"], g["name"], f1(sum(k["days"] for k in gt))))
@@ -159,7 +165,7 @@ def md(groups, features, tasks):
             ft = [k for k in tasks if feat(k["id"]) == f["id"]]
             L.append("| **%s** | **%s** | | | **%s** | | |" % (f["id"], f["name"], f1(sum(k["days"] for k in ft))))
             for k in ft:
-                L.append("| %s | %s | %s | %s | %s | %s주 · %s | %s |" % (k["id"], k["name"], k["layer"], k["eff"], f1(k["days"]), k["week"], WLABEL[k["week"]], k["place"]))
+                L.append("| %s | %s | %s | %s | %s | %s주 · %s | %s |" % (k["id"], k["name"], k["layer"], k["eff"], f1(k["days"]), WNAME[k["week"]], WLABEL[k["week"]], k["place"]))
         L.append("")
     return "\n".join(L)
 
@@ -181,7 +187,7 @@ def xlsx(groups, features, tasks, path):
     fname = {f["id"]: f["name"] for f in features}
     for k in tasks:
         ws.append([k["id"], "%s. %s" % (grp(k["id"]), gname[grp(k["id"])]), "%s %s" % (feat(k["id"]), fname[feat(k["id"])]),
-                   k["name"], k["layer"], k["eff"], k["days"], int(k["week"]), WLABEL[k["week"]], k["zone"], k["place"], k["ref"], k["pre"], "", "할 일", ""])
+                   k["name"], k["layer"], k["eff"], k["days"], int(WNAME[k["week"]]), WLABEL[k["week"]], k["zone"], k["place"], k["ref"], k["pre"], "", "할 일", ""])
     thin = Side(style="thin", color="DDDDDD")
     for row in ws.iter_rows(min_row=2):
         for c in row:
@@ -196,14 +202,14 @@ def xlsx(groups, features, tasks, path):
 
     n = numbers(tasks)
     w2 = wb.create_sheet("주별 짐")
-    w2.append(["구역"] + ["%s주 (%s, %d일)" % (w, WLABEL[w], DAYS[w]) for w in WEEKS] + ["12월", "1월"])
+    w2.append(["구역"] + ["%s주 (%s, %d일)" % (WNAME[w], WLABEL[w], DAYS[w]) for w in WEEKS] + ["사내 로컬", "개발 서버"])
     for z in "ABC":
         w2.append([ZNAME[z]] + [round(n["zw"][(z, w)], 1) for w in WEEKS] +
                   [round(sum(n["zw"][(z, w)] for w in WEEKS if w not in DEV), 1), round(sum(n["zw"][(z, w)] for w in DEV), 1)])
     w2.append(["합 / 쓸 수 있는 날"] + ["%s / %d" % (f1(n["wk"][w]), PEOPLE * DAYS[w]) for w in WEEKS] +
               ["%s / %d" % (f1(n["dec"]), n["cap_dec"]), "%s / %d" % (f1(n["jan"]), n["cap_jan"])])
     w2.append([])
-    w2.append(["묶음"] + ["%s주" % w for w in WEEKS] + ["합"])
+    w2.append(["묶음"] + ["%s주 %s" % (WNAME[w], WLABEL[w]) for w in WEEKS] + ["합"])
     for g in groups:
         w2.append(["%s. %s" % (g["id"], g["name"])] + [round(n["gw"][(g["id"], w)], 1) for w in WEEKS] +
                   [round(sum(n["gw"][(g["id"], w)] for w in WEEKS), 1)])
@@ -214,16 +220,16 @@ def xlsx(groups, features, tasks, path):
 
 
 SUMMARY = {
-    "0": ("저장소 셋 뼈대, AI 규칙 파일, API 명세 확정, DB 설계, 가짜 사내 시스템.", "이게 잘돼야 뒤의 '많이' 작업이 빨라진다. 셋이 함께 한다."),
-    "1": ("로그인 · 서버 권한 검사 · 사용자와 권한 · 면접위원 권한 · 시스템 상태 · 기록.", "사내 SSO는 1월 개발 서버에서 붙인다."),
+    "0": ("저장소 셋 뼈대, AI 규칙 파일, API 명세 확정, DB 설계, 사내 시스템 연결 틀.", "이게 잘돼야 뒤의 '많이' 작업이 빨라진다. 셋이 함께 한다."),
+    "1": ("로그인 · 서버 권한 검사 · 사용자와 권한 · 면접위원 권한 · 시스템 상태 · 기록.", "사내 SSO도 12월에 사내 로컬에서 붙인다."),
     "2": ("유형 · 면접 종류 · 질문 유형 · 꼬리 질문 설정 · 리포트 항목 · 페르소나 · 질문 은행.", "LLM을 부르는 꼬리 질문 테스트만 ③으로 뺐다."),
     "3": ("엑셀 8종 · 일정 2종 올리기, 조 고치기, 보기 셋.", "받은 DB 구조로 5주 차부터 시작한다."),
-    "4": ("채용 시스템 샘플로 가져오기, 첨부파일 글자 추출 · OCR, 관리자 화면.", "실제 채용 시스템 연결은 1월."),
-    "5": ("면접 방 WebSocket · 마이크 한 단말 · 이어 받기 · 화면.", "받아 적기 · 추천 자리는 가짜 응답으로 채운다."),
+    "4": ("채용 시스템에서 가져오기(샘플로 시작해 12/11 연동 정보를 받으면 실제로),", "첨부파일 글자 추출 · OCR, 관리자 화면."),
+    "5": ("면접 방 WebSocket · 마이크 한 단말 · 이어 받기 · 화면.", "받아 적기 · 추천은 ③에서 채운다."),
     "6": ("사내 LLM 연결, 질문 하나를 끝까지 만들어 보기, Knox 미팅 소리 받기 시험.", "①과 함께 4일. 위험을 12월 초에 확인한다."),
     "7": ("신입 · 경력 사전 리포트와 질문, 야간 작업 · 잠금, 꼬리 질문 테스트,", "면접위원 화면과 내 질문 다시 만들기, 엑셀 내려받기."),
-    "8": ("Knox 소리 확인 · 받아 적기 · 말한 사람 구분 · 꼬리 질문 추천(3초),", "AI 리포트(점수 없음) · 다시 시도 · 메일."),
-    "9": ("12월 말 로컬 통합 확인, Oracle · Redis · 배포 · SSO · 채용 시스템 · Knox 메일 · KMS,", "보안 · 정책 · 품질 · 부하 · 장애 확인, 1/13 보고."),
+    "8": ("Knox 소리 확인 · 받아 적기 · 말한 사람 구분 · 꼬리 질문 추천(3초),", "AI 리포트(점수 없음) · 다시 시도 · Knox 메일."),
+    "9": ("1/4 ~ 5 실제 사내 시스템으로 통합 확인, 1/6부터 Oracle · Redis · 배포 · SSO 주소 등록 · KMS,", "보안 · 정책 · 품질 · 부하 · 장애 확인, 1/13 보고."),
 }
 
 
@@ -245,7 +251,8 @@ def summary_html(groups, tasks, out):
     cards = ""
     for g in groups:
         gt = [k for k in tasks if grp(k["id"]) == g["id"]]
-        ws = sorted({int(w) for k in gt for w in week_list(k["week"])})
+        ws = sorted({ORDER[k["week"]] for k in gt})
+        ws = [int(WNAME[WEEKS[ws[0]]]), int(WNAME[WEEKS[ws[-1]]])]
         a, b = SUMMARY[g["id"]]
         cards += "<div class='card'><div class='ch'><b>%s. %s</b><span>%s일 · %d~%d주</span></div><p>%s<br>%s</p></div>" % (
             g["id"], html.escape(g["name"]), f1(sum(k["days"] for k in gt)), ws[0], ws[-1], a, b)
@@ -263,7 +270,7 @@ table{{border-collapse:collapse;width:100%}}
 .gantt th,.gantt td{{border-bottom:1px solid #eef0f3;padding:6px 4px;font-size:13px}}
 .gantt thead th{{font-weight:600;color:#555;text-align:center;font-size:12.5px}}
 .pd{{background:#eaf0ff;color:#2f5bd3}} .pj{{background:#fff1e3;color:#b8620c}}
-.gn{{text-align:left;width:290px;font-weight:600}} .c{{text-align:center;width:88px}} .tot{{text-align:right;width:50px;font-weight:600}}
+.gn{{text-align:left;width:290px;font-weight:600}} .c{{text-align:center;width:80px}} .tot{{text-align:right;width:50px;font-weight:600}}
 .bar{{display:inline-block;min-width:44px;border-radius:4px;padding:2px 0;font-size:12.5px}}
 .d1{{background:#e6edff}}.d2{{background:#c7d6ff}}.d3{{background:#9db6fb}}.d4{{background:#6f92f0;color:#fff}}
 .j1{{background:#ffefdf}}.j2{{background:#ffd9b0}}.j3{{background:#ffbd7a}}.j4{{background:#f0953a;color:#fff}}
@@ -279,25 +286,25 @@ ol.dec{{margin:0;padding-left:20px}} ol.dec li{{margin:6px 0;font-size:14px;line
 .card p{{margin:6px 0 0;font-size:13px;color:#444;line-height:1.55}}
 </style></head><body><div class="pg">
 <h1>DSInterview 기능별 WBS — 새로 개발 · 바이브코딩 전제</h1>
-<div class="sub">AI 코딩 도구가 코드를 만들고 사람은 지시 · 검토 · 확인 · 12월 말까지 로컬 개발 → 1월 4일부터 개발 서버 → 1월 15일 1단계 완료 · 3명 기준</div>
+<div class="sub">AI 코딩 도구가 코드를 만들고 사람은 지시 · 검토 · 확인 · 1월 5일까지 사내 로컬에서 실제 사내 시스템으로 개발 → 1월 6일부터 개발 서버 → 1월 15일 1단계 완료 · 3명 기준</div>
 <div class="kpis">
 <div class="k"><div class="l">일 전체 ({len(tasks)}개 작업)</div><div class="v">{f1(n['total'])}일</div><div class="s">쓸 수 있는 날 {n['cap_dec'] + n['cap_jan']}일 (3명 × 33일)</div></div>
-<div class="k bad"><div class="l">12월 로컬 개발 (5~9주)</div><div class="v">{f1(n['dec'])} / {n['cap_dec']}일</div><div class="s">약 {over:.0f}일 넘침</div></div>
-<div class="k"><div class="l">1월 개발 서버 (10~11주)</div><div class="v">{f1(n['jan'])} / {n['cap_jan']}일</div><div class="s">약 {n['cap_jan'] - n['jan']:.0f}일 남음</div></div>
+<div class="k bad"><div class="l">{LOCAL_NAME}</div><div class="v">{f1(n['dec'])} / {n['cap_dec']}일</div><div class="s">약 {over:.0f}일 넘침</div></div>
+<div class="k"><div class="l">{DEV_NAME}</div><div class="v">{f1(n['jan'])} / {n['cap_jan']}일</div><div class="s">약 {n['cap_jan'] - n['jan']:.0f}일 남음</div></div>
 </div>
 <h2>언제 무엇을 만드나 (칸 안 숫자 = 그 주에 드는 날 수)</h2>
 <table class="gantt"><thead>
-<tr><th></th><th colspan="5" class="pd">12월 · 로컬 개발</th><th colspan="2" class="pj">1월 · 개발 서버</th><th></th></tr>
-<tr><th></th>{''.join('<th>%s주<br><span style="font-weight:400;color:#888">%s</span></th>' % (w, WLABEL[w]) for w in WEEKS)}<th>합</th></tr>
+<tr><th></th><th colspan="6" class="pd">사내 로컬 개발 (~1/5)</th><th colspan="2" class="pj">개발 서버 (1/6~)</th><th></th></tr>
+<tr><th></th>{''.join('<th>%s주<br><span style="font-weight:400;color:#888">%s</span></th>' % (WNAME[w], WLABEL[w]) for w in WEEKS)}<th>합</th></tr>
 </thead><tbody>{rows}<tr class="load"><th>주별 합 / 쓸 수 있는 날</th>{load}<td></td></tr></tbody></table>
-<div class="note">빨간 숫자 = 그 주에 3명이 할 수 있는 날보다 일이 많다. 8 · 9주는 연휴로 4일씩이다.</div>
+<div class="note">빨간 숫자 = 그 주에 3명이 할 수 있는 날보다 일이 많다. 8 · 9주는 연휴로 4일씩, 10주는 1/4 ~ 5(사내 로컬 2일)와 1/6 ~ 8(개발 서버 3일)로 나눴다.</div>
 <h2>바이브코딩이 줄여 주는 정도</h2>
 <div class="effs">{eff}</div>
 <h2>정해 주실 것</h2>
 <ol class="dec">
-<li><b>12월에 넘치는 약 {over:.0f}일을 어떻게 할까요?</b> <span class="why">— 권장: 5주 차 끝(12/4)에 화면 2개 · API 2묶음으로 실제 속도를 재고 다시 잡는다. 그래도 넘치면 면접 방 품질 다듬기를 2단계(경력 오픈 준비)로.</span></li>
-<li><b>12월 로컬 PC에서 AI 코딩 도구와 사내 LLM · Whisper를 같이 쓸 수 있나요?</b> <span class="why">— 이 계획 전체의 전제. 안 되면 일정이 크게 늘어난다.</span></li>
-<li><b>개발 서버를 1월 4일에 바로 쓸 수 있나요?</b> <span class="why">— 늦어지면 1월 확인 기간이 줄어든다.</span></li>
+<li><b>사내 로컬 개발 기간(~1/5)에 넘치는 약 {over:.0f}일을 어떻게 할까요?</b> <span class="why">— 권장: 12/4에 화면 2개 · API 2묶음으로 바이브코딩 속도를 재고 다시 잡는다. 그래도 넘치면 면접 방 품질 다듬기를 2단계로.</span></li>
+<li><b>사내 로컬 PC에서 AI 코딩 도구를 쓸 수 있나요?</b> <span class="why">— 바이브코딩 전제. 사내 시스템 연동은 사내 로컬에서 된다(12/1 확인).</span></li>
+<li><b>개발 서버를 1월 6일에 바로 쓸 수 있나요?</b> <span class="why">— 늦어지면 개발 서버 확인 기간(8일)이 줄어든다.</span></li>
 </ol>
 <h2>묶음별로 무엇을 만드나</h2>
 <div class="cards">{cards}</div>
@@ -315,7 +322,7 @@ def main():
     xlsx(groups, features, tasks, XLSX)
     summary_html(groups, tasks, sys.argv[1] if len(sys.argv) > 1 else HTML)
     n = numbers(tasks)
-    print("작업 %d개, %s일 / 12월 %s(%d) / 1월 %s(%d)" % (len(tasks), f1(n["total"]), f1(n["dec"]), n["cap_dec"], f1(n["jan"]), n["cap_jan"]))
+    print("작업 %d개, %s일 / 사내 로컬 %s(%d) / 개발 서버 %s(%d)" % (len(tasks), f1(n["total"]), f1(n["dec"]), n["cap_dec"], f1(n["jan"]), n["cap_jan"]))
 
 
 if __name__ == "__main__":
