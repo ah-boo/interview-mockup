@@ -31,18 +31,19 @@
 
 ### 1.2 에이전트 설정
 
-| 엔티티 | 뜻 | 한 줄 |
-|---|---|---|
-| `applicant_type` | 유형 | 유형 하나(공채 · 인턴 · 장학생 · 신입박사 · 기업경력 · 기업경력+박사 · 기업경력+석사). 구분(신입 · 경력)을 칸으로 가진다 |
-| `interview_kind` | 면접 종류 = 에이전트 | 유형 아래 면접 종류 하나(= 에이전트 하나) |
-| `question_type` | 질문 유형 | 에이전트의 질문 유형 하나 |
-| `question_type_condition` | 대상 조건 | 질문 유형의 조건 하나(참고할 지원자 정보 한 묶음) |
-| `question_generation_setting` | 질문 준비 설정 | 에이전트마다 한 줄(질문 수 · 예상 꼬리 질문 수 · 기본 페르소나) |
-| `follow_up_setting` | 꼬리 질문 추천 설정 | 에이전트마다 한 줄 |
-| `report_setting` | 리포트 작성 설정 | 에이전트마다 한 줄(넣을 내용 · 지침) |
-| `report_item` | 리포트 항목 | 에이전트의 리포트 항목 하나 |
-| `persona` | 페르소나 | 페르소나 하나. 모든 에이전트가 같이 쓴다 |
-| `question_bank` | 질문 은행 | 질문 하나 |
+2026-12-01 사용자가 정한 7표(번호는 사용자가 말한 순서). 대상 조건(PoC `IV_QTYPE_CONDITION`)은 개발에서 뺀다(2026-12-01 사용자 결정). 그래서 대상 조건 표와 질문 유형의 조건 방식(AND/OR) 칸을 두지 않는다.
+
+| # | 엔티티 | 뜻 | 한 줄 | 연결 |
+|---|---|---|---|---|
+| 1 | `applicant_type` | 유형 | 유형 하나(신입: 공채 · 인턴 · 장학생, 경력: 신입박사 · 기업경력 · 기업경력+박사 · 기업경력+석사). 구분(신입 · 경력)을 칸으로 가진다 | - |
+| 2 | `interview_kind` | 면접 종류 = 에이전트 | 유형 아래 면접 종류 하나(= 에이전트 하나) | 유형 |
+| 3 | `question_generation_setting` | 질문 준비 | 면접 종류마다 한 줄(최대 질문 수 · 질문마다 예상 꼬리 질문 수 · 기본 페르소나 · 공통 금지 질문 등 질문 생성에 필요한 값) | 면접 종류 |
+| 4 | `question_type` | 질문 유형 | 질문 유형 하나 | 질문 준비 |
+| 5 | `follow_up_setting` | 꼬리 질문 추천 | 면접 종류마다 한 줄 | 면접 종류 |
+| 6 | `report_setting` | 리포트 작성 | 면접 종류마다 한 줄(넣을 내용 · 지침) | 면접 종류 |
+| 7 | `report_item` | 리포트 항목 | 리포트 항목 하나 | 리포트 작성 |
+
+페르소나(`persona`)와 질문 은행(`question_bank`)은 에이전트 메뉴 밖(페르소나 메뉴, 시스템 관리 > 질문 은행)이라 1.10으로 옮겼다.
 
 ### 1.3 신입 원본 ✔
 
@@ -124,11 +125,13 @@
 | `ai_job` | AI 작업 | 작업 하나(종류 · 상태 · 시도 횟수 · 다음 시도 · 만들지 않는 까닭) |
 | `mail_delivery` | 메일 보내기 | 면접위원 한 명에게 보내는 메일 하나 |
 
-### 1.10 공통
+### 1.10 공통 · 다른 메뉴
 
 | 엔티티 | 뜻 | 한 줄 |
 |---|---|---|
-| `system_setting` | 시스템 설정 | 설정 하나(저녁 자동 생성 시간대 · 동시에 도는 수 · 공통 금지 질문 등) |
+| `persona` | 페르소나(페르소나 메뉴) | 페르소나 하나. 모든 에이전트가 같이 쓴다 |
+| `question_bank` | 질문 은행(시스템 관리 > 질문 은행) | 질문 하나. 면접 종류를 가리킨다 |
+| `system_setting` | 시스템 설정 | 설정 하나(저녁 자동 생성 시간대 · 동시에 도는 수 등) |
 
 ### 1.11 정할 것
 
@@ -146,6 +149,7 @@
 | PoC 표 | 까닭 |
 |---|---|
 | `IV_EVAL_CRITERION` · `IV_EVALUATION` · `IV_AI_EVALUATION` | 회의에서 평가 기능을 뺐다(D6) |
+| `IV_QTYPE_CONDITION` | 대상 조건. 개발에서 뺀다(2026-12-01 사용자 결정) |
 | `IV_UPLOAD_BATCH` · `IV_UPLOAD_ERROR` | 예전 엑셀 올리기. 쓰지 않는다 |
 | `IV_QUESTION_FEEDBACK` · `IV_JOB_POSTING` | PoC에서도 쓰지 않는다 |
 | `IV_NG_FILE` · `IV_EX_TABLE` | 파일을 통째로 JSON 한 칸에 담는다. 1.3 · 1.4의 줄 단위 표로 바꿨다 |
@@ -169,14 +173,13 @@
 | 앞 | 뒤 | 관계 | 잇는 칸 | 설명 |
 |---|---|---|---|---|
 | `applicant_type` | `interview_kind` | 1 : N | `applicant_type_id` | 유형 아래 면접 종류(처음에는 인성 · 직무) |
-| `interview_kind` | `question_type` | 1 : N | `interview_kind_id` | |
-| `question_type` | `question_type_condition` | 1 : N | `question_type_id` | 조건끼리 AND/OR |
-| `interview_kind` | `question_generation_setting` | 1 : 1 | `interview_kind_id` | |
-| `interview_kind` | `follow_up_setting` | 1 : 1 | `interview_kind_id` | |
-| `interview_kind` | `report_setting` | 1 : 1 | `interview_kind_id` | |
-| `interview_kind` | `report_item` | 1 : N | `interview_kind_id` | |
-| `persona` | `question_generation_setting` | 1 : N | `default_persona_id` | 기본 페르소나 |
-| `interview_kind` | `question_bank` | 1 : N | `interview_kind_id` | PoC의 글자 코드는 빼고 번호 하나로 |
+| `interview_kind` | `question_generation_setting` | 1 : 1 | `interview_kind_id` | 질문 준비 |
+| `question_generation_setting` | `question_type` | 1 : N | `question_generation_setting_id` | 2026-12-01 사용자 결정(질문 유형은 질문 준비에 연결). PoC는 면접 종류에 바로 연결 |
+| `interview_kind` | `follow_up_setting` | 1 : 1 | `interview_kind_id` | 꼬리 질문 추천 |
+| `interview_kind` | `report_setting` | 1 : 1 | `interview_kind_id` | 리포트 작성 |
+| `report_setting` | `report_item` | 1 : N | `report_setting_id` | 2026-12-01 사용자 결정(리포트 항목은 리포트 작성에 연결). PoC와 같다 |
+| `persona` | `question_generation_setting` | 1 : N | `default_persona_id` | 기본 페르소나(페르소나는 1.10) |
+| `interview_kind` | `question_bank` | 1 : N | `interview_kind_id` | 질문 은행(1.10). PoC의 글자 코드는 빼고 번호 하나로 |
 
 ### 2.3 신입 원본 ✔
 
@@ -303,12 +306,11 @@ flowchart LR
 ```mermaid
 erDiagram
     applicant_type ||--o{ interview_kind : "applicant_type_id"
-    interview_kind ||--o{ question_type : "interview_kind_id"
-    question_type ||--o{ question_type_condition : "question_type_id"
     interview_kind ||--|| question_generation_setting : "interview_kind_id"
+    question_generation_setting ||--o{ question_type : "question_generation_setting_id"
     interview_kind ||--|| follow_up_setting : "interview_kind_id"
     interview_kind ||--|| report_setting : "interview_kind_id"
-    interview_kind ||--o{ report_item : "interview_kind_id"
+    report_setting ||--o{ report_item : "report_setting_id"
     persona |o--o{ question_generation_setting : "default_persona_id"
     interview_kind ||--o{ question_bank : "interview_kind_id"
 ```
