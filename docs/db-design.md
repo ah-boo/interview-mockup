@@ -4,7 +4,8 @@
 >
 > 설계가 끝난 DB만 적는다. 표를 하나 정할 때마다 1절 · 2절 · 3절을 함께 고친다.
 >
-> - 형식은 Oracle 기준으로 적는다(PoC와 같은 DB).
+> - 형식은 Oracle 기준으로 적는다(PoC와 같은 DB). **시간은 `TIMESTAMP`, 글자는 `VARCHAR2`** 로 쓴다(2026-12-01 사용자 결정). 날짜만 필요한 값도 `TIMESTAMP` 로 둔다.
+> - 표별 설명의 `NULL` 열은 그 칸에 NULL을 허용하는지다. `Y` = 허용, `N` = 반드시 채움(NOT NULL). 값이 없는 것은 "빈칸"이라 하지 않고 `NULL` 이라고 쓴다(2026-12-01 사용자 결정).
 > - 표 · 칸 이름은 약어를 쓰지 않는다. 번호 칸은 `id` 라고 쓴다(2026-12-01).
 > - 이미 있는 표(사내 유저 표 · 부서 표)는 이 문서에서 설계하지 않는다. 연결하는 모습만 그림에 보인다.
 > - **(임시)** 라고 적은 것은 확인을 받기 전에 권장안으로 넣은 것이다. 확인되면 표시를 뗀다.
@@ -23,36 +24,36 @@ erDiagram
     existing_department ||--o{ existing_user : "department_code"
 
     permission {
-        number id PK
-        string permission_code UK
-        string permission_name
-        string description
-        number sort_order
-        number is_enabled
-        datetime created_at
-        string created_by
-        datetime updated_at
-        string updated_by
+        NUMBER id PK
+        VARCHAR2 permission_code UK
+        VARCHAR2 permission_name
+        VARCHAR2 description
+        NUMBER sort_order
+        NUMBER is_enabled
+        TIMESTAMP created_at
+        VARCHAR2 created_by
+        TIMESTAMP updated_at
+        VARCHAR2 updated_by
     }
     permission_assignment {
-        number id PK
-        number permission_id FK
-        string employee_number FK "개인일 때만"
-        string department_code FK "부서일 때만"
-        string grant_source
-        date start_date
-        date end_date
-        datetime granted_at
-        string granted_by
-        datetime updated_at
-        string updated_by
+        NUMBER id PK
+        NUMBER permission_id FK
+        VARCHAR2 employee_number FK "개인일 때만"
+        VARCHAR2 department_code FK "부서일 때만"
+        VARCHAR2 grant_source
+        TIMESTAMP start_at
+        TIMESTAMP end_at
+        TIMESTAMP granted_at
+        VARCHAR2 granted_by
+        TIMESTAMP updated_at
+        VARCHAR2 updated_by
     }
     existing_user {
-        string employee_number PK "이미 있는 표"
-        string department_code
+        VARCHAR2 employee_number PK "이미 있는 표"
+        VARCHAR2 department_code
     }
     existing_department {
-        string department_code PK "이미 있는 표"
+        VARCHAR2 department_code PK "이미 있는 표"
     }
 ```
 
@@ -69,18 +70,18 @@ erDiagram
 
 시스템에서 쓰는 권한의 종류. 화면에서 더하지 않고, 처음 설치할 때 넣는다.
 
-| 칸 | 형식 | 빈칸 | 뜻 |
+| 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
-| `id` | NUMBER(19) | 안 됨 | 기본 키 |
-| `permission_code` | VARCHAR2(30 CHAR) | 안 됨 | 권한 코드. 겹치지 않는다. 프로그램은 이 값으로 권한을 판단한다 |
-| `permission_name` | VARCHAR2(100 CHAR) | 안 됨 | 화면에 보이는 이름 |
-| `description` | VARCHAR2(1000 CHAR) | 됨 | 이 권한으로 할 수 있는 일 |
-| `sort_order` | NUMBER(10) | 안 됨 | 화면에 보이는 순서 |
-| `is_enabled` | NUMBER(1) | 안 됨 | 사용 여부. 1 = 사용, 0 = 사용 안 함 |
-| `created_at` | TIMESTAMP | 안 됨 | 만든 때 |
-| `created_by` | VARCHAR2(30 CHAR) | 됨 | 만든 사람의 사번. 설치할 때 넣은 줄은 빈칸 |
-| `updated_at` | TIMESTAMP | 됨 | 마지막으로 고친 때 |
-| `updated_by` | VARCHAR2(30 CHAR) | 됨 | 마지막으로 고친 사람의 사번 |
+| `id` | NUMBER(19) | N | 기본 키 |
+| `permission_code` | VARCHAR2(30 CHAR) | N | 권한 코드. 겹치지 않는다. 프로그램은 이 값으로 권한을 판단한다 |
+| `permission_name` | VARCHAR2(100 CHAR) | N | 화면에 보이는 이름 |
+| `description` | VARCHAR2(1000 CHAR) | Y | 이 권한으로 할 수 있는 일 |
+| `sort_order` | NUMBER(10) | N | 화면에 보이는 순서 |
+| `is_enabled` | NUMBER(1) | N | 사용 여부. 1 = 사용, 0 = 사용 안 함 |
+| `created_at` | TIMESTAMP | N | 만든 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 만든 사람의 사번. 설치할 때 넣은 줄은 NULL |
+| `updated_at` | TIMESTAMP | Y | 마지막으로 고친 때 |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 마지막으로 고친 사람의 사번 |
 
 - 제약: 기본 키 `id`, 유니크 `permission_code`, `is_enabled IN (0, 1)`.
 - 처음 값(설치할 때 넣는다):
@@ -97,27 +98,27 @@ erDiagram
 
 권한을 **개인 한 명 또는 부서 하나**에 준 기록. 어떤 사람이 가진 권한은 **개인으로 받은 줄과 그 사람의 부서로 받은 줄을 합친 것**이다.
 
-| 칸 | 형식 | 빈칸 | 뜻 |
+| 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
-| `id` | NUMBER(19) | 안 됨 | 기본 키 |
-| `permission_id` | NUMBER(19) | 안 됨 | 준 권한 → `permission.id` |
-| `employee_number` | VARCHAR2(30 CHAR) | 됨 | 받은 사람의 사번 → 사내 유저 표. 개인에게 줄 때만 채운다 **(임시: 키 칸 이름)** |
-| `department_code` | VARCHAR2(30 CHAR) | 됨 | 받은 부서의 코드 → 사내 부서 표. 부서에 줄 때만 채운다 **(임시: 키 칸 이름)** |
-| `grant_source` | VARCHAR2(30 CHAR) | 안 됨 | 어디서 받았나(아래 값) |
-| `start_date` | DATE | 안 됨 | 쓰기 시작하는 날 |
-| `end_date` | DATE | 됨 | 만료일. 이날까지 쓰고 다음 날 0시부터 못 쓴다. 빈칸 = 기한 없음 |
-| `granted_at` | TIMESTAMP | 안 됨 | 처음 준 때 |
-| `granted_by` | VARCHAR2(30 CHAR) | 됨 | 준 사람의 사번. 일정으로 받은 줄은 빈칸 |
-| `updated_at` | TIMESTAMP | 됨 | 마지막으로 고친 때(만료일을 다시 계산했을 때 등) |
-| `updated_by` | VARCHAR2(30 CHAR) | 됨 | 마지막으로 고친 사람의 사번. 일정으로 고친 것은 빈칸 |
+| `id` | NUMBER(19) | N | 기본 키 |
+| `permission_id` | NUMBER(19) | N | 준 권한 → `permission.id` |
+| `employee_number` | VARCHAR2(30 CHAR) | Y | 받은 사람의 사번 → 사내 유저 표. 개인에게 줄 때만 채운다 **(임시: 키 칸 이름)** |
+| `department_code` | VARCHAR2(30 CHAR) | Y | 받은 부서의 코드 → 사내 부서 표. 부서에 줄 때만 채운다 **(임시: 키 칸 이름)** |
+| `grant_source` | VARCHAR2(30 CHAR) | N | 어디서 받았나(아래 값) |
+| `start_at` | TIMESTAMP | N | 쓰기 시작하는 때 |
+| `end_at` | TIMESTAMP | Y | 이때부터 못 쓴다(이 시각은 포함하지 않음). 만료일이 12/18이면 12/19 00:00:00. NULL = 기한 없음 |
+| `granted_at` | TIMESTAMP | N | 처음 준 때 |
+| `granted_by` | VARCHAR2(30 CHAR) | Y | 준 사람의 사번. 일정으로 받은 줄은 NULL |
+| `updated_at` | TIMESTAMP | Y | 마지막으로 고친 때(만료일을 다시 계산했을 때 등) |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 마지막으로 고친 사람의 사번. 일정으로 고친 것은 NULL |
 
 `grant_source` 값:
 
-| 값 | 뜻 | 대상 | 만료일 |
+| 값 | 뜻 | 대상 | `end_at` |
 |---|---|---|---|
-| `MANUAL` | 관리자가 화면에서 줌 | 개인 또는 부서 | 보통 빈칸(기한 없음) |
-| `NEW_GRAD_SCHEDULE` | 신입 면접 일정(면접위원 파일)에 들어와 받음 | 개인만 | 그 사람의 신입 마지막 면접일 + 3일 |
-| `EXPERIENCED_SCHEDULE` | 경력 면접 일정(채용 시스템)에 들어와 받음 | 개인만 | 그 사람의 경력 마지막 면접일 + 3일 |
+| `MANUAL` | 관리자가 화면에서 줌 | 개인 또는 부서 | 보통 NULL(기한 없음) |
+| `NEW_GRAD_SCHEDULE` | 신입 면접 일정(면접위원 파일)에 들어와 받음 | 개인만 | 만료일(신입 마지막 면접일 + 3일)의 다음 날 00:00:00 |
+| `EXPERIENCED_SCHEDULE` | 경력 면접 일정(채용 시스템)에 들어와 받음 | 개인만 | 만료일(경력 마지막 면접일 + 3일)의 다음 날 00:00:00 |
 
 제약:
 
@@ -126,23 +127,23 @@ erDiagram
   `CHECK ((employee_number IS NOT NULL AND department_code IS NULL) OR (employee_number IS NULL AND department_code IS NOT NULL))`
 - **부서는 관리자가 준 것만**: `CHECK (department_code IS NULL OR grant_source = 'MANUAL')`
 - `CHECK (grant_source IN ('MANUAL', 'NEW_GRAD_SCHEDULE', 'EXPERIENCED_SCHEDULE'))`
-- `CHECK (end_date IS NULL OR end_date >= start_date)`
+- `CHECK (end_at IS NULL OR end_at > start_at)`
 - 유니크 (`permission_id`, `employee_number`, `department_code`, `grant_source`): 같은 권한을 같은 대상에게 같은 곳에서 두 번 주지 않는다.
 - 연결: `permission_id` → `permission.id`, `employee_number` → 사내 유저 표, `department_code` → 사내 부서 표. 외래 키를 걸지는 다른 표와 함께 정한다 **(임시)**.
 - 찾기용 인덱스: `employee_number`, `department_code`.
 
 규칙:
 
-1. **권한 확인**: 오늘이 `start_date` ~ `end_date`(빈칸이면 끝 없음) 안에 있는 줄만 센다. 그 사람의 사번으로 된 줄 + 그 사람의 부서 코드로 된 줄을 모두 센다.
+1. **권한 확인**: `start_at` ≤ 지금 < `end_at`(NULL이면 끝 없음)인 줄만 센다. 그 사람의 사번으로 된 줄 + 그 사람의 부서 코드로 된 줄을 모두 센다.
 2. **부서는 그 부서만** 받는다. 하위 부서는 따로 연결한다 **(임시)**.
 3. **면접위원 권한 만료**(2026-11-27 결정)
-   - 일정을 받을 때마다 일정에 든 사람의 줄을 받은 곳별로 만들거나 `end_date` 를 다시 계산한다.
+   - 일정을 받을 때마다 일정에 든 사람의 줄을 받은 곳별로 만들거나 `end_at` 을 다시 계산한다.
    - 신입 줄과 경력 줄이 따로 있으므로, 둘 가운데 늦은 만료일까지 쓸 수 있다.
    - 일정에서 빠진 사람의 줄은 그대로 둔다.
    - "+3일"은 설정 값으로 둔다(PoC `app.grant.days`).
-4. **권한 상태는 저장하지 않는다.** 사용 중 · 곧 만료(3일 안) · 회수됨 · 없음은 오늘 날짜와 `end_date` 로 계산한다(PoC와 같음).
+4. **권한 상태는 저장하지 않는다.** 사용 중 · 곧 만료(3일 안) · 회수됨 · 없음은 지금 시각과 `end_at` 으로 계산한다(PoC와 같음).
 5. **로그인**: 관리자 권한이 없고 면접위원 줄이 모두 만료됐으면 `GRANT_EXPIRED`, 면접위원 줄이 하나도 없으면 `GRANT_NONE` 으로 막는다(PoC와 같음).
-6. **거두기**: 줄을 지우지 않고 `end_date` 를 어제로 바꿔 기록을 남긴다.
+6. **거두기**: 줄을 지우지 않고 `end_at` 을 거둔 시각으로 바꿔 기록을 남긴다.
 7. **한 사람이 여러 권한**을 가질 수 있다. 관리자이면서 면접위원 일정에 든 사람은 두 줄이 모두 남고, 화면은 관리자로 보여 준다.
 8. **관리자는 한 명 이상**(`LAST_ADMIN`): 지금 쓸 수 있는 관리자를 셀 때 부서로 받은 사람도 센다. 자기 권한은 스스로 바꾸지 못한다(`SELF_ROLE`).
 9. **처음 관리자**: 설치할 때 관리자 줄 하나를 넣는다(사번은 그때 정한다).
