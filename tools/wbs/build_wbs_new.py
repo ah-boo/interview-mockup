@@ -1,7 +1,7 @@
 # 새로 개발 · 바이브코딩 전제 WBS 를 만든다.
 # 사용: PYTHONIOENCODING=utf-8 python tools/wbs/build_wbs_new.py
 # 만드는 것: docs/wbs-new-build.md 의 표 부분(<!-- WBS:시작 --> ~ <!-- WBS:끝 -->), docs/wbs-new-build.xlsx,
-#           scratchpad 등에 둘 한 장 요약 HTML(인자로 경로를 주면)
+#           docs/wbs-new-build-summary.html(한 장 요약. 인자로 경로를 주면 거기에)
 import os, re, sys, html
 from collections import defaultdict
 
@@ -13,6 +13,7 @@ from build_wbs import week_list
 ROOT = os.path.dirname(os.path.dirname(HERE))
 MD = os.path.join(ROOT, "docs", "wbs-new-build.md")
 XLSX = os.path.join(ROOT, "docs", "wbs-new-build.xlsx")
+HTML = os.path.join(ROOT, "docs", "wbs-new-build-summary.html")
 
 LAYERS = ["준비", "화면", "서버", "AI", "연동", "확인"]
 EFFECTS = ["많이", "보통", "적게"]
@@ -52,6 +53,12 @@ def parse():
             assert week in WEEKS, (i, week, "작업 하나는 한 주에만 둔다")
             tasks.append(dict(id=i, name=name, layer=layer, eff=eff, days=float(days), week=week,
                               zone=zone, place=place, ref=ref, pre=pre))
+    ws = {k["id"]: int(k["week"]) for k in tasks}
+    for k in tasks:
+        for p in re.findall(r"\d+\.\d+\.\d+", k["pre"]):
+            assert p in ws, (k["id"], "없는 작업을 먼저로 가리킴", p)
+            if ws[p] > ws[k["id"]]:
+                print("주의: %s(%s주)가 먼저 끝나야 할 %s(%s주)보다 앞에 있다" % (k["id"], k["week"], p, ws[p]))
     return groups, features, tasks
 
 
@@ -207,15 +214,16 @@ def xlsx(groups, features, tasks, path):
 
 
 SUMMARY = {
-    "0": ("저장소 셋 뼈대, AI 규칙 파일, API 명세 확정, DB 설계를 먼저 한다.", "이게 잘돼야 뒤의 '많이' 작업이 빨라진다."),
-    "1": ("로그인 · 서버 권한 검사 · 사용자와 권한 · 시스템 상태를 만든다.", "사내 SSO는 1월 개발 서버에서 붙인다."),
-    "2": ("유형 · 면접 종류 · 질문 유형 · 꼬리 질문 · 리포트 항목 · 페르소나 · 질문 은행.", "화면은 목업을 옮기고 저장 API를 만든다."),
-    "3": ("엑셀 8종 · 일정 2종 올리기, 조 고치기, 야간 질문 만들기, 잠금,", "면접위원의 조 면접과 내 질문 다시 만들기."),
-    "4": ("채용 시스템에서 가져오기(12월은 샘플), 첨부파일 글자 추출 · OCR,", "경력 사전 리포트 · 질문, 면접위원의 사전 리포트."),
-    "5": ("실시간 연결 · Knox 미팅 소리 받기 · 받아 적기 · 말한 사람 구분,", "꼬리 질문 추천(3초 목표). AI 도움이 가장 적은 묶음이다."),
-    "6": ("면접 뒤 AI 리포트(점수 없음) · 다시 시도 · 면접위원마다 메일.", "Knox 메일은 1월에 붙인다."),
-    "7": ("사내 LLM은 12월 첫 주에 붙인다. Oracle · Redis · 배포 · KMS,", "보안 점검 · 부하 · 장애 확인은 1월 개발 서버에서."),
-    "8": ("12월 말에 두 흐름을 가짜 사내 시스템으로 끝까지 돌려 보고,", "1월에 실제 연동으로 다시 확인 · 고치고 1/13 보고."),
+    "0": ("저장소 셋 뼈대, AI 규칙 파일, API 명세 확정, DB 설계, 가짜 사내 시스템.", "이게 잘돼야 뒤의 '많이' 작업이 빨라진다. 셋이 함께 한다."),
+    "1": ("로그인 · 서버 권한 검사 · 사용자와 권한 · 면접위원 권한 · 시스템 상태 · 기록.", "사내 SSO는 1월 개발 서버에서 붙인다."),
+    "2": ("유형 · 면접 종류 · 질문 유형 · 꼬리 질문 설정 · 리포트 항목 · 페르소나 · 질문 은행.", "LLM을 부르는 꼬리 질문 테스트만 ③으로 뺐다."),
+    "3": ("엑셀 8종 · 일정 2종 올리기, 조 고치기, 보기 셋.", "받은 DB 구조로 5주 차부터 시작한다."),
+    "4": ("채용 시스템 샘플로 가져오기, 첨부파일 글자 추출 · OCR, 관리자 화면.", "실제 채용 시스템 연결은 1월."),
+    "5": ("면접 방 WebSocket · 마이크 한 단말 · 이어 받기 · 화면.", "받아 적기 · 추천 자리는 가짜 응답으로 채운다."),
+    "6": ("사내 LLM 연결, 질문 하나를 끝까지 만들어 보기, Knox 미팅 소리 받기 시험.", "①과 함께 4일. 위험을 12월 초에 확인한다."),
+    "7": ("신입 · 경력 사전 리포트와 질문, 야간 작업 · 잠금, 꼬리 질문 테스트,", "면접위원 화면과 내 질문 다시 만들기, 엑셀 내려받기."),
+    "8": ("Knox 소리 확인 · 받아 적기 · 말한 사람 구분 · 꼬리 질문 추천(3초),", "AI 리포트(점수 없음) · 다시 시도 · 메일."),
+    "9": ("12월 말 로컬 통합 확인, Oracle · Redis · 배포 · SSO · 채용 시스템 · Knox 메일 · KMS,", "보안 · 정책 · 품질 · 부하 · 장애 확인, 1/13 보고."),
 }
 
 
@@ -255,7 +263,7 @@ table{{border-collapse:collapse;width:100%}}
 .gantt th,.gantt td{{border-bottom:1px solid #eef0f3;padding:6px 4px;font-size:13px}}
 .gantt thead th{{font-weight:600;color:#555;text-align:center;font-size:12.5px}}
 .pd{{background:#eaf0ff;color:#2f5bd3}} .pj{{background:#fff1e3;color:#b8620c}}
-.gn{{text-align:left;width:230px;font-weight:600}} .c{{text-align:center;width:96px}} .tot{{text-align:right;width:50px;font-weight:600}}
+.gn{{text-align:left;width:290px;font-weight:600}} .c{{text-align:center;width:88px}} .tot{{text-align:right;width:50px;font-weight:600}}
 .bar{{display:inline-block;min-width:44px;border-radius:4px;padding:2px 0;font-size:12.5px}}
 .d1{{background:#e6edff}}.d2{{background:#c7d6ff}}.d3{{background:#9db6fb}}.d4{{background:#6f92f0;color:#fff}}
 .j1{{background:#ffefdf}}.j2{{background:#ffd9b0}}.j3{{background:#ffbd7a}}.j4{{background:#f0953a;color:#fff}}
@@ -305,8 +313,7 @@ def main():
     s = re.sub(r"(<!-- WBS:시작 -->\n).*?(<!-- WBS:끝 -->)", lambda m: m.group(1) + body + "\n" + m.group(2), s, flags=re.S)
     open(MD, "w", encoding="utf-8").write(s)
     xlsx(groups, features, tasks, XLSX)
-    if len(sys.argv) > 1:
-        summary_html(groups, tasks, sys.argv[1])
+    summary_html(groups, tasks, sys.argv[1] if len(sys.argv) > 1 else HTML)
     n = numbers(tasks)
     print("작업 %d개, %s일 / 12월 %s(%d) / 1월 %s(%d)" % (len(tasks), f1(n["total"]), f1(n["dec"]), n["cap_dec"], f1(n["jan"]), n["cap_jan"]))
 
