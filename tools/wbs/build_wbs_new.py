@@ -49,6 +49,7 @@ def parse():
             assert eff in EFFECTS, (i, eff)
             assert zone in ZONES, (i, zone)
             assert place in PLACES, (i, place)
+            assert week in WEEKS, (i, week, "작업 하나는 한 주에만 둔다")
             tasks.append(dict(id=i, name=name, layer=layer, eff=eff, days=float(days), week=week,
                               zone=zone, place=place, ref=ref, pre=pre))
     return groups, features, tasks
@@ -139,11 +140,11 @@ def md(groups, features, tasks):
         L.append("| %s | %d | %s |" % (l, len(ts), f1(sum(k["days"] for k in ts))))
     L.append("")
     L.append("## 3. 기능별 작업\n")
-    L.append("칸: **층** = 준비 / 화면 / 서버 / AI / 연동 / 확인 · **AI** = 바이브코딩이 줄여 주는 정도 · **일** = 한 사람 날 수(지시 · 검토 · 테스트 포함) · **주** = 주 차 · **어디서** = 로컬 / 로컬 · 사내망 / 개발 서버. 근거(명세 절) · 먼저 끝나야 하는 것 · 구역은 엑셀에 있다.\n")
+    L.append("칸: **층** = 준비 / 화면 / 서버 / AI / 연동 / 확인 · **AI** = 바이브코딩이 줄여 주는 정도 · **일** = 한 사람 날 수(지시 · 검토 · 테스트 포함) · **주** = 주 차와 날짜(작업 하나는 한 주에만 둔다) · **어디서** = 로컬 / 로컬 · 사내망 / 개발 서버. 근거(명세 절) · 먼저 끝나야 하는 것 · 구역은 엑셀에 있다.\n")
     for g in groups:
         gt = [k for k in tasks if grp(k["id"]) == g["id"]]
         L.append("### %s. %s (%s일)\n" % (g["id"], g["name"], f1(sum(k["days"] for k in gt))))
-        L.append("| ID | 작업 | 층 | AI | 일 | 주 | 어디서 |")
+        L.append("| ID | 작업 | 층 | AI | 일 | 주 · 날짜 | 어디서 |")
         L.append("|---|---|---|---|---|---|---|")
         for f in features:
             if grp(f["id"]) != g["id"]:
@@ -151,7 +152,7 @@ def md(groups, features, tasks):
             ft = [k for k in tasks if feat(k["id"]) == f["id"]]
             L.append("| **%s** | **%s** | | | **%s** | | |" % (f["id"], f["name"], f1(sum(k["days"] for k in ft))))
             for k in ft:
-                L.append("| %s | %s | %s | %s | %s | %s | %s |" % (k["id"], k["name"], k["layer"], k["eff"], f1(k["days"]), k["week"], k["place"]))
+                L.append("| %s | %s | %s | %s | %s | %s주 · %s | %s |" % (k["id"], k["name"], k["layer"], k["eff"], f1(k["days"]), k["week"], WLABEL[k["week"]], k["place"]))
         L.append("")
     return "\n".join(L)
 
@@ -162,7 +163,7 @@ def xlsx(groups, features, tasks, path):
     wb = Workbook()
     ws = wb.active
     ws.title = "WBS"
-    head = ["ID", "묶음", "기능", "작업", "층", "AI 효과", "일", "주 차", "구역", "어디서", "근거", "먼저", "담당", "상태", "메모"]
+    head = ["ID", "묶음", "기능", "작업", "층", "AI 효과", "일", "주 차", "날짜", "구역", "어디서", "근거", "먼저", "담당", "상태", "메모"]
     ws.append(head)
     hf = PatternFill("solid", fgColor="1F3A68")
     for c in ws[1]:
@@ -173,17 +174,17 @@ def xlsx(groups, features, tasks, path):
     fname = {f["id"]: f["name"] for f in features}
     for k in tasks:
         ws.append([k["id"], "%s. %s" % (grp(k["id"]), gname[grp(k["id"])]), "%s %s" % (feat(k["id"]), fname[feat(k["id"])]),
-                   k["name"], k["layer"], k["eff"], k["days"], k["week"], k["zone"], k["place"], k["ref"], k["pre"], "", "할 일", ""])
+                   k["name"], k["layer"], k["eff"], k["days"], int(k["week"]), WLABEL[k["week"]], k["zone"], k["place"], k["ref"], k["pre"], "", "할 일", ""])
     thin = Side(style="thin", color="DDDDDD")
     for row in ws.iter_rows(min_row=2):
         for c in row:
             c.alignment = Alignment(vertical="top", wrap_text=True)
             c.border = Border(bottom=thin)
-        if row[9].value == "개발 서버":
-            row[9].fill = PatternFill("solid", fgColor="FFF1E3")
-    for col, w in zip("ABCDEFGHIJKLMNO", [8, 22, 26, 60, 7, 8, 6, 8, 6, 13, 26, 18, 10, 8, 20]):
+        if row[10].value == "개발 서버":
+            row[10].fill = PatternFill("solid", fgColor="FFF1E3")
+    for col, w in zip("ABCDEFGHIJKLMNOP", [8, 22, 26, 60, 7, 8, 6, 7, 12, 6, 13, 26, 18, 10, 8, 20]):
         ws.column_dimensions[col].width = w
-    ws.auto_filter.ref = "A1:O%d" % ws.max_row
+    ws.auto_filter.ref = "A1:P%d" % ws.max_row
     ws.freeze_panes = "E2"
 
     n = numbers(tasks)
