@@ -8,18 +8,26 @@
 //   면접 중 실시간 꼬리 질문의 개수는 꼬리 질문 추천 탭에서 정한다(여기는 미리 붙이는 예상 꼬리 질문이다).
 // 2026-11-29 사용자 지시: 저장하지 않은 값(질문 생성 설정, 공통 금지 질문)이 있을 때 탭을 바꾸거나 나가려 하면 먼저 묻는다(lib/unsaved.js).
 //   질문 유형을 고친 뒤 다시 읽을 때도 고치던 두 값은 그대로 둔다. 읽지 못했으면 뼈대 대신 "다시 읽기"를 보여 준다.
+// 2026-12-02 사용자 결정("권장대로"): 질문 유형 목록을 참고 목업(dsinterview_mockup.html 12/2판)의 기능대로 바꿨다. 모양은 지금 것 그대로.
+//   - 이름 옆 상태 배지 하나: 모든 지원자 · 수정 필요(쓸 수 없는 항목) · 기준 확인 필요(모호한 표현) · 테스트 안 함(지금 대상 조건으로 테스트하지 않음). 금지 질문 있음은 따로
+//   - 둘째 줄은 대상 조건 글(모든 지원자이면 "대상: 모든 지원자")
+//   - 줄을 끌어서도 순서를 바꾼다(▲▼와 함께). 줄마다 사용 스위치와 삭제 단추. 둘 다 누르는 즉시 저장한다(삭제는 한 번 묻는다)
+//   - "질문 유형 추가"는 고르는 창을 연다: 새로 만들기 / 다른 면접 종류에서 가져오기(QuestionTypeAddDialog.vue)
 import { computed, ref, watch } from 'vue'
-import { ChevronDown, ChevronRight, ChevronUp, ListChecks, Plus, TriangleAlert } from 'lucide-vue-next'
+import { ChevronDown, ChevronUp, GripVertical, ListChecks, Plus, Trash2, TriangleAlert } from 'lucide-vue-next'
 import AgentHead from './AgentHead.vue'
 import QuestionTypeDialog from './QuestionTypeDialog.vue'
+import QuestionTypeAddDialog from './QuestionTypeAddDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import LoadFailed from '@/components/LoadFailed.vue'
 import UnsavedDialog from '@/components/UnsavedDialog.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import ToggleSwitch from '@/components/ToggleSwitch.vue'
 import NumberStepper from '@/components/NumberStepper.vue'
-import { sourceName } from './applicant-sources.js'
+import { ruleStatus } from './rule-text.js'
 import { agentApi, personaApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
-import { CONDITION_MODE, agentLabel, labelOf } from '@/lib/labels.js'
+import { RULE_STATUS, agentLabel, labelOf, toneOf } from '@/lib/labels.js'
 import { ymd } from '@/lib/format.js'
 import { useUnsavedGuard } from '@/lib/unsaved.js'
 
@@ -96,14 +104,27 @@ async function saveSetting() {
     settingBusy.value = false
   }
 }
-const sourcesOf = (it) => [...new Set((it.conditions || []).map((c) => sourceName(c.source)))].join(', ')
+const statusOf = (it) => ruleStatus(it, props.agent?.track)
 
-// ▲▼는 누르는 즉시 저장한다
+// ▲▼와 끌어 놓기는 바꾸는 즉시 저장한다
 async function move(i, dir) {
-  const list = items.value.slice()
   const j = i + dir
-  if (j < 0 || j >= list.length) return
-  ;[list[i], list[j]] = [list[j], list[i]]
+  if (j < 0 || j >= items.value.length) return
+  await reorder(i, j)
+}
+const dragFrom = ref(null)
+const dragOver = ref(null)
+function dropAt(i) {
+  const from = dragFrom.value
+  dragFrom.value = null
+  dragOver.value = null
+  if (from === null || from === i) return
+  reorder(from, i)
+}
+async function reorder(from, to) {
+  const list = items.value.slice()
+  const [it] = list.splice(from, 1)
+  list.splice(to, 0, it)
   data.value.items = list
   try {
     await agentApi.orderQuestionTypes(props.agent.id, list.map((x) => x.id))
@@ -130,8 +151,49 @@ async function saveBan() {
 
 function saved() {
   dialog.value = null
+  adding.value = false
   load({ keep: true })
   emit('changed')
+}
+
+// 질문 유형 추가: 고르는 창(새로 만들기 / 다른 면접 종류에서 가져오기)
+const adding = ref(false)
+function startNew() {
+  adding.value = false
+  dialog.value = { id: null }
+}
+
+// 줄의 사용 스위치: 누르는 즉시 저장한다
+const toggling = ref(null)
+async function setEnabled(it, v) {
+  toggling.value = it.id
+  try {
+    await agentApi.saveQuestionType(props.agent.id, it.id, { ...it, enabled: v })
+    ui.toast(v ? `‘${it.name}’ 질문 유형을 켰습니다.` : `‘${it.name}’ 질문 유형을 껐습니다.`, 'ok')
+    await load({ keep: true })
+    emit('changed')
+  } catch (e) {
+    ui.fail(e)
+  } finally {
+    toggling.value = null
+  }
+}
+// 줄의 삭제: 한 번 묻고 지운다
+const removing = ref(null)
+const removeBusy = ref(false)
+async function removeType() {
+  removeBusy.value = true
+  try {
+    await agentApi.removeQuestionType(props.agent.id, removing.value.id)
+    ui.toast(`‘${removing.value.name}’ 질문 유형을 삭제했습니다.`, 'ok')
+    removing.value = null
+    await load({ keep: true })
+    emit('changed')
+  } catch (e) {
+    ui.fail(e)
+  } finally {
+    removeBusy.value = false
+  }
 }
 </script>
 
@@ -139,7 +201,7 @@ function saved() {
   <div class="space-y-4">
     <AgentHead :agent="agent" tab="prep" :unsaved="guard" @changed="emit('changed')">
       <template #actions>
-        <button class="btn btn-primary" :disabled="!data" @click="dialog = { id: null }"><Plus :size="16" />질문 유형 추가</button>
+        <button class="btn btn-primary" :disabled="!data" @click="adding = true"><Plus :size="16" />질문 유형 추가</button>
       </template>
     </AgentHead>
 
@@ -152,38 +214,49 @@ function saved() {
             <h2 class="h-sec">질문 유형 우선순위</h2>
             <span v-if="items.length" class="text-[0.86rem] tabular-nums text-faint">사용 {{ enabledCount }} / {{ items.length }}개</span>
           </header>
-          <p class="px-2 pt-2.5 text-[0.86rem] text-sub">위에 있을수록 먼저 질문을 만듭니다. ▲▼로 순서를 바꾸고, 질문 유형을 누르면 수정 팝업이 열립니다.</p>
+          <p class="px-2 pt-2.5 text-[0.86rem] text-sub">위에 있을수록 먼저 질문을 만듭니다. 끌거나 ▲▼로 순서를 바꾸고, 질문 유형을 누르면 수정 팝업이 열립니다.</p>
           <ol v-if="items.length" class="mt-1">
+            <!-- 꺼 둔 질문 유형은 글만 흐리게 한다(스위치와 단추는 그대로: 다시 켜는 곳이므로) -->
             <li
               v-for="(it, i) in items"
               :key="it.id"
-              class="row-line flex cursor-pointer items-center gap-3 px-2 py-3"
+              class="row-line flex cursor-pointer items-center gap-2 px-2 py-3"
+              :class="{ 'bg-sunken': dragOver === i && dragFrom !== i, 'opacity-50': dragFrom === i }"
               tabindex="0"
               title="눌러서 수정"
+              draggable="true"
+              @dragstart="dragFrom = i"
+              @dragover.prevent="dragOver = i"
+              @dragleave="dragOver === i && (dragOver = null)"
+              @drop.prevent="dropAt(i)"
+              @dragend="(dragFrom = null), (dragOver = null)"
               @click="dialog = { id: it.id }"
               @keydown.enter.self="dialog = { id: it.id }"
             >
+              <GripVertical :size="16" class="shrink-0 cursor-grab text-faint" aria-hidden="true" />
               <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sunken text-[0.86rem] font-semibold tabular-nums text-sub">{{ i + 1 }}</span>
-              <span class="min-w-0 flex-1" :class="{ 'opacity-60': !it.enabled }">
+              <span class="min-w-0 flex-1 pl-1" :class="{ 'opacity-60': !it.enabled }">
                 <span class="flex flex-wrap items-center gap-2">
                   <span class="font-semibold">{{ it.name }}</span>
-                  <span v-if="!it.enabled" class="badge tone-neutral">사용 안 함</span>
+                  <span v-if="!it.enabled" class="badge tone-idle">사용 안 함</span>
                   <span v-if="it.ban" class="badge tone-warn">금지 질문 있음</span>
+                  <span v-if="statusOf(it)" class="badge" :class="`tone-${toneOf(RULE_STATUS, statusOf(it))}`">{{ labelOf(RULE_STATUS, statusOf(it)) }}</span>
                 </span>
                 <span class="mt-0.5 block truncate text-[0.84rem] text-sub" :title="it.description">{{ it.description }}</span>
-                <span class="mt-0.5 block text-[0.82rem] text-faint">대상 조건: {{ sourcesOf(it) }} · {{ labelOf(CONDITION_MODE, it.conditionMode) }}</span>
+                <span class="mt-0.5 block truncate text-[0.82rem] text-faint" :title="it.target === 'ALL' ? '' : it.rule">{{ it.target === 'ALL' ? '대상: 모든 지원자 (대상 조건 없음)' : `대상 조건: ${it.rule}` }}</span>
               </span>
               <span class="flex shrink-0 items-center gap-1">
                 <button type="button" class="btn btn-ghost btn-icon btn-sm" title="위로" :aria-label="`${it.name} 위로`" :disabled="i === 0" @click.stop="move(i, -1)"><ChevronUp :size="16" /></button>
                 <button type="button" class="btn btn-ghost btn-icon btn-sm" title="아래로" :aria-label="`${it.name} 아래로`" :disabled="i === items.length - 1" @click.stop="move(i, 1)"><ChevronDown :size="16" /></button>
-                <ChevronRight :size="17" class="text-faint" />
+                <span class="px-1.5" @click.stop><ToggleSwitch :model-value="it.enabled" :label="`${it.name} 사용`" :disabled="toggling === it.id" @update:model-value="(v) => setEnabled(it, v)" /></span>
+                <button type="button" class="btn btn-ghost btn-icon btn-sm" title="삭제" :aria-label="`${it.name} 삭제`" @click.stop="removing = it"><Trash2 :size="15" /></button>
               </span>
             </li>
           </ol>
           <EmptyState v-else title="아직 질문 유형이 없습니다" hint="질문 유형 추가를 눌러 이 에이전트의 첫 질문 유형을 만들어 주세요.">
             <template #icon><ListChecks :size="22" /></template>
           </EmptyState>
-          <p class="border-t border-line px-2 py-2.5 text-[0.8rem] leading-snug text-faint">지원자마다 조건을 만족하는 질문 유형을 위에서부터 골라 질문을 만듭니다. 조건을 만족하지 않는 질문 유형은 건너뜁니다. 순서는 바꾸는 즉시 저장됩니다.</p>
+          <p class="border-t border-line px-2 py-2.5 text-[0.8rem] leading-snug text-faint">스위치를 켠 질문 유형으로만 질문을 만듭니다. 지원자마다 대상 조건에 해당하는 질문 유형을 위에서부터 골라 질문을 만들고, 해당하지 않는 질문 유형은 건너뜁니다. 순서와 스위치는 바꾸는 즉시 저장됩니다.</p>
         </section>
 
         <div class="space-y-7">
@@ -243,9 +316,9 @@ function saved() {
           <section>
             <h2 class="h-sec border-b border-line pb-2.5">질문을 만드는 규칙</h2>
             <div class="space-y-1.5 pt-3 text-[0.86rem] leading-relaxed text-sub">
-              <p>1. 지원자마다 조건을 만족하는 질문 유형을 우선순위대로 고릅니다.</p>
+              <p>1. 지원자마다 대상 조건에 해당하는 질문 유형(모든 지원자에게 묻는 것 포함)을 우선순위대로 고릅니다.</p>
               <p>2. 질문 생성 설정의 최대 질문 수까지 질문을 만들고, 질문마다 정해 둔 수까지 예상 꼬리 질문을 붙입니다.</p>
-              <p>3. 우선순위가 높아도 조건을 만족하지 않으면 건너뛰고 다음 순위로 넘어갑니다.</p>
+              <p>3. 우선순위가 높아도 대상 조건에 해당하지 않으면 건너뛰고 다음 순위로 넘어갑니다. 판단이 애매할 때는 질문 유형마다 정한 대로(질문 만들지 않음 · 질문 만들기) 합니다.</p>
               <p>4. AI가 질문을 만들지 못하면 그 질문 유형의 대체 질문을 대신 넣습니다.</p>
               <p>5. 그래도 최대 질문 수보다 적으면 우선순위가 높은 질문 유형부터 질문을 더 만들어 채웁니다. 더 만들지 못하면 대체 질문과 질문 예시를 우선순위 순으로 넣습니다(‘대체 질문’으로 표시됩니다).</p>
             </div>
@@ -254,7 +327,11 @@ function saved() {
       </div>
     </template>
 
+    <QuestionTypeAddDialog v-if="adding" :agent="agent" :items="items" @close="adding = false" @create="startNew" @imported="saved" />
     <QuestionTypeDialog v-if="dialog" :key="String(dialog.id)" :agent="agent" :items="items" :edit-id="dialog.id" @close="dialog = null" @saved="saved" />
+    <ConfirmDialog v-if="removing" title="질문 유형 삭제" confirm-label="삭제" danger :busy="removeBusy" @cancel="removing = null" @confirm="removeType">
+      <p>‘{{ removing.name }}’ 질문 유형을 {{ agentLabel(agent) }}에서 삭제합니다. 삭제한 뒤에는 되돌릴 수 없습니다.</p>
+    </ConfirmDialog>
     <UnsavedDialog :guard="guard" message="저장하지 않은 질문 생성 설정이나 공통 금지 질문이 있습니다. 버리면 고치던 내용이 사라집니다." />
   </div>
 </template>

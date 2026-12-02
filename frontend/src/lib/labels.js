@@ -168,10 +168,34 @@ export const REPORT_SKIP = {
   // 백엔드가 주는 값: 메일을 보내는 기능이 아직 연결되지 않았다(리포트는 만들어진다)
   MAIL_OFF: { label: '메일 발송 기능이 아직 연결되지 않았습니다.', short: '메일 기능 없음' },
 }
-// 질문 유형의 대상 조건을 잇는 방식. join 은 조건 사이에 적는 말
-export const CONDITION_MODE = {
-  AND: { label: '모두 만족', join: '그리고' },
-  OR: { label: '하나라도 만족', join: '또는' },
+// 질문 유형의 질문 대상(명세에 없는 제안 값. 2026-12-02 참고 목업의 "누구에게 물을까")
+export const QUESTION_TARGET = {
+  RULE: { label: '조건에 해당하는 지원자' },
+  ALL: { label: '모든 지원자' },
+}
+// 판단이 애매할 때(지원자 정보가 비어 있거나 기준에 걸칠 때) AI가 할 일(제안 값)
+export const RULE_UNSURE = {
+  SKIP: { label: '질문 만들지 않음' },
+  ASK: { label: '질문 만들기' },
+}
+// 질문 준비 목록에서 질문 유형 이름 옆에 붙는 상태(화면이 대상 조건 글을 검사해 정한다. features/agent/rule-text.js 의 ruleStatus)
+export const RULE_STATUS = {
+  ALL: { label: '모든 지원자', tone: 'brand' },
+  FIX: { label: '수정 필요', tone: 'bad' },
+  ASK: { label: '기준 확인 필요', tone: 'warn' },
+  UNTESTED: { label: '테스트 안 함', tone: 'idle' },
+}
+// 실제 지원자로 테스트한 결과(제안 값)
+export const RULE_TEST = {
+  HIT: { label: '해당', tone: 'ok' },
+  MISS: { label: '해당 없음', tone: 'idle' },
+  UNKNOWN: { label: '판단 불가', tone: 'warn' },
+}
+// 페르소나의 질문 길이(명세에 없는 제안 값. 2026-12-02 참고 목업의 칸). short 는 목록에 적는 짧은 이름
+export const QUESTION_LENGTH = {
+  SHORT: { label: '짧게 (한 문장)', short: '짧게' },
+  MEDIUM: { label: '보통', short: '보통' },
+  LONG: { label: '자세히 (배경 설명 포함)', short: '자세히' },
 }
 
 // 사용자 역할

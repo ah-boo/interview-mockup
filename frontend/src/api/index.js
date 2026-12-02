@@ -51,11 +51,18 @@ export const agentApi = {
   update: (id, body) => http.patch(`/agents/${id}`, body), // { liveEnabled?, enabled?, name?, code?(경력만, 쓰인 곳이 없을 때만) }
   remove: (id) => http.del(`/agents/${id}`), // 쓰인 곳이 있으면 409 AGENT_IN_USE, 유형의 마지막이면 409 AGENT_LAST
   // 질문 준비: 공통 금지 질문과 질문 유형(우선순위 순)
+  // 질문 유형: { name, description, criteria, target(RULE · ALL), rule(「지원자 정보.항목」을 넣은 대상 조건 글), unsure(SKIP · ASK), testedRule, examples, fallback, ban, enabled }
+  //   target · rule · unsure · testedRule 은 명세에 없는 제안 값이다(2026-12-02 참고 목업 방식. 새 문서 8절). 예전 conditionMode · conditions 는 쓰지 않는다
   questionTypes: (id) => http.get(`/agents/${id}/question-types`),
   addQuestionType: (id, body) => http.post(`/agents/${id}/question-types`, body),
   saveQuestionType: (id, questionTypeId, body) => http.put(`/agents/${id}/question-types/${questionTypeId}`, body),
   removeQuestionType: (id, questionTypeId) => http.del(`/agents/${id}/question-types/${questionTypeId}`),
   orderQuestionTypes: (id, ids) => http.post(`/agents/${id}/question-types/order`, { ids }),
+  // 대상 조건을 실제 지원자로 테스트(제안): { rule, tokens[{ source, field, L, c }], asks, seed, extra[번호] } → { rows[{ id, name, result(HIT · MISS · UNKNOWN), reason }], total, testedRule }
+  testQuestionRule: (id, body) => http.post(`/agents/${id}/question-types/test`, body),
+  // 다른 면접 종류에서 가져오기(제안): 같은 구분의 다른 면접 종류에 있는 질문 유형 → { groups[{ agentId, label, items[{ id, name, description, target, rule }] }] }
+  importableQuestionTypes: (id) => http.get(`/agents/${id}/question-types/importable`),
+  importQuestionTypes: (id, items) => http.post(`/agents/${id}/question-types/import`, { items }), // items[{ agentId, id }] → questionTypes 와 같은 모양 + added
   saveQuestionBan: (id, ban) => http.put(`/agents/${id}/question-ban`, { ban }),
   // 질문 생성 설정: { maxQuestions(1~10), maxFollowUps(0~4. 질문마다 예상 꼬리 질문), personaId(기본 페르소나. null 이면 없음) }. 답은 questionTypes 와 같은 모양(setting · limits 가 들어 있다)
   saveQuestionSetting: (id, body) => http.put(`/agents/${id}/question-setting`, body),
@@ -124,9 +131,11 @@ export const newGradApi = {
 // 페르소나(API 명세 2.12). 고치기 · 더하기 · 지우기는 ADMIN 전용
 export const personaApi = {
   list: () => http.get('/personas'),
-  create: (body) => http.post('/admin/personas', body), // { name, description, questionType, followUpType, fit, guard, tone }
-  update: (id, body) => http.patch(`/admin/personas/${id}`, body), // { enabled?, name?, description?, … }
-  remove: (id) => http.del(`/admin/personas/${id}`), // 직접 만든 것만 지울 수 있다
+  // 2026-12-02 참고 목업의 칸으로 바꿈: { name, description, interviewStyle, questionLength(SHORT · MEDIUM · LONG), followUpGuide, guard, enabled }
+  // interviewStyle · questionLength · followUpGuide 는 명세에 없는 제안 값이다(새 문서 8절). 색(tone)은 서버가 붙인다. 명세의 questionType · followUpType · fit 은 쓰지 않는다
+  create: (body) => http.post('/admin/personas', body),
+  update: (id, body) => http.patch(`/admin/personas/${id}`, body), // { enabled?, name?, description?, … } name 을 보내면 글 칸 전체를 함께 고친다
+  remove: (id) => http.del(`/admin/personas/${id}`), // 어느 페르소나든 지울 수 있다(참고 목업과 같다)
 }
 
 // 시스템 관리 > 사용자와 권한(명세에 없는 제안). ADMIN 전용

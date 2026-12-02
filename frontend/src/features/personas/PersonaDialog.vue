@@ -1,0 +1,209 @@
+<script setup>
+// 페르소나 추가 · 수정 팝업.
+// 가져온 곳: 참고 목업(dsinterview_mockup.html 12/2판)의 페르소나 편집(psForm). 2026-12-02 사용자 지시 "참고 목업의 기능을 그대로 가져오고 디자인만 우리 쪽".
+// 기능은 참고 목업 그대로: 사용 · 견본에서 시작하기(새로 만들 때만, 빈 칸만 채움) · 페르소나명* · 설명* · 면접 스타일*(형용사만 적으면 안내) · 질문 길이
+//   · 꼬리 질문 가이드 · 이 페르소나만의 지침 · 미리보기(질문 유형 하나로 원래 질문 → 바꾼 질문 → 예시 답변 → 꼬리 질문) · 삭제(되돌릴 수 없다고 묻는다).
+// 모양은 우리 것: 참고 목업은 목록 안에서 펼쳐 고치지만, 우리는 넓은 팝업(왼쪽 입력 · 오른쪽 세로선으로 나눈 미리보기. QuestionTypeDialog.vue 와 같은 구성)으로 그린다.
+//   필수 칸을 다 채우기 전에는 저장 단추가 꺼진다(우리 다른 팝업과 같다). 저장하지 않은 변경이 있으면 닫기 전에 묻는다(lib/unsaved.js).
+// 바꾼 낱말: "면접관 유형에서 시작하기" → "견본에서 시작하기", "LLM" → "AI".
+import { computed, ref } from 'vue'
+import { CircleCheckBig, CircleOff, Trash2 } from 'lucide-vue-next'
+import Modal from '@/components/Modal.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import UnsavedDialog from '@/components/UnsavedDialog.vue'
+import ToggleSwitch from '@/components/ToggleSwitch.vue'
+import { personaApi } from '@/api/index.js'
+import { useUi } from '@/stores/ui.js'
+import { QUESTION_LENGTH } from '@/lib/labels.js'
+import { useUnsavedGuard } from '@/lib/unsaved.js'
+import { PERSONA_EXAMPLES, PERSONA_PRESETS, personaSample, styleIsWeak } from './persona-examples.js'
+
+const props = defineProps({
+  persona: { type: Object, default: null }, // 없으면 새로 만들기
+})
+const emit = defineEmits(['close', 'saved'])
+const ui = useUi()
+
+const isNew = !props.persona
+const p = props.persona
+const form = ref(
+  p
+    ? { name: p.name || '', description: p.description || '', interviewStyle: p.interviewStyle || '', questionLength: p.questionLength || 'MEDIUM', followUpGuide: p.followUpGuide || '', guard: p.guard || '', enabled: p.enabled !== false }
+    : { name: '', description: '', interviewStyle: '', questionLength: 'MEDIUM', followUpGuide: '', guard: '', enabled: true },
+)
+const busy = ref(false)
+const confirmDelete = ref(false)
+
+const initial = JSON.stringify(form.value)
+const guard = useUnsavedGuard(computed(() => JSON.stringify(form.value) !== initial))
+const close = () => !busy.value && guard.ask(() => emit('close'))
+
+const LENGTHS = Object.entries(QUESTION_LENGTH).map(([value, v]) => ({ value, label: v.label }))
+const ok = computed(() => ['name', 'description', 'interviewStyle'].every((k) => form.value[k].trim()))
+const weak = computed(() => styleIsWeak(form.value.interviewStyle))
+
+// 견본에서 시작하기: 참고 목업 그대로 빈 칸만 채우고(면접 스타일 · 꼬리 질문 가이드 · 지침), 질문 길이는 견본 값으로 바꾼다
+function usePreset(x) {
+  const f = form.value
+  f.questionLength = x.questionLength
+  if (!f.interviewStyle.trim()) f.interviewStyle = x.interviewStyle
+  if (!f.followUpGuide.trim()) f.followUpGuide = x.followUpGuide
+  if (!f.guard.trim()) f.guard = x.guard
+  ui.toast(`‘${x.name}’ 견본으로 빈 칸을 채웠습니다. 상황에 맞게 고쳐 주세요.`, 'ok')
+}
+
+// 미리보기
+const exampleKeys = Object.keys(PERSONA_EXAMPLES)
+const pv = ref(exampleKeys[0])
+const ex = computed(() => PERSONA_EXAMPLES[pv.value])
+const sample = computed(() => personaSample(form.value, pv.value))
+
+async function save() {
+  if (!ok.value || busy.value) return
+  busy.value = true
+  try {
+    if (isNew) await personaApi.create(form.value)
+    else await personaApi.update(p.id, form.value)
+    ui.toast(isNew ? '페르소나를 추가했습니다.' : '페르소나를 저장했습니다.', 'ok')
+    guard.release()
+    emit('saved')
+  } catch (e) {
+    ui.fail(e)
+  } finally {
+    busy.value = false
+  }
+}
+async function remove() {
+  busy.value = true
+  try {
+    await personaApi.remove(p.id)
+    ui.toast(`‘${p.name}’ 페르소나를 삭제했습니다.`, 'ok')
+    confirmDelete.value = false
+    guard.release()
+    emit('saved')
+  } catch (e) {
+    ui.fail(e)
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<template>
+  <Modal :title="isNew ? '페르소나 추가' : `페르소나 수정 · ${p.name}`" max-width="1080px" @close="close">
+    <p class="mb-3 text-[0.86rem] text-sub">이미 만든 질문을 지원자에게 어떻게 물을지 정합니다. 질문 유형의 의도는 바꾸지 않습니다.</p>
+    <div class="grid items-start gap-x-6 gap-y-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <section class="min-w-0 space-y-6">
+        <!-- 견본에서 시작하기(새로 만들 때만) -->
+        <div v-if="isNew" class="border-l-2 border-brand pl-3.5">
+          <p class="label">견본에서 시작하기</p>
+          <div class="mt-2 flex flex-wrap gap-1.5">
+            <button v-for="x in PERSONA_PRESETS" :key="x.key" type="button" class="btn btn-sm" :title="x.method" @click="usePreset(x)">{{ x.name }}</button>
+          </div>
+          <p class="mt-1.5 text-[0.82rem] leading-snug text-faint">고르면 그 견본의 면접 스타일, 꼬리 질문 가이드, 지침이 채워집니다. 비어 있는 칸만 채우고, 질문 길이는 견본 값으로 바뀝니다.</p>
+        </div>
+
+        <div>
+          <h3 class="h-sec border-b border-line pb-2.5">기본 정보</h3>
+          <div class="space-y-4 pt-3">
+            <div>
+              <label class="label mb-1 block" for="ps-name">페르소나명</label>
+              <input id="ps-name" v-model="form.name" class="input" maxlength="20" autocomplete="off" placeholder="예: 협업 검증형" />
+            </div>
+            <div>
+              <label class="label mb-1 block" for="ps-desc">설명</label>
+              <input id="ps-desc" v-model="form.description" class="input" maxlength="120" autocomplete="off" placeholder="예: 팀 안에서 갈등을 어떻게 다뤘는지 구체적으로 확인합니다" />
+              <p class="mt-1 text-[0.82rem] leading-snug text-faint">면접위원이 페르소나를 고를 때 보는 문장입니다.</p>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <h3 class="h-sec border-b border-line pb-2.5">질문을 바꾸는 방식</h3>
+          <div class="space-y-4 pt-3">
+            <div>
+              <label class="label mb-1 block" for="ps-style">면접 스타일</label>
+              <textarea id="ps-style" v-model="form.interviewStyle" class="input" rows="3" placeholder="예: 협업 경험을 묻고, 본인이 한 일과 팀이 한 일을 구분해 다시 묻는다" />
+              <p v-if="weak" class="mt-1.5 border-l-2 border-warn pl-3 text-[0.82rem] leading-snug text-warn">형용사만으로는 AI가 제각각 해석합니다. "~를 묻고, ~하면 ~를 다시 묻는다"처럼 행동으로 적어 주세요.</p>
+              <p v-else class="mt-1 text-[0.82rem] leading-snug text-faint">AI에게 그대로 전달합니다. "~를 묻고, ~하면 ~를 다시 묻는다"처럼 행동으로 적으면 AI가 일관되게 따릅니다.</p>
+            </div>
+            <div class="max-w-[260px]">
+              <label class="label mb-1 block" for="ps-len">질문 길이</label>
+              <select id="ps-len" v-model="form.questionLength" class="input">
+                <option v-for="l in LENGTHS" :key="l.value" :value="l.value">{{ l.label }}</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <h3 class="h-sec border-b border-line pb-2.5">꼬리 질문 가이드</h3>
+          <div class="pt-3">
+            <textarea v-model="form.followUpGuide" class="input" rows="4" aria-label="꼬리 질문 가이드" placeholder="답변이 모호하면 본인이 직접 한 행동을 다시 묻는다.&#10;성과가 과해 보이면 어떻게 측정했는지 묻는다.&#10;답변이 충분하면 다음 주제로 넘어간다." />
+            <p class="mt-1 text-[0.82rem] leading-snug text-faint">지원자 답변을 듣고 꼬리 질문을 어떻게 이어 갈지 적습니다. "답변이 모호하면 ~", "성과가 과해 보이면 ~"처럼 경우를 나눠 적으면 AI가 더 정확히 따릅니다.</p>
+          </div>
+        </div>
+
+        <div>
+          <h3 class="h-sec border-b border-line pb-2.5">지침과 범위</h3>
+          <div class="space-y-4 pt-3">
+            <div>
+              <label class="label mb-1 block" for="ps-guard">이 페르소나만의 지침<span class="ml-1 font-normal text-faint">(선택)</span></label>
+              <textarea id="ps-guard" v-model="form.guard" class="input" rows="2" placeholder="예: 팀원 개인을 평가하게 하는 질문은 하지 않는다" />
+            </div>
+            <div class="flex items-start justify-between gap-3 border-t border-line pt-4">
+              <div>
+                <p class="label">이 페르소나 사용</p>
+                <p class="mt-1 text-[0.82rem] leading-snug text-faint">끄면 면접위원이 질문을 다시 만들 때 고를 수 없습니다.</p>
+              </div>
+              <ToggleSwitch v-model="form.enabled" label="이 페르소나 사용" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 미리보기 -->
+      <section class="lg:sticky lg:top-0 lg:border-l lg:border-line lg:pl-6">
+        <header class="flex items-center justify-between gap-2 border-b border-line pb-2">
+          <h3 class="h-sec">미리보기</h3>
+          <select v-model="pv" class="input h-8 w-auto py-0 text-[0.86rem]" aria-label="미리볼 질문 유형">
+            <option v-for="k in exampleKeys" :key="k" :value="k">{{ k }}</option>
+          </select>
+        </header>
+        <div class="space-y-3 pt-3">
+          <div class="flex items-center gap-2 text-[0.95rem] font-semibold">
+            <CircleCheckBig v-if="form.enabled" :size="17" class="text-ok" /><CircleOff v-else :size="17" class="text-faint" />{{ form.enabled ? '사용 중' : '사용 안 함' }}
+          </div>
+          <div>
+            <p class="text-[0.78rem] font-semibold text-faint">질문 유형 기준으로 만든 원래 질문</p>
+            <p class="mt-1 text-[0.88rem] leading-relaxed text-sub">{{ ex.original }}</p>
+          </div>
+          <div>
+            <p class="text-[0.78rem] font-semibold text-faint">이 페르소나로 바꾼 질문</p>
+            <p class="mt-1 border-l-2 border-brand pl-3 text-[0.9rem] leading-relaxed">{{ sample.main }}</p>
+          </div>
+          <div>
+            <p class="text-[0.78rem] font-semibold text-faint">지원자 답변 (예시)</p>
+            <p class="mt-1 rounded-md bg-sunken p-3 text-[0.88rem] leading-relaxed text-sub">{{ ex.answer }}</p>
+          </div>
+          <div>
+            <p class="text-[0.78rem] font-semibold text-faint">꼬리 질문 · 꼬리 질문 가이드 적용</p>
+            <p class="mt-1 border-l-2 border-brand pl-3 text-[0.9rem] leading-relaxed">{{ sample.follow }}</p>
+          </div>
+          <p class="text-[0.78rem] leading-snug text-faint">{{ sample.authored ? '직접 작성한 예시 질문입니다.' : '규칙으로 흉내 낸 목업 결과입니다.' }} 실제로는 면접위원이 이 페르소나를 고르면 AI가 원래 질문의 의도는 그대로 두고 묻는 방식만 바꿉니다.</p>
+          <p v-if="!ok" class="text-[0.78rem] leading-snug text-faint">페르소나명, 설명, 면접 스타일을 채우면 {{ isNew ? '추가' : '저장' }}할 수 있습니다.</p>
+        </div>
+      </section>
+    </div>
+    <template #footer>
+      <button v-if="!isNew" type="button" class="btn btn-ghost mr-auto text-bad" :disabled="busy" @click="confirmDelete = true"><Trash2 :size="15" />페르소나 삭제</button>
+      <button type="button" class="btn" :disabled="busy" @click="close">취소</button>
+      <button type="button" class="btn btn-primary" :disabled="!ok || busy" @click="save">{{ busy ? '저장하는 중…' : isNew ? '페르소나 추가' : '저장' }}</button>
+    </template>
+  </Modal>
+  <ConfirmDialog v-if="confirmDelete" title="페르소나를 삭제할까요?" confirm-label="삭제" danger :busy="busy" @confirm="remove" @cancel="confirmDelete = false">
+    <p>‘{{ p.name }}’ 페르소나를 삭제합니다. 삭제한 뒤에는 되돌릴 수 없습니다.</p>
+    <p class="text-[0.86rem]">기본 페르소나로 정해 둔 에이전트가 있으면 그 에이전트는 페르소나 없이 질문을 만듭니다.</p>
+  </ConfirmDialog>
+  <UnsavedDialog :guard="guard" message="저장하지 않고 닫으면 고치던 내용이 사라집니다." />
+</template>

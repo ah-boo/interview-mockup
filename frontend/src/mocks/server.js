@@ -144,12 +144,22 @@ function me() {
 const cand = (id) => db.candidates.find((c) => c.id === Number(id))
 
 // ---- 페르소나 · 사용자 ----
-const personasOn = () => db.personas.filter((p) => p.enabled)
-/** 관리자가 적는 페르소나의 글 항목만 골라 다듬는다 */
+/** 관리자가 적는 페르소나의 글 항목만 골라 다듬는다(2026-12-02 참고 목업의 칸으로 바꿈. 색은 받지 않는다: 서버가 순서대로 붙인다) */
 const personaFields = (b) => ({
-  description: (b.description || '').trim(), questionType: (b.questionType || '').trim(), followUpType: (b.followUpType || '').trim(),
-  fit: (b.fit || '').trim(), guard: (b.guard || '').trim(), tone: ['brand', 'ok', 'warn', 'bad', 'neutral'].includes(b.tone) ? b.tone : 'neutral',
+  description: (b.description || '').trim(), interviewStyle: (b.interviewStyle || '').trim(),
+  questionLength: ['SHORT', 'MEDIUM', 'LONG'].includes(b.questionLength) ? b.questionLength : 'MEDIUM',
+  followUpGuide: (b.followUpGuide || '').trim(), guard: (b.guard || '').trim(),
 })
+/** 필수 칸(페르소나명 · 설명 · 면접 스타일)을 확인한다. 참고 목업의 저장 검사와 같다 */
+function personaRequired(name, f) {
+  if (!name) throw new ApiError(400, 'PERSONA_NAME_REQUIRED', '페르소나명을 적어 주세요.')
+  if (!f.description) throw new ApiError(400, 'PERSONA_DESCRIPTION_REQUIRED', '설명을 적어 주세요.')
+  if (!f.interviewStyle) throw new ApiError(400, 'PERSONA_STYLE_REQUIRED', '면접 스타일을 적어 주세요.')
+}
+/** 새 페르소나의 색: 앞 페르소나와 겹치지 않게 순서대로 돈다 */
+// 이름 배지의 색: 빨강 · 주황은 오류 · 경고를 뜻하므로 쓰지 않는다(2026-12-02 모양 점검). 파랑 · 초록 · 회색을 돌려 쓴다
+const PERSONA_TONES = ['brand', 'ok', 'neutral']
+const nextPersonaTone = () => PERSONA_TONES[db.personas.length % PERSONA_TONES.length]
 /** 사용자 목록의 한 줄. me: 지금 로그인한 본인인가 */
 const userView = (u) => ({ id: u.id, employeeNo: u.employeeNo, name: u.name, department: u.department, role: u.role, roleAt: u.roleAt, roleBy: u.roleBy, grant: grantView(u), me: u.id === me().id })
 const userRef = (id, matchedBy = 'JD') => {
@@ -618,12 +628,13 @@ function expBrief(applicantId) {
     excluded: ['성별', '국적', '병역'],
   }
 }
-// 페르소나에 맞춘 질문 표현(견본). 개발팀 원본의 규칙 그대로: 기본 페르소나 1 · 2 · 3 · 5만 문장을 덧붙이고, 표준 구조화형(4)과 직접 만든 페르소나는 원래 문장을 쓴다
+// 페르소나에 맞춘 질문 표현(견본). 참고 목업(dsinterview_mockup.html 12/2판)의 규칙(styled)을 그대로 옮겼다(2026-12-02):
+// 전통형(1)은 질문 문장을 그대로 쓰고, 2 · 3 · 4 · 5는 문장을 앞뒤에 붙인다. 직접 만든 페르소나는 원래 문장을 쓴다.
 const PERSONA_REWRITE = {
-  1: (t) => `${t} 판단한 근거와 검토한 대안까지 단계별로 설명해 주세요.`,
-  2: (t) => `${t} 본인이 직접 한 일만, 수치나 사례를 근거로 말씀해 주세요.`,
-  3: (t) => `${t} 그때의 상황, 본인이 한 일, 결과 순서로 말씀해 주세요.`,
-  5: (t) => `편하게 말씀해 주세요. ${t}`,
+  2: (t) => `천천히 자세히 들려주세요. ${t} 그때의 상황, 맡은 일, 본인이 한 행동, 결과 순서로 말해 주세요.`,
+  3: (t) => `가상 상황을 하나 드릴게요. ${t}`,
+  4: (t) => `${t} 그렇게 선택한 이유와 고려한 다른 방법도 함께 말해 주세요.`,
+  5: (t) => `${t} 왜 그렇게 하고 싶었는지도 함께 말해 주세요.`,
 }
 /** 면접위원 한 사람의 그 면접 기록(메모 · 다시 만든 질문)의 키. 면접위원마다 따로다(4차 미팅: 한 면접에 여러 페르소나) */
 const myPersonaKey = (r) => `${r.interview_id}:${me().employeeNo}`
@@ -1000,9 +1011,11 @@ const GENERIC_FOLLOWUPS = [
   '그때 본인이 직접 한 일은 무엇이었나요?', '결과를 어떻게 확인했나요?', '다시 한다면 무엇을 다르게 하겠습니까?', '그 경험에서 배운 것을 이후에 어디에 썼나요?',
   '그 판단의 근거는 무엇이었나요?', '주변에서는 어떻게 반응했나요?', '가장 예상과 달랐던 점은 무엇이었나요?', '같은 상황이 지금 온다면 무엇부터 하겠습니까?',
 ]
+/** 대상 조건 글에 넣은 지원자 정보의 이름들(「지원자 정보.항목」의 앞쪽). 모든 지원자이면 없다 */
+const ruleSources = (t) => (t.target === 'ALL' ? [] : [...new Set([...String(t.rule || '').matchAll(/「([^」.]+)\.[^」]+」/g)].map((m) => m[1]))])
 function sampleQuestions(a, seed, onlyFallback = false, setting = PREP_DEFAULT) {
-  const names = Object.fromEntries([...NG.APPLICANT_TABLES, ...EX.EXP_TABLES].map((t) => [t.key, t.name]))
-  const types = prepOf(a).items.map((t, i) => ({ ...t, priority: i + 1 })).filter((t) => t.enabled).filter((t) => (seed + t.priority) % 4 !== 3)
+  // 모든 지원자에게 묻는 질문 유형은 늘 고르고, 조건이 있는 것은 지원자마다 해당하는지를 흉내 낸다
+  const types = prepOf(a).items.map((t, i) => ({ ...t, priority: i + 1 })).filter((t) => t.enabled).filter((t) => t.target === 'ALL' || (seed + t.priority) % 4 !== 3)
   return types.slice(0, setting.maxQuestions).map((t, i) => {
     const lines = t.examples.split('\n').map((s) => s.trim()).filter(Boolean)
     const fallback = onlyFallback || !lines.length
@@ -1011,7 +1024,7 @@ function sampleQuestions(a, seed, onlyFallback = false, setting = PREP_DEFAULT) 
     const follow = [...lines.slice(1), ...GENERIC_FOLLOWUPS.slice(at), ...GENERIC_FOLLOWUPS.slice(0, at)].slice(0, setting.maxFollowUps)
     return {
       id: `${a.id}-${t.id}`, order: i + 1, text: fallback ? t.fallback : lines[0], followUps: fallback ? [] : follow,
-      typeName: t.name, priority: t.priority, basis: [...new Set(t.conditions.map((c) => names[c.source] || c.source))], fallback,
+      typeName: t.name, priority: t.priority, basis: ruleSources(t), fallback,
     }
   }).filter((q) => q.text)
 }
@@ -1368,20 +1381,95 @@ const questionType = (p, qid) => {
   if (!item) throw new ApiError(404, 'QUESTION_TYPE_NOT_FOUND', '질문 유형을 찾을 수 없습니다.')
   return item
 }
+// 2026-12-02 대상 조건을 글 한 덩이로(참고 목업 방식): target(RULE 조건에 해당하는 지원자 · ALL 모든 지원자), rule(「지원자 정보.항목」을 넣은 글),
+// unsure(판단이 애매하면 SKIP 질문 만들지 않음 · ASK 질문 만들기), testedRule(마지막으로 실제 지원자로 테스트한 때의 rule. 지금 rule 과 다르면 "테스트 안 함").
+// 쓸 수 없는 항목이나 모호한 표현이 있어도 서버는 막지 않는다(화면이 저장 전에 묻는다).
 function checkQuestionType(b, others) {
   if (!b || !txt(b.name) || !txt(b.description) || !txt(b.criteria)) throw new ApiError(400, 'VALIDATION', '질문 유형 이름, 설명, 질문 생성 기준을 채워 주세요.')
-  if (!Array.isArray(b.conditions) || !b.conditions.length || b.conditions.some((c) => !c || !c.source || !Array.isArray(c.fields) || !c.fields.length || !txt(c.condition))) {
-    throw new ApiError(400, 'VALIDATION', '대상 조건마다 지원자 정보, 항목, 조건을 채워 주세요.')
-  }
+  if (b.target !== 'ALL' && !txt(b.rule)) throw new ApiError(400, 'VALIDATION', '대상 조건을 적어 주세요.')
   if (others.some((x) => x.name === txt(b.name))) throw new ApiError(409, 'QUESTION_TYPE_EXISTS', '같은 이름의 질문 유형이 이미 있습니다.')
 }
 function cleanQuestionType(b) {
+  const all = b.target === 'ALL'
   return {
     name: txt(b.name), description: txt(b.description), criteria: txt(b.criteria),
-    conditionMode: b.conditionMode === 'OR' ? 'OR' : 'AND',
-    conditions: b.conditions.map((c) => ({ source: c.source, fields: [...c.fields], condition: txt(c.condition) })),
+    target: all ? 'ALL' : 'RULE', rule: all ? '' : txt(b.rule), unsure: b.unsure === 'ASK' ? 'ASK' : 'SKIP', testedRule: all ? '' : txt(b.testedRule),
     examples: txt(b.examples), fallback: txt(b.fallback), ban: txt(b.ban), enabled: b.enabled !== false,
   }
+}
+
+// ---- 질문 유형의 대상 조건 테스트(실제 지원자 몇 명으로 판단해 본다. 제안 API) ----
+// 실제로는 AI가 대상 조건 글과 지원자 정보를 보고 판단한다. 목업은 이렇게 흉내 낸다:
+//  - 그 에이전트의 유형 지원자에서 seed 로 자리를 옮겨 가며 6명을 뽑는다. extra 의 번호(접수번호 · 지원자ID 끝자리)는 맨 앞에 넣는다.
+//  - 글에 넣은 항목의 실제 값을 근거로 보여 준다. 항목 바로 뒤에 "N 이상 · 이하 · 미만 · 초과"가 있으면 그 값으로 해당 여부를 정한다.
+//  - 값이 모두 비어 있으면 판단 불가. 그 밖에는 번호와 seed 로 해당 · 해당 없음을 정한다. 모호한 표현이 있으면(asks) 넓게 해당으로 본다.
+const TEST_SIZE = 6
+const hashNum = (str) => [...String(str)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 100003, 7)
+// 지원자 정보를 아직 올리거나 가져오지 않았으면 견본 지원자로 테스트한다(목업 전용. 실제로는 올린 지원자만 쓴다)
+const testRows = (a, table) => (a.track === 'NEW_GRAD' ? (db.newGradTables[table] ? ngRows(table) : NG.sampleRows(table)) : (db.expTables[table] ? exRows(table) : EX.expSampleRows(table)))
+function typeApplicants(a) {
+  return a.track === 'NEW_GRAD'
+    ? testRows(a, 'applicant').filter((r) => (r.applicant_type || 'OPEN') === a.applicantType).map((r) => ({ id: r.applicant_no, name: r.name }))
+    : testRows(a, 'exp_applicant').filter((r) => r.career_type === a.applicantType).map((r) => ({ id: r.applicant_id, name: r.name }))
+}
+/** 지원자 한 명의 항목 값들(여러 줄이면 여러 개). 시스템 계산은 번호로 흉내 낸 값 */
+function tokenValues(a, id, t) {
+  if (t.source === 'calc') {
+    const h = hashNum(id + t.field)
+    if (/공백/.test(t.field)) return [String(h % 15)]
+    if (/총 경력/.test(t.field)) return [String(12 + (h % 160))]
+    return [String(h % 36)]
+  }
+  const rows = testRows(a, t.source).filter((r) => (a.track === 'NEW_GRAD' ? r.applicant_no : r.applicant_id) === id)
+  return rows.map((r) => txt(r[t.field])).filter(Boolean)
+}
+const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/** 항목 바로 뒤의 숫자 비교(예: 「…학점」이 4.0 이상, 「…(개월)」 >= 6) */
+function compareOf(rule, t) {
+  const m = new RegExp(`「${esc(t.L)}\\.${esc(t.c)}」\\s*[이가은는]?\\s*(>=|<=|>|<)?\\s*(\\d+(?:\\.\\d+)?)\\s*(?:개월|년|점|건|곳|개)?\\s*(이상|이하|미만|초과)?`).exec(rule)
+  if (!m || (!m[1] && !m[3])) return null
+  const op = m[1] || { 이상: '>=', 이하: '<=', 미만: '<', 초과: '>' }[m[3]]
+  const n = Number(m[2])
+  return (v) => ({ '>=': v >= n, '<=': v <= n, '<': v < n, '>': v > n })[op]
+}
+const short = (v) => (v.length > 24 ? `${v.slice(0, 24)}…` : v)
+function judge(a, id, body, salt) {
+  const tokens = Array.isArray(body.tokens) ? body.tokens.filter((t) => t && t.source && t.field) : []
+  const vals = tokens.map((t) => ({ t, v: tokenValues(a, id, t) }))
+  const shown = vals.filter((x) => x.v.length).slice(0, 2).map((x) => `${x.t.c} ${x.v.slice(0, 3).map(short).join(', ')}${x.v.length > 3 ? ` 외 ${x.v.length - 3}건` : ''}`).join(' · ')
+  if (tokens.length && !vals.some((x) => x.v.length)) return { result: 'UNKNOWN', reason: '판단에 필요한 값이 비어 있음' }
+  if (Number(body.asks) > 0) return { result: 'HIT', reason: `기준이 분명하지 않아 넓게 해당으로 판단함${shown ? ` · ${shown}` : ''}` }
+  const decided = vals.map((x) => ({ x, cmp: compareOf(String(body.rule || ''), x.t) })).filter((d) => d.cmp && d.x.v.some((v) => !Number.isNaN(Number(v))))
+  if (decided.length) {
+    const ok = decided.every((d) => d.x.v.some((v) => d.cmp(Number(v))))
+    return { result: ok ? 'HIT' : 'MISS', reason: shown || '조건에 맞는 값이 없음' }
+  }
+  const hit = (hashNum(id + salt) % 5) < 2
+  if (!tokens.length) return { result: hit ? 'HIT' : 'MISS', reason: hit ? '지원자 정보 전체에서 관련된 내용이 확인됨' : '지원자 정보에서 관련된 내용을 찾지 못함' }
+  return { result: hit ? 'HIT' : 'MISS', reason: `${hit ? '조건에 맞는 내용이 확인됨' : '조건에 맞는 내용이 없음'} · ${shown}` }
+}
+function testRule(a, body) {
+  if (!txt(body?.rule)) throw new ApiError(400, 'VALIDATION', '대상 조건을 적어 주세요.')
+  const all = typeApplicants(a)
+  if (!all.length) throw new ApiError(409, 'NO_APPLICANTS', '이 유형의 지원자가 아직 없어 테스트할 수 없습니다.')
+  const seed = Number(body.seed) || 0
+  const extra = (Array.isArray(body.extra) ? body.extra : []).map((x) => txt(x)).filter(Boolean).map((key) => {
+    const hit = all.find((p) => p.id === key || p.id.endsWith(key))
+    if (!hit) throw new ApiError(404, 'APPLICANT_NOT_FOUND', `이 유형의 지원자 가운데 번호가 ‘${key}’인 사람이 없습니다.`)
+    return hit
+  })
+  const start = (seed * 5) % all.length
+  const picked = [...all.slice(start), ...all.slice(0, start)].slice(0, TEST_SIZE)
+  const people = [...extra, ...picked].filter((p, i, arr) => arr.findIndex((x) => x.id === p.id) === i)
+  const salt = `${seed}:${txt(body.rule).length}`
+  return { rows: people.map((p) => ({ id: p.id, name: p.name, ...judge(a, p.id, body, salt) })), total: all.length, testedRule: txt(body.rule) }
+}
+/** 가져올 수 있는 질문 유형: 같은 구분의 다른 면접 종류(다른 유형 포함)에 있는 것. 같은 구분이면 지원자 정보가 같다 */
+function importable(a) {
+  return db.agents.filter((x) => x.track === a.track && x.id !== a.id).map((x) => ({
+    agentId: x.id, label: [labelOf(APPLICANT_TYPE, x.applicantType), x.name || labelOf(INTERVIEW_TYPE, x.interviewType)].join(' · '),
+    items: prepOf(x).items.map((q) => ({ id: q.id, name: q.name, description: q.description, target: q.target, rule: q.rule })),
+  })).filter((g) => g.items.length)
 }
 
 function paged(all, params) {
@@ -1520,6 +1608,39 @@ const routes = [
     const item = { id: nextId(), ...cleanQuestionType(body), updatedAt: new Date().toISOString(), updatedBy: me().name }
     p.items.push(item)
     return item
+  }],
+  // 대상 조건 테스트(제안 API): { rule, tokens[{ source, field, L, c }], asks(모호한 표현 수), seed, extra[번호] } → { rows[{ id, name, result(HIT · MISS · UNKNOWN), reason }], total, testedRule }
+  ['POST', '/agents/:id/question-types/test', ([id], { body }) => {
+    adminOnly()
+    return testRule(agent(id), body)
+  }],
+  // 다른 면접 종류에서 가져오기(제안 API)
+  ['GET', '/agents/:id/question-types/importable', ([id]) => {
+    adminOnly()
+    return { groups: importable(agent(id)) }
+  }],
+  // { items[{ agentId, id }] } → 맨 아래 순위에 복사한다. 같은 이름이 있으면 " (가져옴)"을 붙이고, 테스트 기록은 지운다
+  ['POST', '/agents/:id/question-types/import', ([id], { body }) => {
+    adminOnly()
+    const a = agent(id)
+    const p = prepOf(a)
+    const picks = Array.isArray(body?.items) ? body.items : []
+    if (!picks.length) throw new ApiError(400, 'VALIDATION', '가져올 질문 유형을 골라 주세요.')
+    const groups = importable(a)
+    const found = picks.map((x) => {
+      const from = db.agents.find((g) => g.id === Number(x.agentId) && groups.some((y) => y.agentId === g.id))
+      const item = from && prepOf(from).items.find((q) => q.id === Number(x.id))
+      if (!item) throw new ApiError(404, 'QUESTION_TYPE_NOT_FOUND', '가져올 질문 유형을 찾을 수 없습니다.')
+      return item
+    })
+    freezeLocked(a)
+    const now = new Date().toISOString()
+    found.forEach((item) => {
+      let name = item.name
+      while (p.items.some((x) => x.name === name)) name = `${name} (가져옴)`
+      p.items.push({ ...clone(item), id: nextId(), name, testedRule: '', updatedAt: now, updatedBy: me().name })
+    })
+    return { ...prepView(a), added: found.length }
   }],
   ['POST', '/agents/:id/question-types/order', ([id], { body }) => {
     adminOnly()
@@ -2098,18 +2219,18 @@ const routes = [
   ['POST', '/admin/personas', (_, { body }) => {
     adminOnly()
     const name = (body.name || '').trim()
-    if (!name) throw new ApiError(400, 'PERSONA_NAME_REQUIRED', '페르소나 이름을 적어 주세요.')
+    const f = personaFields(body)
+    personaRequired(name, f)
     if (db.personas.some((x) => x.name === name)) throw new ApiError(409, 'PERSONA_NAME_TAKEN', '같은 이름의 페르소나가 이미 있습니다.')
-    const p = { id: nextId(), ...personaFields(body), name, enabled: true, custom: true }
+    const p = { id: nextId(), ...f, name, tone: nextPersonaTone(), enabled: body.enabled !== false }
     db.personas.push(p)
     return p
   }],
+  // 2026-12-02: 참고 목업처럼 어느 페르소나든 지울 수 있다(견본도). 기본 페르소나로 정해 둔 에이전트는 "쓰이지 않음"으로 보인다(personaOff)
   ['DELETE', '/admin/personas/:id', ([id]) => {
     adminOnly()
     const p = db.personas.find((x) => x.id === Number(id))
     if (!p) throw new ApiError(404, 'PERSONA_NOT_FOUND', '페르소나를 찾을 수 없습니다.')
-    if (!p.custom) throw new ApiError(409, 'PERSONA_BUILT_IN', '기본 페르소나는 지울 수 없습니다. 사용을 꺼 주세요.')
-    if (p.enabled && personasOn().length === 1) throw new ApiError(409, 'PERSONA_LAST_ONE', '페르소나는 하나 이상 사용해야 합니다.')
     db.personas = db.personas.filter((x) => x.id !== Number(id))
     return null
   }],
@@ -2119,11 +2240,11 @@ const routes = [
     if (!p) throw new ApiError(404, 'PERSONA_NOT_FOUND', '페르소나를 찾을 수 없습니다.')
     if (body.name !== undefined) {
       const name = (body.name || '').trim()
-      if (!name) throw new ApiError(400, 'PERSONA_NAME_REQUIRED', '페르소나 이름을 적어 주세요.')
+      const f = personaFields({ ...p, ...body })
+      personaRequired(name, f)
       if (db.personas.some((x) => x.id !== Number(id) && x.name === name)) throw new ApiError(409, 'PERSONA_NAME_TAKEN', '같은 이름의 페르소나가 이미 있습니다.')
-      Object.assign(p, personaFields({ ...p, ...body }), { name })
+      Object.assign(p, f, { name })
     }
-    if (body.enabled === false && p.enabled && personasOn().length === 1) throw new ApiError(409, 'PERSONA_LAST_ONE', '페르소나는 하나 이상 사용해야 합니다.')
     if (body.enabled !== undefined) p.enabled = !!body.enabled
     return p
   }],
