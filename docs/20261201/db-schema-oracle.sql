@@ -1,6 +1,6 @@
 -- DSInterview DB 생성 스크립트 (Oracle 19c)
 -- 이 파일은 손으로 고치지 않는다. docs/20261201/db-design.md 를 고친 뒤 node tools/db/build-oracle-ddl.js 로 다시 만든다.
--- 표 49개. 번호 칸(id)이 있는 표는 표마다 시퀀스(표_sequence)로 번호를 매긴다. 사내 유저 · 부서 표로는 외래 키를 걸지 않는다.
+-- 표 51개. 번호 칸(id)이 있는 표는 표마다 시퀀스(표_sequence)로 번호를 매긴다. 사내 유저 · 부서 표로는 외래 키를 걸지 않는다.
 
 -- permission: 권한
 CREATE SEQUENCE permission_sequence START WITH 1 INCREMENT BY 50;
@@ -1511,6 +1511,65 @@ COMMENT ON COLUMN mail_delivery.sent_at IS '보낸 때';
 COMMENT ON COLUMN mail_delivery.created_at IS '등록일. 넣은 때';
 COMMENT ON COLUMN mail_delivery.created_by IS '등록자. 시스템이 넣으므로 NULL';
 
+-- common_code_group: 코드 그룹
+CREATE TABLE common_code_group (
+  group_code                   VARCHAR2(50 CHAR) NOT NULL,
+  group_name                   VARCHAR2(100 CHAR) NOT NULL,
+  description                  VARCHAR2(1000 CHAR),
+  is_code_addable              VARCHAR2(1 CHAR) NOT NULL,
+  sort_order                   NUMBER(10) NOT NULL,
+  created_at                   TIMESTAMP NOT NULL,
+  created_by                   VARCHAR2(30 CHAR),
+  CONSTRAINT common_code_group_primary_key PRIMARY KEY (group_code),
+  CONSTRAINT common_code_group_group_name_unique UNIQUE (group_name),
+  CONSTRAINT common_code_group_is_code_addable_check CHECK (is_code_addable IN ('Y', 'N'))
+);
+COMMENT ON TABLE common_code_group IS '코드 그룹';
+COMMENT ON COLUMN common_code_group.group_code IS '기본 키. 그룹 코드. 영문 대문자 · 숫자 · 밑줄(예: QUESTION_RESULT). 정한 뒤에는 바꾸지 않는다';
+COMMENT ON COLUMN common_code_group.group_name IS '그룹 이름(예: 질문 생성 결과). 겹치지 않는다';
+COMMENT ON COLUMN common_code_group.description IS '어디에 쓰는지. 추가 내용 칸을 쓰는 그룹은 칸마다 무엇을 적는지도 여기에 적는다';
+COMMENT ON COLUMN common_code_group.is_code_addable IS '코드를 더할 수 있나. Y = 관리자가 화면에서 코드를 더하고 사용을 끈다(고르는 목록). N = 고정(프로그램이 값을 보고 동작한다)';
+COMMENT ON COLUMN common_code_group.sort_order IS '목록에 보이는 순서';
+COMMENT ON COLUMN common_code_group.created_at IS '등록일';
+COMMENT ON COLUMN common_code_group.created_by IS '등록자. 설치 · 배포할 때 넣은 줄은 NULL';
+
+-- common_code: 코드
+CREATE TABLE common_code (
+  group_code                   VARCHAR2(50 CHAR) NOT NULL,
+  code                         VARCHAR2(60 CHAR) NOT NULL,
+  code_name                    VARCHAR2(100 CHAR) NOT NULL,
+  description                  VARCHAR2(1000 CHAR),
+  extra_value_1                VARCHAR2(1000 CHAR),
+  extra_value_2                VARCHAR2(1000 CHAR),
+  extra_value_3                VARCHAR2(1000 CHAR),
+  badge_tone                   VARCHAR2(20 CHAR),
+  sort_order                   NUMBER(10) NOT NULL,
+  is_enabled                   VARCHAR2(1 CHAR) NOT NULL,
+  created_at                   TIMESTAMP NOT NULL,
+  created_by                   VARCHAR2(30 CHAR),
+  updated_at                   TIMESTAMP,
+  updated_by                   VARCHAR2(30 CHAR),
+  CONSTRAINT common_code_primary_key PRIMARY KEY (group_code, code),
+  CONSTRAINT common_code_code_name_unique UNIQUE (group_code, code_name),
+  CONSTRAINT common_code_badge_tone_check CHECK (badge_tone IS NULL OR badge_tone IN ('brand', 'ok', 'warn', 'bad', 'live', 'idle', 'neutral')),
+  CONSTRAINT common_code_is_enabled_check CHECK (is_enabled IN ('Y', 'N'))
+);
+COMMENT ON TABLE common_code IS '코드';
+COMMENT ON COLUMN common_code.group_code IS '어느 그룹인지. common_code_group 의 group_code';
+COMMENT ON COLUMN common_code.code IS '코드 값. 다른 표에 저장되는 값(예: FALLBACK). 정한 뒤에는 바꾸지 않는다';
+COMMENT ON COLUMN common_code.code_name IS '화면에 보이는 이름(예: 대체 질문). 그룹 안에서 겹치지 않는다';
+COMMENT ON COLUMN common_code.description IS '어떤 때 쓰는지';
+COMMENT ON COLUMN common_code.extra_value_1 IS '추가 내용 1. 코드마다 더 적어 두는 값. 무엇을 적는지는 그룹의 설명을 따른다. 쓰지 않으면 NULL';
+COMMENT ON COLUMN common_code.extra_value_2 IS '추가 내용 2';
+COMMENT ON COLUMN common_code.extra_value_3 IS '추가 내용 3';
+COMMENT ON COLUMN common_code.badge_tone IS '배지의 점 색. brand · ok · warn · bad · live · idle · neutral. NULL이면 배지 없이 글자만 보인다';
+COMMENT ON COLUMN common_code.sort_order IS '그룹 안의 순서. 1부터';
+COMMENT ON COLUMN common_code.is_enabled IS '사용 여부. N 이면 새로 고를 수 없다. 이미 저장된 값의 이름은 그대로 보인다';
+COMMENT ON COLUMN common_code.created_at IS '등록일';
+COMMENT ON COLUMN common_code.created_by IS '등록자. 설치 · 배포할 때 넣은 줄은 NULL';
+COMMENT ON COLUMN common_code.updated_at IS '마지막으로 고친 때';
+COMMENT ON COLUMN common_code.updated_by IS '마지막으로 고친 사람의 사번';
+
 -- 외래 키(우리 표끼리)
 ALTER TABLE permission_assignment ADD CONSTRAINT permission_assignment_permission_id_foreign_key FOREIGN KEY (permission_id) REFERENCES permission(id);
 ALTER TABLE new_grad_applicant ADD CONSTRAINT new_grad_applicant_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
@@ -1561,6 +1620,7 @@ ALTER TABLE question_asked_mark ADD CONSTRAINT question_asked_mark_follow_up_rec
 ALTER TABLE interviewer_memo ADD CONSTRAINT interviewer_memo_interview_id_foreign_key FOREIGN KEY (interview_id) REFERENCES interview(id);
 ALTER TABLE interview_report ADD CONSTRAINT interview_report_interview_id_foreign_key FOREIGN KEY (interview_id) REFERENCES interview(id);
 ALTER TABLE mail_delivery ADD CONSTRAINT mail_delivery_interview_report_id_foreign_key FOREIGN KEY (interview_report_id) REFERENCES interview_report(interview_id);
+ALTER TABLE common_code ADD CONSTRAINT common_code_group_code_foreign_key FOREIGN KEY (group_code) REFERENCES common_code_group(group_code);
 
 -- 처음 값
 INSERT INTO permission (permission_code, permission_name, description, sort_order, is_enabled, created_at) VALUES ('ADMIN', '관리자', '에이전트 · 지원자 · 면접 일정 · 시스템 관리를 모두 쓴다', 1, 'Y', SYSTIMESTAMP);

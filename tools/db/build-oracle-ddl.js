@@ -431,6 +431,22 @@ const CONSTRAINTS = {
     foreignKeys: [{ name: 'interview_report_id_foreign_key', columns: ['interview_report_id'], references: 'interview_report(interview_id)' }],
     indexes: [{ name: 'delivery_status_index', columns: ['delivery_status', 'next_attempt_at'] }, { name: 'employee_number_index', columns: ['employee_number'] }],
   },
+
+  // ---- 공통 코드 (문서 3.59 ~ 3.60). 코드는 번호가 아니라 그룹 코드로 그룹에 잇는다 ----
+  common_code_group: {
+    primaryKey: ['group_code'],
+    unique: [{ name: 'group_name_unique', columns: ['group_name'] }],
+    check: [{ name: 'is_code_addable_check', check: "is_code_addable IN ('Y', 'N')" }],
+  },
+  common_code: {
+    primaryKey: ['group_code', 'code'],
+    unique: [{ name: 'code_name_unique', columns: ['group_code', 'code_name'] }],
+    check: [
+      { name: 'badge_tone_check', check: `badge_tone IS NULL OR badge_tone IN (${list(['brand', 'ok', 'warn', 'bad', 'live', 'idle', 'neutral'])})` },
+      { name: 'is_enabled_check', check: "is_enabled IN ('Y', 'N')" },
+    ],
+    foreignKeys: [{ name: 'group_code_foreign_key', columns: ['group_code'], references: 'common_code_group(group_code)' }],
+  },
 }
 
 // 처음 값을 넣는 순서(가리키는 표가 먼저). 여기 없는 표는 문서 순서대로 그 뒤에 넣는다

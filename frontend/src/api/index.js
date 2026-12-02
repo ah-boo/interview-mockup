@@ -146,6 +146,16 @@ export const adminApi = {
   setRole: (id, role) => http.patch(`/admin/users/${id}`, { role }),
 }
 
+// 시스템 관리 > 코드 관리(명세에 없는 제안). ADMIN 전용. 그룹은 번호가 아니라 그룹 코드로 가리킨다(2026-12-03 사용자 결정).
+// 고치는 함수의 답은 모두 고친 코드 그룹 하나다:
+//   { groupCode, name, description, addable, codes[{ code, name, description, extras[추가 내용 1 · 2 · 3], tone, sortOrder, enabled, updatedAt, updatedBy }] }
+export const codeApi = {
+  groups: () => http.get('/admin/code-groups'), // { items[코드 그룹] }
+  addCode: (groupCode, body) => http.post(`/admin/code-groups/${groupCode}/codes`, body), // { name, description, extras[3] }. 코드 값은 서버가 붙인다
+  updateCode: (groupCode, code, body) => http.patch(`/admin/code-groups/${groupCode}/codes/${encodeURIComponent(code)}`, body), // { name?, description?, extras?, enabled? }
+  orderCodes: (groupCode, codes) => http.put(`/admin/code-groups/${groupCode}/codes/order`, { codes }), // 코드 값을 새 순서대로
+}
+
 // 시스템 관리 > AI 모델(보기 전용. API 명세 13장, 제안). ADMIN 전용
 export const modelApi = {
   get: () => http.get('/admin/models'), // { checkedAt, agentStatus, items[{ role, kind, model, impl, fake, status }] }

@@ -7,6 +7,7 @@ import * as D from './data.js'
 import { questionTypeSeeds } from './question-types.js'
 import * as NG from './newgrad.js'
 import * as EX from './experienced.js'
+import { codeGroups } from './codes.js'
 // 엑셀 내려받기의 칸에 한국어 이름을 넣는다(실제로는 서버가 파일을 만들 때 같은 표를 쓴다)
 import { APPLICANT_TYPE, INTERVIEW_TYPE, labelOf } from '@/lib/labels.js'
 
@@ -23,6 +24,7 @@ const db = {
     { id: 8009, employeeNo: 'E1009', name: '배성훈', department: '공정개발팀', role: 'INTERVIEWER', jobCodes: [], roleAt: '2026-11-02T09:00:00', roleBy: '면접 일정', grant: (() => { const last = ymdAdd(todayYmd(), -12); return { newGradLast: last, experiencedLast: null, lastDate: last, expiresOn: ymdAdd(last, 3) } })() },
   ],
   personas: clone(D.personas),
+  codeGroups: clone(codeGroups), // 코드 관리: 코드 그룹(마스터) → codes[코드(서브)]
   aiModels: { tasks: clone(D.aiModelTasks), history: [] },
   bank: clone(D.questionBank),
   recruitments: clone(D.recruitments),
@@ -112,6 +114,22 @@ function grantView(u) {
   const sources = [g.newGradLast && 'NEW_GRAD', g.experiencedLast && 'EXPERIENCED'].filter(Boolean)
   return { ...g, sources, daysLeft: left, state: left < 0 ? 'REVOKED' : left <= GRANT_DAYS ? 'SOON' : 'ACTIVE' }
 }
+
+// ---- 코드 관리 ----
+function codeGroupOf(groupCode) {
+  const g = db.codeGroups.find((x) => x.groupCode === groupCode)
+  if (!g) throw new ApiError(404, 'CODE_GROUP_NOT_FOUND', '코드 그룹을 찾을 수 없습니다.')
+  return g
+}
+/** 코드 이름: 비어 있거나 같은 그룹 안에서 겹치면 막는다 */
+function codeName(g, raw, selfCode) {
+  const name = (raw || '').trim()
+  if (!name) throw new ApiError(400, 'CODE_NAME_REQUIRED', '이름을 적어 주세요.')
+  if (g.codes.some((c) => c.code !== selfCode && c.name === name)) throw new ApiError(409, 'CODE_NAME_TAKEN', '같은 이름의 코드가 이 그룹에 이미 있습니다.')
+  return name
+}
+/** 추가 내용 세 칸: 늘 세 칸으로 맞춘다(쓰지 않는 칸은 빈 글) */
+const codeExtras = (raw) => [0, 1, 2].map((i) => String(raw?.[i] ?? '').trim())
 
 /** 관리자가 아니면 403(백엔드의 ADMIN 전용 경로와 같게) */
 function adminOnly() {
@@ -2247,6 +2265,47 @@ const routes = [
     }
     if (body.enabled !== undefined) p.enabled = !!body.enabled
     return p
+  }],
+
+  // ---- 시스템 관리 > 코드 관리(명세에 없는 제안). 코드 그룹은 화면에서 더하지 않는다(개발할 때 넣는다). 그룹은 그룹 코드로 가리킨다 ----
+  ['GET', '/admin/code-groups', () => {
+    adminOnly()
+    return { items: clone(db.codeGroups) }
+  }],
+  // 순서 바꾸기: { codes[코드 값, 새 순서대로] }
+  ['PUT', '/admin/code-groups/:groupCode/codes/order', ([groupCode], { body }) => {
+    adminOnly()
+    const g = codeGroupOf(groupCode)
+    const order = body.codes || []
+    if (order.length !== g.codes.length || g.codes.some((c) => !order.includes(c.code))) throw new ApiError(400, 'CODE_ORDER_INVALID', '코드 순서가 맞지 않습니다. 다시 읽어 주세요.')
+    g.codes.sort((a, b) => order.indexOf(a.code) - order.indexOf(b.code)).forEach((c, i) => (c.sortOrder = i + 1))
+    return clone(g)
+  }],
+  // 코드 더하기: { name, description, extras[추가 내용 1 · 2 · 3] }. 코드 값은 서버가 "그룹 코드_번호"로 붙인다. 코드를 더할 수 있는 그룹에서만
+  ['POST', '/admin/code-groups/:groupCode/codes', ([groupCode], { body }) => {
+    adminOnly()
+    const g = codeGroupOf(groupCode)
+    if (!g.addable) throw new ApiError(409, 'CODE_GROUP_FIXED', '프로그램이 값을 보고 동작하는 그룹이라 코드를 더할 수 없습니다.')
+    const name = codeName(g, body.name, null)
+    let n = g.codes.length + 1
+    const next = () => `${g.groupCode}_${String(n).padStart(2, '0')}`
+    while (g.codes.some((c) => c.code === next())) n += 1
+    g.codes.push({ code: next(), name, description: (body.description || '').trim(), extras: codeExtras(body.extras), tone: null, sortOrder: g.codes.length + 1, enabled: true, updatedAt: new Date().toISOString(), updatedBy: me().name })
+    return clone(g)
+  }],
+  // 코드 고치기: { name?, description?, extras?, enabled? }. 코드 값은 바꾸지 못한다. 사용 끄기는 코드를 더할 수 있는 그룹에서만
+  ['PATCH', '/admin/code-groups/:groupCode/codes/:code', ([groupCode, code], { body }) => {
+    adminOnly()
+    const g = codeGroupOf(groupCode)
+    const c = g.codes.find((x) => x.code === decodeURIComponent(code))
+    if (!c) throw new ApiError(404, 'CODE_NOT_FOUND', '코드를 찾을 수 없습니다.')
+    if (body.enabled === false && !g.addable) throw new ApiError(409, 'CODE_GROUP_FIXED', '프로그램이 쓰는 값이라 사용을 끌 수 없습니다.')
+    if (body.name !== undefined) c.name = codeName(g, body.name, c.code)
+    if (body.description !== undefined) c.description = (body.description || '').trim()
+    if (body.extras !== undefined) c.extras = codeExtras(body.extras)
+    if (body.enabled !== undefined) c.enabled = !!body.enabled
+    Object.assign(c, { updatedAt: new Date().toISOString(), updatedBy: me().name })
+    return clone(g)
   }],
 
   // ---- 시스템 관리 > 사용자와 권한(명세에 없는 제안) ----
