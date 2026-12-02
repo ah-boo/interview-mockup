@@ -1,6 +1,6 @@
 # DSInterview DB 설계
 
-> 마지막 갱신: 2026-12-02
+> 마지막 갱신: 2026-12-03
 >
 > 설계가 끝난 DB만 적는다. 표를 하나 정할 때마다 1절 · 2절 · 3절을 함께 고친다.
 >
@@ -182,6 +182,7 @@ erDiagram
         NUMBER question_generation_setting_id FK
         NUMBER priority_order
         VARCHAR2 question_type_name
+        VARCHAR2 target_kind
     }
     follow_up_setting {
         NUMBER interview_kind_id PK, FK
@@ -205,7 +206,7 @@ erDiagram
 
 ### 1.4 지원자와 면접 · 사전 리포트 · 질문
 
-지원자를 올리거나 가져오면 공통 지원자 한 줄과 그 유형의 면접 종류마다 면접 한 줄을 만든다. 사전 리포트는 지원자마다, 질문 묶음은 면접 × 만든 쪽(기본 / 면접위원)마다 만들고, 다시 만들면 지난 것을 남긴다. 신입 · 경력 원본과는 (구분, 원본 키) 글자로 잇는다(점선). 신입은 기본사항을 올리면 늘 공통 지원자를 만들고(1 : 1), 경력은 경력유형을 모르면 만들지 않는다(1 : 0..1).
+지원자를 올리거나 가져오면 공통 지원자 한 줄과 그 유형의 면접 종류마다 면접 한 줄을 만든다. 사전 리포트는 지원자마다, 질문 묶음은 면접 × 만든 쪽(기본 / 면접위원)마다 만들고, 다시 만들면 지난 것을 남긴다. 기본 묶음을 만들 때 질문 유형마다 대상 조건에 해당하는지 판단한 결과를 남긴다. 신입 · 경력 원본과는 (구분, 원본 키) 글자로 잇는다(점선). 신입은 기본사항을 올리면 늘 공통 지원자를 만들고(1 : 1), 경력은 경력유형을 모르면 만들지 않는다(1 : 0..1).
 
 ```mermaid
 erDiagram
@@ -222,6 +223,8 @@ erDiagram
     interview_question_set ||--o{ interview_question : "interview_question_set_id"
     question_type |o--o{ interview_question : "question_type_id"
     interview_question |o--o{ interview_question : "parent_question_id"
+    interview_question_set ||--o{ question_type_judgment : "interview_question_set_id"
+    question_type |o--o{ question_type_judgment : "question_type_id"
 
     applicant {
         NUMBER id PK
@@ -258,6 +261,12 @@ erDiagram
         NUMBER parent_question_id FK
         NUMBER question_type_id FK
         NUMBER sequence_number
+    }
+    question_type_judgment {
+        NUMBER interview_question_set_id PK, FK
+        NUMBER priority_order PK
+        NUMBER question_type_id FK
+        VARCHAR2 judgment_result
     }
 ```
 
@@ -500,6 +509,7 @@ erDiagram
 | `pre_interview_report` | 사전 리포트(지원자마다, 다시 만들면 한 줄 더) | `applicant` |
 | `interview_question_set` | 질문 묶음(기본 / 면접위원, 다시 만들면 한 줄 더) | `interview`, `persona`, `pre_interview_report`, 사내 유저 표 |
 | `interview_question` | 면접 질문(예상 꼬리 질문 포함) | `interview_question_set`, `interview_question`, `question_type` |
+| `question_type_judgment` | 질문 유형 판단 결과(기본 묶음 × 질문 유형) | `interview_question_set`, `question_type` |
 | `new_grad_schedule_upload` | 신입 일정을 올리거나 고친 기록 | - |
 | `new_grad_interviewer_group` | 평가위원조(조 코드 · 면접일) | `new_grad_schedule_upload` |
 | `new_grad_applicant_schedule` | 신입 지원자 일정(조 · 순번) | `new_grad_schedule_upload`, 평가위원조(조 코드), 신입 기본사항(접수번호) |
@@ -871,11 +881,11 @@ PoC와 다른 점:
 
 `applicant_type` 부터 `report_item` 까지 함께 쓰는 것. 엔티티와 연결은 `db-entity-erd.md` 2절, 규칙은 `db-rules.md` 2절이다. 칸은 목업의 에이전트 화면(목록 · 질문 준비 · 꼬리 질문 추천 · 리포트 작성 탭)과 PoC 표를 견주어 정했다.
 
-1. **면접 종류 하나 = 에이전트 하나.** 면접 종류를 더하면 같은 트랜잭션에서 질문 준비 · 꼬리 질문 추천 · 리포트 작성을 한 줄씩 만든다. 값은 다른 에이전트에서 복사하거나(목업의 "설정 복사") 프로그램의 기본값으로 채운다.
+1. **면접 종류 하나 = 에이전트 하나.** 면접 종류를 더하면 같은 트랜잭션에서 질문 준비 · 꼬리 질문 추천 · 리포트 작성을 한 줄씩 만든다. 값은 다른 에이전트에서 복사하거나(목업의 "설정 복사") 프로그램의 기본값으로 채운다. 질문 유형을 복사할 때 목업은 마지막으로 테스트한 글(`tested_target_rule`)도 그대로 옮기지만, 질문 유형 가져오기(3.18)는 지운다. 복사도 지우는 쪽을 권한다(다른 유형의 지원자로 테스트한 것이므로). 아직 정하지 않았다(`db-rules.md` 13절 22번).
 2. **면접 종류를 지울 때**는 그 면접 종류의 세 설정 줄과 그 아래 질문 유형 · 리포트 항목을 같은 트랜잭션에서 먼저 지운다. 외래 키에 `ON DELETE CASCADE` 를 걸지 않고 프로그램이 지운다.
 3. **"기본값으로 되돌리기"의 기본값**(꼬리 질문 지침 · 리포트 항목 · 리포트 작성 지침)은 DB에 두지 않고 프로그램에 둔다. 설치할 때 넣는 처음 값도 같은 기본값이다.
 4. **입력 범위**(최대 질문 수 1~10, 예상 꼬리 질문 수 0~4, 한 번에 추천할 꼬리 질문 수 1~3)는 `CHECK` 로도 막는다. 범위를 바꾸면 화면 · 서버 · 제약을 함께 고친다.
-5. **대상 조건은 두지 않는다**(2026-12-01 사용자 결정, DB 설계에서만 뺀다). 그래서 대상 조건 표와 질문 유형의 조건 방식(AND/OR) 칸이 없다. 질문 유형은 그 면접 종류의 모든 지원자에게 쓴다. 질문 유형마다 "참고할 지원자 정보"도 두지 않고, AI는 지원자 정보 전체(블라인드 칸 뺌)를 본다(2026-12-02 사용자가 권장안대로 정함).
+5. **대상 조건은 질문 유형의 글 한 칸이다**(2026-12-03 사용자 결정. 2026-12-01의 "대상 조건은 두지 않는다"를 바꿨다. 3.18). 대상 조건 표와 조건 방식(AND/OR) 칸은 여전히 없다. "참고할 지원자 정보"도 따로 두지 않고 대상 조건 글 안의 「」가 대신한다. AI는 질문을 만들 때 지원자 정보 전체(블라인드 칸 뺌)를 본다(2026-12-02 사용자가 권장안대로 정함).
 6. 사람은 사번으로 남긴다(`created_by` · `updated_by`). PoC는 사람 이름 글자다.
 
 ### 3.15 `applicant_type` — 유형
@@ -972,6 +982,10 @@ PoC와 다른 점:
 | `question_type_name` | VARCHAR2(100 CHAR) | N | 질문 유형 이름 |
 | `description` | VARCHAR2(500 CHAR) | N | 설명(어떤 지원자에게 맞는 질문인가) |
 | `generation_criteria` | CLOB | N | 질문 생성 기준("이렇게 물어라") |
+| `target_kind` | VARCHAR2(10 CHAR) | N | 질문 대상. `RULE`(조건에 해당하는 지원자) · `ALL`(모든 지원자) |
+| `target_rule` | VARCHAR2(1000 CHAR) | Y | 대상 조건. 「지원자 정보.항목」을 넣은 글 그대로(예: 「학력사항.환산학점」이 4.3 이상인 지원자). AI에게 이 글이 그대로 간다. `ALL` 이면 NULL |
+| `unsure_action` | VARCHAR2(10 CHAR) | N | 판단이 애매하면. `SKIP`(질문 만들지 않음) · `ASK`(질문 만들기) |
+| `tested_target_rule` | VARCHAR2(1000 CHAR) | Y | 마지막으로 테스트한 대상 조건 글. 지금 `target_rule` 과 다르면 화면이 "테스트 안 함"으로 보인다. 테스트한 적이 없거나 `ALL` 이면 NULL |
 | `question_examples` | VARCHAR2(1000 CHAR) | Y | 질문 예시. 한 줄에 하나 |
 | `fallback_question` | VARCHAR2(500 CHAR) | Y | 대체 질문. AI가 질문을 못 만들 때 넣는다 |
 | `banned_question` | VARCHAR2(1000 CHAR) | Y | 이 질문 유형의 금지 질문 |
@@ -981,11 +995,18 @@ PoC와 다른 점:
 | `updated_at` | TIMESTAMP | Y | 마지막으로 고친 때 |
 | `updated_by` | VARCHAR2(30 CHAR) | Y | 마지막으로 고친 사람의 사번 |
 
-- 제약: 기본 키 `id`, 유니크 (`question_generation_setting_id`, `question_type_name`), `is_enabled IN ('Y', 'N')`.
+- 제약: 기본 키 `id`, 유니크 (`question_generation_setting_id`, `question_type_name`), `is_enabled IN ('Y', 'N')`, `target_kind IN ('RULE', 'ALL')`, `unsure_action IN ('SKIP', 'ASK')`.
+  - **대상과 대상 조건**: `CHECK ((target_kind = 'RULE' AND target_rule IS NOT NULL) OR (target_kind = 'ALL' AND target_rule IS NULL AND tested_target_rule IS NULL))`
 - 연결: `question_generation_setting_id` → `question_generation_setting.interview_kind_id`(외래 키). 질문 준비의 기본 키가 면접 종류 번호이므로 이 칸의 값도 그 면접 종류 번호다. 그래도 가리키는 표는 질문 준비다(2026-12-01 사용자 결정: 질문 유형은 질문 준비에 연결).
 - 처음 값: 없다. 관리자가 넣는다(목업의 견본 질문 유형은 화면을 보기 위한 것이다).
 - 우선순위는 순서를 바꿀 때 여러 줄을 한꺼번에 고치므로 유니크를 걸지 않는다. 서버가 1부터 빈틈없이 다시 매긴다.
-- 질문 유형을 지우면 이미 만든 면접 질문은 남는다. 면접 질문의 `question_type_id` 를 먼저 NULL로 바꾸고, 이름은 면접 질문의 `question_type_name` 에 남는다(3.29).
+- 질문 유형을 지우면 이미 만든 면접 질문은 남는다. 면접 질문의 `question_type_id` 를 먼저 NULL로 바꾸고, 이름은 면접 질문의 `question_type_name` 에 남는다(3.29). 판단 결과(3.30)도 같다.
+- **대상 조건은 글 한 칸이다**(2026-12-03 사용자 결정: 새 목업을 기준으로 DB를 고친다. 2026-12-01의 "대상 조건은 개발에서 뺀다"를 바꿨다. `db-rules.md` 2절 5번). 조건 표 · 조건 방식(AND/OR) 칸은 두지 않는다. 「」 안은 화면 이름(지원자 정보 이름 + 점 + 항목 이름)이다. 화면 이름과 실제 칸의 짝은 표로 두지 않고 서버 코드에 둔다 **(임시)**(`db-rules.md` 2절 8번). 서버는 1,000자를 넘으면 받지 않는다.
+- 이 구분에 없는 항목이 든 글, 기준이 모호한 글도 저장은 막지 않는다(목업이 "그대로 저장"을 한 번 묻고 저장한다).
+- 목록의 상태(수정 필요 · 기준 확인 필요 · 테스트 안 함)는 **저장하지 않는다.** 읽을 때 대상 조건 글과 `tested_target_rule` 로 정한다.
+- 테스트(실제 지원자 6명으로 해당 여부 보기)의 결과는 저장하지 않는다. 테스트한 글만 `tested_target_rule` 에 남긴다(저장할 때 함께).
+- 「시스템 계산.…」 항목(총 경력 · 최대 공백 기간 · 졸업 후 경과, 개월)은 저장하지 않고 판단할 때 서버가 원본에서 계산한다 **(임시)**(`db-rules.md` 2절 9번).
+- 다른 면접 종류에서 가져오면 새 줄로 복사한다(같은 구분만). 같은 이름이 있으면 이름 뒤에 " (가져옴)"을 붙이고, `tested_target_rule` 은 NULL로 둔다. 원래 줄과는 잇지 않는다.
 
 ### 3.19 `follow_up_setting` — 꼬리 질문 추천
 
@@ -996,7 +1017,7 @@ PoC와 다른 점:
 | `interview_kind_id` | NUMBER(19) | N | 기본 키. 어느 면접 종류의 설정인가 → `interview_kind.id`(1 : 1) |
 | `generation_guide` | CLOB | N | AI에게 주는 지침 |
 | `recommendation_count` | NUMBER(1) | N | 한 번에 추천할 꼬리 질문 수(1~3) |
-| `use_persona_tone` | VARCHAR2(1 CHAR) | N | 페르소나의 말투 반영. `Y` 면 그 면접위원의 질문 묶음 페르소나 말투로 추천한다 |
+| `use_persona_tone` | VARCHAR2(1 CHAR) | N | 페르소나 반영. `Y` 면 그 면접위원의 질문 묶음 페르소나(면접 스타일 · 꼬리 질문 가이드 · 지침)를 따라 추천한다 **(임시)**. 2026-12-02부터 페르소나에 말투 칸이 없어(모든 페르소나가 정중한 존댓말) 뜻을 바꿨다. 칸 이름은 그대로 둔다 |
 | `banned_question` | VARCHAR2(1000 CHAR) | Y | 금지 질문(면접 중) |
 | `created_at` | TIMESTAMP | N | 등록일 |
 | `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 설치할 때 넣은 줄은 NULL |
@@ -1005,7 +1026,7 @@ PoC와 다른 점:
 
 - 제약: 기본 키 `interview_kind_id`(1 : 1이 저절로 지켜진다), `CHECK (recommendation_count BETWEEN 1 AND 3)`, `use_persona_tone IN ('Y', 'N')`.
 - 연결: `interview_kind_id` → `interview_kind.id`(외래 키).
-- 처음 값: 지침 "답변에서 구체적이지 않은 부분을 찾아 사실과 본인의 역할을 확인하는 질문을 만든다.", 추천 수 2, 말투 반영 `Y`, 금지 질문은 경력만 "전 직장의 영업 비밀에 해당하는 내용은 묻지 않는다."(목업의 기본값).
+- 처음 값: 지침 "답변에서 구체적이지 않은 부분을 찾아 사실과 본인의 역할을 확인하는 질문을 만든다.", 추천 수 2, 페르소나 반영 `Y`, 금지 질문은 경력만 "전 직장의 영업 비밀에 해당하는 내용은 묻지 않는다."(목업의 기본값).
 - 면접 AI 사용 여부가 `N` 인 면접 종류도 이 줄을 가진다. 쓰이지 않을 뿐이다.
 
 ### 3.20 `report_setting` — 리포트 작성
@@ -1060,45 +1081,45 @@ PoC와 다른 점:
 
 1. 화면은 항목 목록을 한꺼번에 저장한다. 서버는 **있던 항목은 `id` 를 그대로 두고 고치고**, 빠진 항목은 지우고, 새 항목은 더한다. 모두 지우고 다시 넣지 않는다(항목마다 고친 일시 · 고친 사람이 남게 하기 위해서다).
 2. 리포트 항목은 하나 이상이어야 저장할 수 있다(목업과 같음).
-3. AI 리포트는 이 표를 가리키지 않고, 만든 때의 항목 이름을 리포트 내용(JSON) 안에 남긴다(3.55). 그래서 항목을 고치거나 지워도 지난 리포트는 바뀌지 않는다.
+3. AI 리포트는 이 표를 가리키지 않고, 만든 때의 항목 이름을 리포트 내용(JSON) 안에 남긴다(3.56). 그래서 항목을 고치거나 지워도 지난 리포트는 바뀌지 않는다.
 
 ### 3.22 `persona` — 페르소나
 
-질문의 말투와 방식. 모든 면접 종류가 같이 쓴다. 질문 준비(기본 페르소나)와 질문 묶음(만들 때 쓴 페르소나)이 가리킨다. 시스템 관리의 페르소나 화면에서 관리자가 고친다.
+이미 만든 질문을 어떻게 물을지 바꾸는 방식. 질문 유형(무엇을 · 누구에게)은 바꾸지 않는다. 말투는 모든 페르소나가 정중한 존댓말로 같다. 모든 면접 종류가 같이 쓴다. 질문 준비(기본 페르소나)와 질문 묶음(만들 때 쓴 페르소나)이 가리킨다. 페르소나 메뉴에서 관리자가 고친다. 칸은 2026-12-02 목업(참고 목업의 페르소나 기능)을 따른다(2026-12-03 고침).
 
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
 | `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 |
 | `persona_name` | VARCHAR2(100 CHAR) | N | 페르소나 이름. 겹치지 않는다 |
-| `description` | VARCHAR2(1000 CHAR) | Y | 어떻게 묻는가 |
-| `question_style` | VARCHAR2(100 CHAR) | Y | 질문 방식(예: 반박형 질문) |
-| `follow_up_style` | VARCHAR2(100 CHAR) | Y | 꼬리 질문 방식(예: 근거 추궁) |
-| `suitable_situation` | VARCHAR2(500 CHAR) | Y | 어울리는 때 |
-| `guard_rule` | VARCHAR2(1000 CHAR) | Y | 지킬 선(만들지 않는 표현) |
-| `badge_tone` | VARCHAR2(20 CHAR) | N | 이름 배지의 색. `brand` · `ok` · `warn` · `bad` · `neutral` |
+| `description` | VARCHAR2(1000 CHAR) | N | 설명. 면접위원이 페르소나를 고를 때 보는 문장 |
+| `interview_style` | VARCHAR2(1000 CHAR) | N | 면접 스타일. AI에게 그대로 주는 지시문("~를 묻고, ~하면 ~를 다시 묻는다") |
+| `question_length` | VARCHAR2(10 CHAR) | N | 질문 길이. `SHORT`(짧게) · `MEDIUM`(보통) · `LONG`(자세히) |
+| `follow_up_guide` | VARCHAR2(1000 CHAR) | Y | 꼬리 질문 가이드. 경우별(답변이 모호하면 · 성과가 과해 보이면 · 답변이 충분하면) 여러 줄 |
+| `guard_rule` | VARCHAR2(1000 CHAR) | Y | 이 페르소나만의 지침(예: 모든 지원자에게 같은 표현으로 묻는다) |
+| `badge_tone` | VARCHAR2(20 CHAR) | N | 이름 배지의 색. `brand` · `ok` · `neutral`. 화면에서 고르지 않는다. 더할 때 서버가 그때의 개수 순서로 붙인다 |
 | `is_enabled` | VARCHAR2(1 CHAR) | N | 사용 여부. `N` 이면 고를 수 없다 |
-| `is_custom` | VARCHAR2(1 CHAR) | N | 관리자가 직접 만든 것인가. `Y` 만 지울 수 있다 |
 | `created_at` | TIMESTAMP | N | 등록일 |
 | `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 설치할 때 넣은 줄은 NULL |
 | `updated_at` | TIMESTAMP | Y | 마지막으로 고친 때 |
 | `updated_by` | VARCHAR2(30 CHAR) | Y | 마지막으로 고친 사람의 사번 |
 
-- 제약: 기본 키 `id`, 유니크 `persona_name`, `CHECK (badge_tone IN ('brand', 'ok', 'warn', 'bad', 'neutral'))`, `is_enabled` · `is_custom` 은 `IN ('Y', 'N')`.
-- 처음 값: 목업의 다섯(기술 심층형 · 압박 검증형 · 경험 행동형 · 표준 구조화형 · 편안한 대화형), 모두 사용 `Y`, 직접 만듦 `N`.
+- 제약: 기본 키 `id`, 유니크 `persona_name`, `CHECK (question_length IN ('SHORT', 'MEDIUM', 'LONG'))`, `CHECK (badge_tone IN ('brand', 'ok', 'neutral'))`, `is_enabled IN ('Y', 'N')`.
+- 처음 값: 목업의 견본 다섯(전통형 `brand` 보통 · 행동 탐색형 `ok` 자세히 · 상황 가정형 `neutral` 보통 · 기술 심층형 `brand` 보통 · 컬처핏형 `ok` 보통), 모두 사용 `Y`. 글은 목업 `mocks/data.js` 그대로이고 생성 스크립트에 있다.
+- 색 순서: `brand` → `ok` → `neutral`. 빨강 · 주황(`bad` · `warn`)은 오류 · 경고를 뜻하므로 이름 배지에 쓰지 않는다(2026-12-02 목업 모양 점검).
 
 규칙:
 
-1. 이름이 겹치면 409 `PERSONA_NAME_TAKEN`, 비었으면 400 `PERSONA_NAME_REQUIRED`.
-2. 처음 넣은 페르소나(`is_custom` = `N`)는 지우지 못한다(409 `PERSONA_BUILT_IN`). 사용을 끈다.
-3. 사용 중인 페르소나는 하나 이상 남아야 한다(409 `PERSONA_LAST_ONE`).
-4. 직접 만든 페르소나도 **질문 준비나 질문 묶음이 가리키고 있으면 지우지 못하고** 사용을 끈다(2026-12-02 사용자가 권장안대로 정함). 목업은 바로 지운다. 지난 질문 묶음이 어떤 페르소나로 만들었는지 남기기 위해서다.
-5. 사용을 끈 페르소나를 기본 페르소나로 가리키는 질문 준비는 그대로 둔다. 질문을 만들 때 꺼진 페르소나면 페르소나 없이 만든다(2026-12-02 사용자가 권장안대로 정함).
+1. 이름이 겹치면 409 `PERSONA_NAME_TAKEN`, 비었으면 400 `PERSONA_NAME_REQUIRED`, 설명이 비면 400 `PERSONA_DESCRIPTION_REQUIRED`, 면접 스타일이 비면 400 `PERSONA_STYLE_REQUIRED`(목업과 같은 코드).
+2. 페르소나가 **질문 준비나 질문 묶음에 가리켜지고 있으면 지우지 못하고** 사용을 끈다(2026-12-02 사용자가 권장안대로 정함). 오류 코드는 409 `PERSONA_IN_USE` "쓰고 있는 페르소나는 지울 수 없습니다. 사용을 꺼 주세요." **(임시)**. 목업은 바로 지운다. 지난 질문 묶음이 어떤 페르소나로 만들었는지 남기기 위해서다.
+3. 처음 넣은 페르소나는 지우지 못한다는 규칙(`is_custom`, `PERSONA_BUILT_IN`)과 사용 중인 것을 하나 이상 남긴다는 규칙(`PERSONA_LAST_ONE`)은 없앴다(2026-12-03. 2026-12-02 목업이 참고 목업의 페르소나 기능으로 바뀌며 뺐다). 모두 끄면 질문 다시 만들기에는 "페르소나 없이"만 남는다.
+4. 사용을 끈 페르소나를 기본 페르소나로 가리키는 질문 준비는 그대로 둔다. 질문을 만들 때 꺼진 페르소나면 페르소나 없이 만든다(2026-12-02 사용자가 권장안대로 정함).
 
 ### 3.23 에이전트 설정 · 페르소나에서 PoC와 다른 점
 
 - 표 이름: PoC `IV_RECRUIT_TYPE` → `applicant_type`, `IV_INTERVIEW_KIND` → `interview_kind`, `IV_QUESTION_SETTING` → `question_generation_setting`. 나머지는 `IV_` 만 뗐다.
 - PoC는 질문 유형이 면접 종류를 가리킨다(`IV_QUESTION_TYPE.INTERVIEW_KIND_ID`). 여기서는 질문 준비를 가리킨다(2026-12-01 사용자 결정).
-- PoC의 대상 조건 표(`IV_QTYPE_CONDITION`)와 조건 방식 칸(`CONDITION_JOIN`)을 두지 않는다(2026-12-01 사용자 결정).
+- PoC의 대상 조건 표(`IV_QTYPE_CONDITION`)와 조건 방식 칸(`CONDITION_JOIN`)을 두지 않는다(2026-12-01 사용자 결정). 대신 대상 조건을 글 한 칸(`target_rule`)에 둔다(2026-12-03 사용자 결정).
+- PoC 페르소나의 질문 방식 · 꼬리 질문 방식 · 어울리는 때 칸이 없다. 대신 면접 스타일 · 질문 길이 · 꼬리 질문 가이드를 둔다(2026-12-02 목업).
 - PoC는 공통 금지 질문을 저장한 때 · 사람을 따로 둔다(`BAN_AT` · `BAN_BY`). 여기서는 질문 준비 한 줄의 고친 때 · 사람 하나다.
 - PoC는 유형에 사용 여부(`IS_ENABLED`)가 있다. 목업에는 유형을 끄는 화면이 없어 두지 않았다.
 - PoC의 페르소나 추천(`IS_RECOMMENDED`)은 목업에서 뺀 값이라 두지 않았다.
@@ -1142,14 +1163,14 @@ PoC와 다른 점:
 - 제약: 기본 키 `id`, 유니크 (`applicant_id`, `interview_kind_id`).
 - 연결: `applicant_id` → `applicant.id`, `interview_kind_id` → `interview_kind.id`(외래 키).
 - 찾기용 인덱스: `interview_at`(날짜별 면접 목록).
-- **상태 칸이 없다.** 신입은 상태를 관리하지 않는다(4차 미팅 D5). 경력의 진행 중 · 끝남은 면접 방(`interview_session.session_status`, 3.49)에서 읽는다. "취소"도 두지 않는다(`db-rules.md` 10절 5번).
+- **상태 칸이 없다.** 신입은 상태를 관리하지 않는다(4차 미팅 D5). 경력의 진행 중 · 끝남은 면접 방(`interview_session.session_status`, 3.50)에서 읽는다. "취소"도 두지 않는다(`db-rules.md` 10절 5번).
 - **면접일이 지났는가**는 `interview_at` 과 오늘 날짜로 본다. 원본 · 일정 · 질문을 잠그는 규칙(`db-rules.md` 4절 5번 · 7절 5번 · 10절 7번)이 모두 이 칸을 쓴다.
 - 면접 종류의 유형과 지원자의 유형이 같아야 한다. 서버가 맞춘다.
 - **면접 줄을 지울 때**(빠진 지원자 · 유형이 바뀐 지원자, 면접일 전, `db-rules.md` 5절 3 · 6번): 면접위원 메모 → 면접 질문 → 질문 묶음 → 면접 × 면접위원 순서로 먼저 지우고, 경력 면접 일정이 그 면접을 가리키면 `interview_id` 를 NULL로 바꾼 뒤 면접 줄을 지운다. 면접 방 · AI 리포트 · 메일은 면접일부터 생기므로 면접일 전에는 없다.
 
 ### 3.26 사전 리포트 · 질문 세 표의 공통 규칙
 
-`pre_interview_report` · `interview_question_set` · `interview_question` 에 함께 쓰는 것. 규칙은 `db-rules.md` 6절이다.
+`pre_interview_report` · `interview_question_set` · `interview_question` 에 함께 쓰는 것. 규칙은 `db-rules.md` 6절이다. 판단 결과(3.30)는 기본 묶음에 딸려 묶음과 함께 남는다.
 
 1. **지난 것을 남긴다.** 사전 리포트와 질문 묶음은 다시 만들면 새 줄을 넣고, 앞의 줄은 `is_current` 를 `N` 으로 바꾼다. 지금 쓰는 줄은 사전 리포트는 지원자마다 하나, 질문 묶음은 면접 × 만든 쪽(기본 / 그 면접위원)마다 하나다. 이것은 함수 인덱스(`CASE WHEN is_current = 'Y' THEN … END`)로 막는다.
 2. **"다시 만들 것" 표시.** 지원자 정보 · 첨부파일이 바뀌면 지금 쓰는 사전 리포트 · 기본 질문 묶음의 `needs_regeneration` 을 `Y` 로 바꾸고 까닭을 남긴다(`db-rules.md` 5절 7번 · 8절 4번). 다음 저녁 자동 생성이 새 줄을 만들고, 새 줄의 `creation_cause` 에 그 까닭을 옮긴다. 화면은 다시 만들기 전까지 앞의 내용을 그대로 보여 준다.
@@ -1184,7 +1205,7 @@ PoC와 다른 점:
 - **사전 리포트는 한 칸으로 받는다**(2026-12-02 사용자 결정). `content` 의 모양: `{ "headline": 한 줄 요약, "points": [핵심 글, …], "checks": [확인할 점, …], "history": [{ "label": "학력", "text": "…" }, …] }`. AI가 만든 그대로 담고, 화면에 보이기만 하며 DB에서 찾지 않는다. 모양이 바뀌어도 표를 고치지 않아도 된다. 블라인드 칸(신입: 생년월일 · 국적 · 병역 · 학교지역, 경력: 성별 · 국적 · 병역)은 넣지 않는다.
 - 사람이 고치지 않으므로 고친 일시 · 고친 사람이 없다. 상태 · "다시 만들 것" · 지금 쓰는지는 서버가 바꾼다.
 - **AI 모델 이름을 남긴다**(2026-12-02 사용자가 권장안대로 정함). 시스템 관리 > AI 모델에서 작업마다 모델을 바꿀 수 있으므로, 어떤 모델로 만든 결과인지 남겨 품질 문제를 따라간다(PoC `IV_BRIEFING.MODEL_NAME` 과 같다). 질문 묶음도 같다.
-- 경력은 이 사전 리포트가 첨부파일을 어떻게 썼는지 `pre_interview_report_attachment`(3.43)에 남긴다.
+- 경력은 이 사전 리포트가 첨부파일을 어떻게 썼는지 `pre_interview_report_attachment`(3.44)에 남긴다.
 
 ### 3.28 `interview_question_set` — 질문 묶음
 
@@ -1247,9 +1268,46 @@ PoC와 다른 점:
 - 찾기용 인덱스: `interview_question_set_id`, `parent_question_id`.
 - 사람이 질문을 고치거나 더하지 않는다(`db-rules.md` 6절 12번). 그래서 고친 일시 · 고친 사람이 없다.
 - 질문 유형을 지울 때는 이 표에서 그 질문 유형을 가리키는 `question_type_id` 를 먼저 NULL로 바꾼다. 이름은 `question_type_name` 에 남아 있다.
-- 면접 방의 받아 적은 말(3.50) · 꼬리 질문 추천(3.51) · 물었음 표시(3.53)가 이 표의 `id` 를 가리킨다. 그래서 묶음을 지우지 않고 남긴다.
+- "왜 이 지원자에게 이 질문인가"(판단의 근거)는 이 표에 두지 않는다. 기본 묶음의 질문은 같은 묶음 · 같은 질문 유형의 판단 결과(3.30)와 이어 보여 준다.
+- 면접 방의 받아 적은 말(3.51) · 꼬리 질문 추천(3.52) · 물었음 표시(3.54)가 이 표의 `id` 를 가리킨다. 그래서 묶음을 지우지 않고 남긴다.
 
-### 3.30 `new_grad_schedule_upload` — 신입 일정을 올리거나 고친 기록
+### 3.30 `question_type_judgment` — 질문 유형 판단 결과
+
+기본 질문 묶음을 만들 때 질문 유형마다 "이 지원자가 대상 조건에 해당하는가"를 판단한 결과. 지원자 질문 상세의 "질문 유형별 판단 결과"(해당 · 해당 없음 · 판단 불가 · 값 불일치와 근거)에 쓴다. 2026-12-03 사용자 결정으로 표를 둔다(참고 목업 12/2판의 기능. 우리 목업에는 화면이 아직 없다). 참고 목업은 AI 값과 원본 값이 다른 결과를 "확인 필요"라고 부르지만, 우리는 질문 생성 결과(개수 부족 · 대체 질문 · 실패 · 만들기 전)를 "확인 필요"로 묶어 부르므로 "값 불일치"라고 부른다(2026-12-03 사용자 결정).
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `interview_question_set_id` | NUMBER(19) | N | 어느 질문 묶음을 만들 때의 판단인가 → `interview_question_set.id`. 기본 묶음만 |
+| `priority_order` | NUMBER(10) | N | 판단한 때의 질문 유형 우선순위 |
+| `question_type_id` | NUMBER(19) | Y | 어느 질문 유형인가 → `question_type.id`. 질문 유형을 지우면 NULL |
+| `question_type_name` | VARCHAR2(100 CHAR) | N | 판단한 때의 질문 유형 이름 |
+| `target_kind` | VARCHAR2(10 CHAR) | N | 판단한 때의 질문 대상. `RULE` · `ALL` |
+| `target_rule` | VARCHAR2(1000 CHAR) | Y | 판단한 때의 대상 조건 글. `ALL` 이면 NULL |
+| `judgment_result` | VARCHAR2(20 CHAR) | N | 판단 결과. `HIT`(해당) · `MISS`(해당 없음) · `UNKNOWN`(판단 불가) · `VALUE_MISMATCH`(값 불일치) |
+| `judgment_reason` | VARCHAR2(1000 CHAR) | Y | 근거. 판단에 쓴 지원자 정보의 실제 값(예: 환산학점 4.48 · 졸업여부 졸업예정). `ALL` 이면 NULL |
+| `is_question_made` | VARCHAR2(1 CHAR) | N | 이 질문 유형으로 질문을 만들었나 |
+| `created_at` | TIMESTAMP | N | 등록일. 판단한 때 |
+| `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 묶음과 같은 사람(저녁 자동 생성이면 NULL) |
+
+- 제약: 기본 키 (`interview_question_set_id`, `priority_order`), `target_kind IN ('RULE', 'ALL')`, `judgment_result IN (위 네 값)`, `is_question_made IN ('Y', 'N')`.
+  - **모든 지원자이면 늘 해당**: `CHECK (target_kind = 'RULE' OR (judgment_result = 'HIT' AND target_rule IS NULL))`
+  - **해당 없음 · 값 불일치이면 질문을 만들지 않는다**: `CHECK (judgment_result IN ('HIT', 'UNKNOWN') OR is_question_made = 'N')`
+- 연결: `interview_question_set_id` → `interview_question_set.id`, `question_type_id` → `question_type.id`(외래 키).
+- 아무 표도 이 표를 가리키지 않으므로 `id` 없이 (묶음, 우선순위)를 기본 키로 쓴다(머리말의 번호 칸 규칙). 묶음 안에서 우선순위는 겹치지 않는다(만들 때의 값을 옮겨 적는다). 기본 키가 묶음 번호로 시작하므로 묶음으로 찾는 인덱스를 따로 두지 않는다.
+- 사람이 고치지 않으므로 고친 일시 · 고친 사람이 없다.
+
+규칙:
+
+1. **기본 묶음에만 둔다.** 저녁 자동 생성이나 다시 만들기로 기본 묶음(`creator_kind` = `DEFAULT`)을 만들 때, 그때 사용 중인 질문 유형마다 한 줄 넣는다. 면접위원 묶음은 페르소나로 묻는 방식만 바꾸고 대상을 다시 판단하지 않으므로 줄이 없다. 화면은 그 면접의 지금 쓰는 기본 묶음의 판단 결과를 보여 준다. DB가 기본 묶음인지 검사하지 못하므로 서버가 지킨다.
+2. 사용 안 함(`is_enabled` = `N`)인 질문 유형은 판단하지 않아 줄이 없다.
+3. 판단한 때의 이름 · 질문 대상 · 대상 조건 글을 옮겨 적는다. 질문 유형을 고치거나 지워도 지난 판단은 바뀌지 않는다.
+4. **결과 넷**: `HIT` 해당 · `MISS` 해당 없음 · `UNKNOWN` 판단 불가(지원자 정보가 비었거나 기준에 걸침) · `VALUE_MISMATCH` 값 불일치(AI가 근거로 든 값과 서버가 원본에서 다시 읽거나 계산한 값이 다름). 값 불일치이면 그 질문 유형으로 질문을 만들지 않는다. 모든 지원자(`ALL`)인 질문 유형은 판단하지 않고 `HIT` 로 넣는다.
+5. **질문을 만들었나**(`is_question_made`): 해당이어도 최대 질문 수에 걸려 만들지 않을 수 있고, 판단 불가여도 질문 유형의 "판단이 애매하면"이 `ASK` 면 만든다. 해당 없음 · 값 불일치이면 늘 `N` 이다(제약으로 막는다). 대체 질문(AI가 못 만들어 질문 유형의 대체 질문을 넣음)도 만든 것으로 본다. 화면이 "해당하지만 우선순위에 밀림"을 보일 수 있게 남긴다.
+6. **근거**: 판단에 쓴 지원자 원본의 실제 값을 짧게 적는다(예: 환산학점 4.48 · 졸업여부 졸업예정). 값 불일치이면 두 값을 함께 적는다(예: AI 4.8 · 원본 4.48). 면접 질문과는 (묶음, 질문 유형)으로 이어 "왜 이 질문인가"를 보여 준다.
+7. 지난 묶음을 지우지 않으므로 판단도 함께 남는다. 만드는 중(`RUNNING`)에 넣은 줄은 묶음이 실패해도 기록으로 남는다.
+8. 질문 유형을 지울 때 이 표의 `question_type_id` 를 먼저 NULL로 바꾼다.
+
+### 3.31 `new_grad_schedule_upload` — 신입 일정을 올리거나 고친 기록
 
 신입 면접 일정 파일을 올리거나 화면에서 조를 고칠 때마다 한 줄. 지난 일정의 모습은 남기지 않고, 누가 · 언제 · 무엇을 했는지만 남긴다(`db-rules.md` 7절 4번).
 
@@ -1270,7 +1328,7 @@ PoC와 다른 점:
 - 찾기용 인덱스: (`change_kind`, `created_at`).
 - 파일 전체가 거절된 올리기는 아무것도 바뀌지 않으므로 남기지 않는다(신입 지원자 파일과 같다).
 
-### 3.31 `new_grad_interviewer_group` — 평가위원조
+### 3.32 `new_grad_interviewer_group` — 평가위원조
 
 신입 조 하나. 조에서 지원자를 모두 빼도 조의 면접일은 남고, 조 단위로 고치고 잠근다(`db-rules.md` 7절 3번).
 
@@ -1290,7 +1348,7 @@ PoC와 다른 점:
 - **잠김**: `interview_at` 이 오늘보다 앞이면 고칠 수 없다(409 `SCHEDULE_LOCKED`). 오늘의 조는 고칠 수 있다(2026-11-27 사용자 결정). 잠김은 저장하지 않고 읽을 때 정한다.
 - 조의 면접일은 지원자 일정 파일의 면접일자에서 정한다. 한 조에 다른 면접일이 섞이면 파일을 거절한다.
 
-### 3.32 `new_grad_applicant_schedule` — 신입 지원자 일정
+### 3.33 `new_grad_applicant_schedule` — 신입 지원자 일정
 
 지원자 한 명이 어느 조, 몇 번째인지. 지원자 일정 파일과 화면의 조 고치기가 채운다.
 
@@ -1310,7 +1368,7 @@ PoC와 다른 점:
 - **바꾸는 방법**: 파일을 올리면 범위(유형을 골랐으면 그 유형의 지원자)의 줄을 지우고 새로 넣는다. 조를 고치면 그 조의 줄을 지우고 새로 넣는다. 면접일이 지난 조의 줄은 그대로 둔다. 그래서 고친 일시 · 고친 사람이 없다.
 - 기본사항에 없는 접수번호도 받는다(`db-rules.md` 7절 9번).
 
-### 3.33 `new_grad_interviewer_schedule` — 신입 면접위원 일정
+### 3.34 `new_grad_interviewer_schedule` — 신입 면접위원 일정
 
 면접위원 한 명이 어느 조에 들었는지. 면접위원 일정 파일과 화면의 조 고치기가 채운다.
 
@@ -1330,7 +1388,7 @@ PoC와 다른 점:
 - 한 면접위원이 같은 날 여러 조에 들 수 있다(화면은 알려 주기만 한다).
 - 바꾸는 방법은 지원자 일정과 같다(지우고 새로 넣는다).
 
-### 3.34 `interview_interviewer` — 면접 × 면접위원
+### 3.35 `interview_interviewer` — 면접 × 면접위원
 
 면접 한 건에 들어가는 면접위원 한 명. **신입 · 경력 모두 쓴다**(`db-rules.md` 7절 7번). 면접위원이 그 면접을 맡았는지는 이 표 하나로 확인한다.
 
@@ -1347,12 +1405,12 @@ PoC와 다른 점:
 - 찾기용 인덱스: `employee_number`(내가 맡은 면접 목록).
 - **채우는 방법**
   - 신입: 지원자 일정 · 면접위원 일정 · 조 고치기가 바뀌면, 그 조 지원자의 모든 면접 종류 줄에 그 조의 면접위원을 넣는다(`db-rules.md` 7절 8번). 앞의 줄은 지우고 새로 넣는다.
-  - 경력: 경력 면접 일정이 맞춰진 면접 줄에 그 일정의 면접위원을 넣는다(3.45, `db-rules.md` 10절 4번).
+  - 경력: 경력 면접 일정이 맞춰진 면접 줄에 그 일정의 면접위원을 넣는다(3.46, `db-rules.md` 10절 4번).
   - 면접일이 지났거나 면접 방을 시작한 면접의 줄은 바꾸지 않는다.
 - 이 표가 바뀌면 면접위원 권한(`permission_assignment`, 3.2)의 만료일을 다시 계산한다.
 - 이 표에서 빠진 면접위원이 다시 만든 질문 묶음은 지우지 않는다(`db-rules.md` 10절 6번).
 
-### 3.35 경력 지원자 정보 일곱 표의 공통 규칙
+### 3.36 경력 지원자 정보 일곱 표의 공통 규칙
 
 `experienced_applicant` 와 그 아래 다섯 표, 첨부파일 표에 함께 쓰는 것. 칸은 2026-11-26에 받은 경력 지원자 DB 구조(`docs/schema-experienced-applicant.sql`)를 따르고, 아래만 바꿨다. 규칙은 `db-rules.md` 8절이다.
 
@@ -1361,10 +1419,10 @@ PoC와 다른 점:
 3. **더한 칸**: 모든 표에 `created_at` · `created_by`(그 줄을 넣은 가져오기의 때와 누른 관리자). 가져온 기록(`experienced_applicant_import`)과는 잇지 않는다(`db-rules.md` 8절 5번). **번호 칸 `id` 는 첨부파일에만 둔다**(사전 리포트 × 첨부파일이 가리킨다. 2026-12-02 사용자 결정). 나머지 기본 키는 기본사항은 지원자ID, 다섯 표는 (지원자ID, 순번)이다. 순번이 없는 어학 · 자격은 받을 때 순번을 매긴다.
 4. **뺀 칸(블라인드)**: 성별, 국적, 병역구분, 병역기간(`db-rules.md` 8절 9번). 받아도 저장하지 않는다. 성별은 쓰는 화면이 없어 저장하지 않기로 했다(2026-12-02 사용자가 권장안대로 정함). 첨부문서의 "내용"(`content`)도 저장하지 않는다. 원본 파일을 받아 우리가 글자를 뽑는다(2026-11-27 사용자 결정).
 5. **형식**: 날짜(`DATE`) → `TIMESTAMP`(그 날 00:00, 이름은 `_at`). 받은 날짜를 그대로 두므로 끝 날짜(졸업일 · 퇴사일 · 종료일)도 받은 날 그대로다. 우리가 정하는 기간의 "끝 시각은 포함하지 않음" 규칙과 다르다. 긴 글(`TEXT`) → `CLOB`, 여부 → `VARCHAR2(1 CHAR)` `Y` · `N`, 글자 길이는 받은 구조 그대로 `VARCHAR2(n CHAR)`.
-6. **바꾸는 방법**: 지원자 정보 지문(3.36)이 바뀐 지원자는 기본사항 줄을 고치고, 아래 다섯 표의 그 지원자 줄을 지운 뒤 새로 넣는다. 지문이 같으면 아무것도 하지 않는다. 면접일이 지난 지원자는 바꾸지 않는다. 이번에 오지 않은 지원자는 면접일 전이면 여덟 표 모두에서 지운다(`db-rules.md` 8절 4번). 그래서 기본사항을 뺀 표에는 고친 일시 · 고친 사람이 없다.
+6. **바꾸는 방법**: 지원자 정보 지문(3.37)이 바뀐 지원자는 기본사항 줄을 고치고, 아래 다섯 표의 그 지원자 줄을 지운 뒤 새로 넣는다. 지문이 같으면 아무것도 하지 않는다. 면접일이 지난 지원자는 바꾸지 않는다. 이번에 오지 않은 지원자는 면접일 전이면 여덟 표 모두에서 지운다(`db-rules.md` 8절 4번). 그래서 기본사항을 뺀 표에는 고친 일시 · 고친 사람이 없다.
 7. 아래 다섯 표와 첨부파일 표는 지원자ID 글자로 기본사항과 잇는다(외래 키 없음). 받은 구조는 외래 키가 있지만, 신입과 같은 방식으로 맞췄다.
 
-### 3.36 `experienced_applicant` — 경력 기본사항
+### 3.37 `experienced_applicant` — 경력 기본사항
 
 지원자당 1줄.
 
@@ -1385,12 +1443,12 @@ PoC와 다른 점:
 | `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 처음 가져오기를 누른 관리자의 사번 |
 
 - 제약: 기본 키 `applicant_number`.
-- 뺀 칸: 성별, 국적, 병역구분, 병역기간(3.35의 4).
+- 뺀 칸: 성별, 국적, 병역구분, 병역기간(3.36의 4).
 - 경력유형이 비었거나 유형 표에 없는 값이면 이 줄은 넣되 공통 지원자 · 면접을 만들지 않고, 가져오기 결과에 알린다. 다음 가져오기에서 값이 맞으면 그때 만든다.
 - 지문에 넣는 내용: 블라인드 칸을 뺀 받은 칸 전부. 줄의 순서에 따라 지문이 달라지지 않게 표마다 정해진 순서(순번, 어학 · 자격은 구분 · 종류 · 언어 · 등급점수)로 줄을 늘어놓고 만든다.
-- 첨부파일은 지원자 정보 지문에 넣지 않고 파일마다 따로 견준다(3.42).
+- 첨부파일은 지원자 정보 지문에 넣지 않고 파일마다 따로 견준다(3.43).
 
-### 3.37 `experienced_applicant_education` — 경력 학력
+### 3.38 `experienced_applicant_education` — 경력 학력
 
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
@@ -1413,7 +1471,7 @@ PoC와 다른 점:
 
 - 제약: 기본 키 (`applicant_number`, `sequence_number`), `is_final_education` · `is_integrated_phd` 는 `IN ('Y', 'N')` 또는 NULL.
 
-### 3.38 `experienced_applicant_work_career` — 경력 기업 경력
+### 3.39 `experienced_applicant_work_career` — 경력 기업 경력
 
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
@@ -1433,7 +1491,7 @@ PoC와 다른 점:
 
 - 제약: 기본 키 (`applicant_number`, `sequence_number`), `is_employed` · `is_main_career` 는 `IN ('Y', 'N')` 또는 NULL.
 
-### 3.39 `experienced_applicant_research_career` — 경력 연구 경력
+### 3.40 `experienced_applicant_research_career` — 경력 연구 경력
 
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
@@ -1449,7 +1507,7 @@ PoC와 다른 점:
 
 - 제약: 기본 키 (`applicant_number`, `sequence_number`).
 
-### 3.40 `experienced_applicant_language_certificate` — 경력 어학 · 자격
+### 3.41 `experienced_applicant_language_certificate` — 경력 어학 · 자격
 
 받은 구조에 순번이 없어 받을 때 순번을 매긴다. 받을 때마다 순서가 바뀔 수 있어 줄마다 견주지 않고, 지원자 정보 지문은 지원자 단위로 만든다.
 
@@ -1466,7 +1524,7 @@ PoC와 다른 점:
 
 - 제약: 기본 키 (`applicant_number`, `sequence_number`).
 
-### 3.41 `experienced_applicant_activity` — 경력 활동
+### 3.42 `experienced_applicant_activity` — 경력 활동
 
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
@@ -1482,7 +1540,7 @@ PoC와 다른 점:
 
 - 제약: 기본 키 (`applicant_number`, `sequence_number`).
 
-### 3.42 `experienced_applicant_attachment` — 경력 첨부파일
+### 3.43 `experienced_applicant_attachment` — 경력 첨부파일
 
 첨부파일 하나. 원본 파일은 서버의 파일 저장소에 두고, 여기에는 원본 정보와 **마지막 추출 결과**만 둔다(`db-rules.md` 8절 6 · 7번).
 
@@ -1509,18 +1567,18 @@ PoC와 다른 점:
 | `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 처음 가져오기를 누른 관리자의 사번 |
 
 - 제약: 기본 키 `id`, 유니크 (`applicant_number`, `sequence_number`), `file_kind IN (위 다섯 값)`, `extraction_status IN (위 네 값)`, `extraction_method IS NULL OR extraction_method IN ('TEXT', 'OCR')`, `CHECK (extraction_round >= 1)`.
-- 뺀 칸: 첨부문서의 내용(3.35의 4).
+- 뺀 칸: 첨부문서의 내용(3.36의 4).
 - **원본 파일은 DB에 넣지 않는다.** 저장소의 종류(서버 디스크 · 사내 파일 서버 등)는 개발 환경에서 정한다. `storage_path` 는 그 저장소 안의 위치다.
 - **가져올 때**(`db-rules.md` 8절 4번)
   - 새 파일: 줄을 넣고 추출한다(회차 1).
   - 파일 지문이 다름: 파일을 바꾸고 다시 추출한다(회차 + 1). 사전 리포트 · 기본 질문 묶음을 "다시 만들 것"(`ATTACHMENT_CHANGED`)으로 표시한다.
   - 지문이 같음: 아무것도 하지 않는다.
-  - 이번에 오지 않은 파일: 줄과 저장소의 원본을 지운다. 사전 리포트 × 첨부파일(3.43)의 그 줄은 `attachment_id` 를 NULL로 바꾸고 남긴다.
+  - 이번에 오지 않은 파일: 줄과 저장소의 원본을 지운다. 사전 리포트 × 첨부파일(3.44)의 그 줄은 `attachment_id` 를 NULL로 바꾸고 남긴다.
 - **관리자가 다시 추출할 때**: 회차 + 1, `extracted_by` 에 사번. 사전 리포트 · 질문은 다시 만들지 않는다(`db-rules.md` 9절 4번).
 - 면접일이 지난 지원자의 첨부파일은 바꾸거나 다시 추출하지 않는다.
 - 추출 결과는 사람이 버튼을 눌러 바꾸지만 칸을 직접 고치지는 않으므로, 고친 일시 · 고친 사람 대신 `extracted_at` · `extracted_by` 를 둔다.
 
-### 3.43 `pre_interview_report_attachment` — 사전 리포트 × 첨부파일
+### 3.44 `pre_interview_report_attachment` — 사전 리포트 × 첨부파일
 
 경력 사전 리포트 하나가 첨부파일 하나를 어떻게 썼는지. 사전 리포트를 만들 때 그 지원자의 첨부파일마다 한 줄씩 넣는다(`db-rules.md` 9절 5번).
 
@@ -1545,7 +1603,7 @@ PoC와 다른 점:
   - 질문 묶음은 자기가 가리키는 사전 리포트(3.28)를 거쳐 같은 것을 안다.
 - 신입 사전 리포트에는 이 줄이 없다.
 
-### 3.44 `experienced_applicant_import` — 경력 지원자 정보를 가져온 기록
+### 3.45 `experienced_applicant_import` — 경력 지원자 정보를 가져온 기록
 
 "지원자 정보 가져오기"를 한 번 할 때마다 한 줄. 다른 표와 잇지 않는다(`db-rules.md` 8절 5번). 화면의 "마지막으로 가져온 때"도 이 표에서 읽는다.
 
@@ -1561,7 +1619,7 @@ PoC와 다른 점:
 | `removed_applicant_count` | NUMBER(10) | Y | 이번에 오지 않아 지운 지원자 수 |
 | `locked_applicant_count` | NUMBER(10) | Y | 면접일이 지나 바꾸지 않은 지원자 수 |
 | `changed_attachment_count` | NUMBER(10) | Y | 새로 오거나 지문이 바뀌어 추출하는 첨부파일 수 |
-| `schedule_alert_count` | NUMBER(10) | Y | 면접 일정에서 알린 건수(맞는 면접이 없거나 둘 옴, 3.45) |
+| `schedule_alert_count` | NUMBER(10) | Y | 면접 일정에서 알린 건수(맞는 면접이 없거나 둘 옴, 3.46) |
 | `finished_at` | TIMESTAMP | Y | 끝난 때. 가져오는 중이면 NULL |
 | `created_at` | TIMESTAMP | N | 등록일. 시작한 때 |
 | `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 가져오기를 누른 관리자의 사번. 예약해서 저절로 돌았으면 NULL |
@@ -1571,7 +1629,7 @@ PoC와 다른 점:
 - 가져오기는 한 번에 하나만 돈다. `RUNNING` 인 줄이 있으면 새로 시작하지 않는다(409 `IMPORT_RUNNING`).
 - 수들은 끝날 때 채운다. 실패하면 그때까지 바꾼 것을 모두 되돌리고(한 트랜잭션), 수는 NULL로 둔다.
 
-### 3.45 `experienced_interview_schedule` — 경력 면접 일정
+### 3.46 `experienced_interview_schedule` — 경력 면접 일정
 
 채용 시스템이 준 면접 한 건. 지원자 정보를 가져올 때 함께 들어오고 화면에서는 보기만 한다(`db-rules.md` 10절). 공통 표(면접의 면접일, 면접 × 면접위원)는 이 표에서 채운다.
 
@@ -1601,12 +1659,12 @@ PoC와 다른 점:
 - 제약: 기본 키 `id`, 유니크 `schedule_number`, 유니크 `interview_id`(NULL은 여럿 있어도 된다), `match_status IN (위 네 값)`, `CHECK ((match_status = 'MATCHED' AND interview_id IS NOT NULL) OR (match_status <> 'MATCHED' AND interview_id IS NULL))`, `CHECK (end_at IS NULL OR end_at > start_at)`.
 - 연결: `interview_id` → `interview.id`(외래 키). 경력 기본사항과는 지원자ID 글자로 잇는다.
 - 찾기용 인덱스: `applicant_number`, `start_at`(날짜별 일정 보기).
-- **맞춘 뒤 채우는 것**: 면접의 `interview_at` 에 `start_at` 의 날짜를 넣고, 면접 × 면접위원(3.34)을 이 일정의 면접위원으로 채운다.
+- **맞춘 뒤 채우는 것**: 면접의 `interview_at` 에 `start_at` 의 날짜를 넣고, 면접 × 면접위원(3.35)을 이 일정의 면접위원으로 채운다.
 - **다시 가져올 때**: 면접ID로 견주어 바뀐 줄을 고치고, 새 줄을 넣고, 오지 않은 줄을 지운다. 지운 일정의 면접은 면접일 · 면접위원만 비운다(`db-rules.md` 10절 5번). 면접일이 지났거나 면접 방을 시작한 면접의 일정은 바꾸지 않는다. 사람이 고치지 않으므로 고친 일시 · 고친 사람이 없다.
 - "일정이 없는 지원자"는 이 표에 줄이 없는 경력 지원자다. 저장하지 않고 읽을 때 센다.
 - 받는 실제 값은 아직 확인하지 않았다. 지금 칸은 목업의 값이다(`db-rules.md` 13절 10번).
 
-### 3.46 `experienced_interview_schedule_interviewer` — 경력 면접 일정 × 면접위원
+### 3.47 `experienced_interview_schedule_interviewer` — 경력 면접 일정 × 면접위원
 
 경력 면접 한 건에 들어가는 면접위원 한 명.
 
@@ -1624,7 +1682,7 @@ PoC와 다른 점:
 - 면접위원의 이름 · 부서명은 저장하지 않는다. 사내 유저 표에서 읽는다.
 - 다시 가져올 때 그 일정의 줄을 지우고 새로 넣는다.
 
-### 3.47 지원자 · 면접 · 질문 · 일정에서 PoC와 다른 점
+### 3.48 지원자 · 면접 · 질문 · 일정에서 PoC와 다른 점
 
 - **공통 지원자 · 면접**: PoC 면접 표(`IV_INTERVIEW`)는 상태(`STATUS`)를 두고, 경력 일정이 없어지면 면접을 취소로 바꾼다. 여기서는 신입 · 경력 모두 지원자를 올릴 때 면접 종류마다 면접 줄을 만들고, 상태 칸을 두지 않는다.
 - **사전 리포트**: PoC `IV_BRIEFING` 은 면접마다 하나다. 여기서는 지원자마다이고, 다시 만들면 지난 것을 남긴다.
@@ -1635,7 +1693,7 @@ PoC와 다른 점:
 - **첨부파일**: PoC `IV_EX_ATTACH` 는 가져올 때마다 모두 다시 추출한다. 여기서는 파일 지문이 바뀐 파일만 추출하고, 원본 위치 · 회차를 둔다.
 - **가져온 기록**: PoC `IV_EX_SYNC` 의 수(지원자 · 더함 · 면접 · 그대로 둠)를 늘려 새로 옴 · 바뀜 · 그대로 · 빠짐 · 잠김 · 첨부파일 · 일정 알림을 센다.
 
-### 3.48 면접 진행 · 면접 뒤 여덟 표의 공통 규칙
+### 3.49 면접 진행 · 면접 뒤 여덟 표의 공통 규칙
 
 면접 방부터 메일 발송까지 함께 쓰는 것. 엔티티와 연결은 `db-entity-erd.md` 11 · 12절, 규칙은 `db-rules.md` 11 · 12절이다. 칸은 목업의 면접 방 · 면접 후 화면, 경력 > 면접 평가 화면과 PoC 표(`IV_ROOM` · `IV_UTTERANCE` · `IV_FOLLOW_UP` · `IV_MY_MEMO` · `IV_REPORT` · `IV_MAIL_DELIVERY`)를 견주어 정했다.
 
@@ -1644,7 +1702,7 @@ PoC와 다른 점:
 3. **면접위원마다 따로인 표**(채택 · 물었음 표시 · 메모 · 메일)는 사번 칸 `employee_number` 를 가진다. 사내 유저 표로는 외래 키를 걸지 않는다.
 4. **자동 작업의 상태**(AI 리포트 · 메일): `PENDING`(대기) · `RUNNING`(하는 중) · `RETRY`(실패해서 다시 시도를 기다림) · `SUCCEEDED`(됨) · `FAILED`(정한 횟수를 모두 실패) · `SKIPPED`(하지 않음). 다시 시도하는 횟수와 간격은 설정 값이다. 시도할 때마다 `attempt_count` 를 늘리고, 실패하면 `failure_reason` 과 `next_attempt_at` 을 채운다.
 
-### 3.49 `interview_session` — 면접 방
+### 3.50 `interview_session` — 면접 방
 
 경력 면접 한 건의 방 하나. 그 면접의 면접위원이 처음 열 때 만든다.
 
@@ -1665,10 +1723,10 @@ PoC와 다른 점:
 - 제약: 기본 키 `id`, 유니크 `interview_id`, `session_status IN ('CREATED', 'LIVE', 'ENDED')`, `CHECK (started_at IS NOT NULL OR session_status = 'CREATED')`, `CHECK (ended_at IS NOT NULL OR session_status <> 'ENDED')`.
 - 연결: `interview_id` → `interview.id`(외래 키).
 - 시작은 면접일에만 할 수 있다(409 `INTERVIEW_NOT_TODAY`). 시작하면 그 면접의 일정 · 면접위원 · 질문 묶음을 바꾸지 않는다.
-- 끝내면 AI 리포트(3.55) 줄을 `PENDING` 으로 넣는다. 면접 종류의 면접 AI 사용 여부나 사용 여부가 `N` 이면 `SKIPPED` 로 넣는다.
+- 끝내면 AI 리포트(3.56) 줄을 `PENDING` 으로 넣는다. 면접 종류의 면접 AI 사용 여부나 사용 여부가 `N` 이면 `SKIPPED` 로 넣는다.
 - 시작 · 끝은 누른 사람과 때를 칸으로 두므로 고친 일시 · 고친 사람이 없다.
 
-### 3.50 `interview_utterance` — 받아 적은 말
+### 3.51 `interview_utterance` — 받아 적은 말
 
 면접 방에서 받아 적은 말 한 토막. 면접 AI를 쓰는 면접에만 생긴다.
 
@@ -1694,7 +1752,7 @@ PoC와 다른 점:
 - 말이 1000자를 넘으면 받아 적는 쪽(Agent)이 다음 토막으로 나눈다.
 - 면접위원이 화면에서 말한 사람을 고치면 `speaker` 와 `speaker_method`(`MANUAL`)를 바꾸고 고친 일시 · 고친 사람을 남긴다.
 
-### 3.51 `follow_up_recommendation` — 실시간 꼬리 질문 추천
+### 3.52 `follow_up_recommendation` — 실시간 꼬리 질문 추천
 
 면접 방에서 AI가 추천한 꼬리 질문 하나. 면접위원 모두가 같이 본다.
 
@@ -1717,7 +1775,7 @@ PoC와 다른 점:
 - 한 번에 추천하는 수는 그 면접 종류의 꼬리 질문 추천(`follow_up_setting.recommendation_count`)이다. 같은 말에 추천이 두 번 오면(저절로 + "지금 만들기") 둘 다 남긴다.
 - 사람이 고치지 않으므로 고친 일시 · 고친 사람이 없다.
 
-### 3.52 `follow_up_adoption` — 꼬리 질문 채택
+### 3.53 `follow_up_adoption` — 꼬리 질문 채택
 
 면접위원 한 명이 추천 하나를 채택해 자기 질문 목록에 넣은 것. 면접위원마다 따로다(2026-11-27 사용자 결정).
 
@@ -1732,10 +1790,10 @@ PoC와 다른 점:
 - 제약: 기본 키 (`follow_up_recommendation_id`, `employee_number`), `adoption_method IN ('CLICK', 'SPOKEN')`.
 - 연결: `follow_up_recommendation_id` → `follow_up_recommendation.id`(외래 키).
 - 찾기용 인덱스: `employee_number`.
-- 물었는지는 이 표에 두지 않는다. 물었음 표시(3.53)에 둔다(`db-rules.md` 11절 6번).
+- 물었는지는 이 표에 두지 않는다. 물었음 표시(3.54)에 둔다(`db-rules.md` 11절 6번).
 - 미리 만든 예상 꼬리 질문을 채택하면 그 면접위원의 목록에 그 예상 꼬리 질문이 보인다(숨겨 두었던 것을 보이게 한다).
 
-### 3.53 `question_asked_mark` — 물었음 표시
+### 3.54 `question_asked_mark` — 물었음 표시
 
 면접위원 한 명이 질문 하나에 "물었음"을 표시한 것. 한 줄은 **면접 질문 또는 꼬리 질문 추천 가운데 하나**만 가리킨다(`db-rules.md` 11절 6 · 7번).
 
@@ -1757,7 +1815,7 @@ PoC와 다른 점:
 - **표시를 지우면 줄을 지운다**(`db-rules.md` 0절 11번).
 - 면접 방이 아니라 질문에 붙는다. 어느 면접인지는 질문(→ 질문 묶음 → 면접) 또는 추천(→ 면접 방 → 면접)을 따라가면 나온다.
 
-### 3.54 `interviewer_memo` — 면접위원 메모
+### 3.55 `interviewer_memo` — 면접위원 메모
 
 면접위원 한 명이 면접 한 건에 남긴 메모. 방을 열기 전에도 쓰고, 면접 뒤 리포트 화면에서 본다.
 
@@ -1773,17 +1831,17 @@ PoC와 다른 점:
 
 - 제약: 기본 키 (`interview_id`, `employee_number`).
 - 연결: `interview_id` → `interview.id`(외래 키).
-- 면접 × 면접위원(3.34)에 있는 면접위원만 쓸 수 있다. 다른 면접위원의 메모는 보이지 않는다.
+- 면접 × 면접위원(3.35)에 있는 면접위원만 쓸 수 있다. 다른 면접위원의 메모는 보이지 않는다.
 - AI 리포트에는 넣지 않는다.
 
-### 3.55 `interview_report` — AI 리포트
+### 3.56 `interview_report` — AI 리포트
 
 경력 면접 한 건의 AI 리포트. 면접 방이 끝나면 넣고 서버가 저절로 만든다(`db-rules.md` 12절).
 
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
 | `interview_id` | NUMBER(19) | N | 기본 키. 어느 면접의 리포트인가 → `interview.id`(1 : 0..1) |
-| `report_status` | VARCHAR2(20 CHAR) | N | 상태(3.48의 4번 여섯 값) |
+| `report_status` | VARCHAR2(20 CHAR) | N | 상태(3.49의 4번 여섯 값) |
 | `content` | CLOB | Y | 리포트 전체. 한 줄 제목 · 전체 의견 · 리포트 항목마다의 잘 드러남 · 미흡 · 확인 안 됨 · 인용을 JSON 하나로 담는다(아래). 만들기 전이면 NULL |
 | `referenced_question_count` | NUMBER(5) | Y | 참고한 질문 수(모든 면접위원의 질문에서 같은 질문 유형은 하나로 센다) |
 | `ai_model_name` | VARCHAR2(100 CHAR) | Y | 만들 때 쓴 AI 모델 이름 |
@@ -1794,21 +1852,21 @@ PoC와 다른 점:
 | `created_at` | TIMESTAMP | N | 등록일. 면접 방이 끝나 넣은 때 |
 | `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 시스템이 넣으므로 NULL |
 
-- 제약: 기본 키 `interview_id`, `report_status IN (3.48의 4번 여섯 값)`, `CHECK (attempt_count >= 0)`, `CHECK (report_status <> 'RETRY' OR next_attempt_at IS NOT NULL)`.
+- 제약: 기본 키 `interview_id`, `report_status IN (3.49의 4번 여섯 값)`, `CHECK (attempt_count >= 0)`, `CHECK (report_status <> 'RETRY' OR next_attempt_at IS NOT NULL)`.
 - 연결: `interview_id` → `interview.id`(외래 키).
 - 찾기용 인덱스: (`report_status`, `next_attempt_at`)(다시 시도할 리포트 찾기).
 - **리포트는 한 칸으로 받는다**(`db-rules.md` 12절 5번). `content` 의 모양: `{ "headline": 한 줄 제목, "overall": 전체 의견, "items": [{ "name": 리포트 항목 이름, "description": 설명, "good": 잘 드러남, "weak": 미흡, "unknown": 확인 안 됨, "quote": 인용 }, …] }`. 넣지 않기로 한 내용(리포트 작성의 `include_` 칸이 `N`)은 NULL이다. 항목 이름은 만든 때의 것이 남는다.
 - 다시 만들기 버튼이 없으므로 한 면접에 한 줄이고, 다시 시도해도 같은 줄을 고친다. 사람이 고치지 않으므로 고친 일시 · 고친 사람이 없다.
 
-### 3.56 `mail_delivery` — 메일 발송
+### 3.57 `mail_delivery` — 메일 발송
 
-AI 리포트를 면접위원 한 명에게 보내는 메일 하나. 리포트가 만들어지면 면접 × 면접위원(3.34)의 면접위원마다 한 줄씩 넣는다.
+AI 리포트를 면접위원 한 명에게 보내는 메일 하나. 리포트가 만들어지면 면접 × 면접위원(3.35)의 면접위원마다 한 줄씩 넣는다.
 
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
 | `interview_report_id` | NUMBER(19) | N | 어느 리포트의 메일인가 → `interview_report.interview_id`(리포트의 기본 키 = 면접 번호) |
 | `employee_number` | VARCHAR2(30 CHAR) | N | 받는 면접위원의 사번 |
-| `delivery_status` | VARCHAR2(20 CHAR) | N | 상태(3.48의 4번 여섯 값) |
+| `delivery_status` | VARCHAR2(20 CHAR) | N | 상태(3.49의 4번 여섯 값) |
 | `recipient_email` | VARCHAR2(200 CHAR) | Y | 보낸 주소. 보낼 때 사내 유저 표에서 읽어 남긴다 |
 | `attempt_count` | NUMBER(3) | N | 시도한 횟수. 처음 0 |
 | `next_attempt_at` | TIMESTAMP | Y | 다음에 다시 시도할 때. `RETRY` 일 때만 채운다 |
@@ -1817,13 +1875,13 @@ AI 리포트를 면접위원 한 명에게 보내는 메일 하나. 리포트가
 | `created_at` | TIMESTAMP | N | 등록일. 넣은 때 |
 | `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 시스템이 넣으므로 NULL |
 
-- 제약: 기본 키 (`interview_report_id`, `employee_number`), `delivery_status IN (3.48의 4번 여섯 값)`, `CHECK (attempt_count >= 0)`, `CHECK (delivery_status <> 'RETRY' OR next_attempt_at IS NOT NULL)`.
+- 제약: 기본 키 (`interview_report_id`, `employee_number`), `delivery_status IN (3.49의 4번 여섯 값)`, `CHECK (attempt_count >= 0)`, `CHECK (delivery_status <> 'RETRY' OR next_attempt_at IS NOT NULL)`.
 - 연결: `interview_report_id` → `interview_report.interview_id`(외래 키).
 - 찾기용 인덱스: (`delivery_status`, `next_attempt_at`), `employee_number`(면접위원 화면의 "내 메일").
 - 메일 제목 · 본문은 저장하지 않는다. 리포트 내용에서 그때 만든다.
 - 리포트가 `SKIPPED` 이면 메일 줄을 넣지 않는다.
 
-### 3.57 면접 진행 · 면접 뒤에서 PoC와 다른 점
+### 3.58 면접 진행 · 면접 뒤에서 PoC와 다른 점
 
 - **면접 방**: PoC `IV_ROOM` 은 끝낸 사람을 사용자 번호로 두고 메인 면접위원이 없다. 여기서는 시작 · 끝낸 사람을 사번으로, 메인 면접위원(마이크)을 칸으로 둔다. 방 기록(`IV_ROOM_EVENT`)은 두지 않는다.
 - **꼬리 질문**: PoC `IV_FOLLOW_UP` 은 추천 하나에 채택 여부(`IS_USED`) 칸 하나라 면접위원마다 채택을 나누지 못한다. 여기서는 채택을 면접위원마다 따로 둔다(2026-11-27 사용자 결정).

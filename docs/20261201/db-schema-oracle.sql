@@ -1,6 +1,6 @@
 -- DSInterview DB 생성 스크립트 (Oracle 19c)
 -- 이 파일은 손으로 고치지 않는다. docs/20261201/db-design.md 를 고친 뒤 node tools/db/build-oracle-ddl.js 로 다시 만든다.
--- 표 48개. 번호 칸(id)이 있는 표는 표마다 시퀀스(표_sequence)로 번호를 매긴다. 사내 유저 · 부서 표로는 외래 키를 걸지 않는다.
+-- 표 49개. 번호 칸(id)이 있는 표는 표마다 시퀀스(표_sequence)로 번호를 매긴다. 사내 유저 · 부서 표로는 외래 키를 걸지 않는다.
 
 -- permission: 권한
 CREATE SEQUENCE permission_sequence START WITH 1 INCREMENT BY 50;
@@ -462,6 +462,10 @@ CREATE TABLE question_type (
   question_type_name           VARCHAR2(100 CHAR) NOT NULL,
   description                  VARCHAR2(500 CHAR) NOT NULL,
   generation_criteria          CLOB NOT NULL,
+  target_kind                  VARCHAR2(10 CHAR) NOT NULL,
+  target_rule                  VARCHAR2(1000 CHAR),
+  unsure_action                VARCHAR2(10 CHAR) NOT NULL,
+  tested_target_rule           VARCHAR2(1000 CHAR),
   question_examples            VARCHAR2(1000 CHAR),
   fallback_question            VARCHAR2(500 CHAR),
   banned_question              VARCHAR2(1000 CHAR),
@@ -472,7 +476,10 @@ CREATE TABLE question_type (
   updated_by                   VARCHAR2(30 CHAR),
   CONSTRAINT question_type_primary_key PRIMARY KEY (id),
   CONSTRAINT question_type_name_unique UNIQUE (question_generation_setting_id, question_type_name),
-  CONSTRAINT question_type_is_enabled_check CHECK (is_enabled IS NULL OR is_enabled IN ('Y', 'N'))
+  CONSTRAINT question_type_is_enabled_check CHECK (is_enabled IS NULL OR is_enabled IN ('Y', 'N')),
+  CONSTRAINT question_type_target_kind_check CHECK (target_kind IN ('RULE', 'ALL')),
+  CONSTRAINT question_type_unsure_action_check CHECK (unsure_action IN ('SKIP', 'ASK')),
+  CONSTRAINT question_type_target_rule_check CHECK ((target_kind = 'RULE' AND target_rule IS NOT NULL) OR (target_kind = 'ALL' AND target_rule IS NULL AND tested_target_rule IS NULL))
 );
 COMMENT ON TABLE question_type IS '질문 유형';
 COMMENT ON COLUMN question_type.id IS '기본 키. 표의 시퀀스(표_sequence)로 매긴다';
@@ -481,6 +488,10 @@ COMMENT ON COLUMN question_type.priority_order IS '우선순위(1부터). 최대
 COMMENT ON COLUMN question_type.question_type_name IS '질문 유형 이름';
 COMMENT ON COLUMN question_type.description IS '설명(어떤 지원자에게 맞는 질문인가)';
 COMMENT ON COLUMN question_type.generation_criteria IS '질문 생성 기준("이렇게 물어라")';
+COMMENT ON COLUMN question_type.target_kind IS '질문 대상. RULE(조건에 해당하는 지원자) · ALL(모든 지원자)';
+COMMENT ON COLUMN question_type.target_rule IS '대상 조건. 「지원자 정보.항목」을 넣은 글 그대로(예: 「학력사항.환산학점」이 4.3 이상인 지원자). AI에게 이 글이 그대로 간다. ALL 이면 NULL';
+COMMENT ON COLUMN question_type.unsure_action IS '판단이 애매하면. SKIP(질문 만들지 않음) · ASK(질문 만들기)';
+COMMENT ON COLUMN question_type.tested_target_rule IS '마지막으로 테스트한 대상 조건 글. 지금 target_rule 과 다르면 화면이 "테스트 안 함"으로 보인다. 테스트한 적이 없거나 ALL 이면 NULL';
 COMMENT ON COLUMN question_type.question_examples IS '질문 예시. 한 줄에 하나';
 COMMENT ON COLUMN question_type.fallback_question IS '대체 질문. AI가 질문을 못 만들 때 넣는다';
 COMMENT ON COLUMN question_type.banned_question IS '이 질문 유형의 금지 질문';
@@ -509,7 +520,7 @@ COMMENT ON TABLE follow_up_setting IS '꼬리 질문 추천';
 COMMENT ON COLUMN follow_up_setting.interview_kind_id IS '기본 키. 어느 면접 종류의 설정인가 → interview_kind.id(1 : 1)';
 COMMENT ON COLUMN follow_up_setting.generation_guide IS 'AI에게 주는 지침';
 COMMENT ON COLUMN follow_up_setting.recommendation_count IS '한 번에 추천할 꼬리 질문 수(1~3)';
-COMMENT ON COLUMN follow_up_setting.use_persona_tone IS '페르소나의 말투 반영. Y 면 그 면접위원의 질문 묶음 페르소나 말투로 추천한다';
+COMMENT ON COLUMN follow_up_setting.use_persona_tone IS '페르소나 반영. Y 면 그 면접위원의 질문 묶음 페르소나(면접 스타일 · 꼬리 질문 가이드 · 지침)를 따라 추천한다 (임시). 2026-12-02부터 페르소나에 말투 칸이 없어(모든 페르소나가 정중한 존댓말) 뜻을 바꿨다. 칸 이름은 그대로 둔다';
 COMMENT ON COLUMN follow_up_setting.banned_question IS '금지 질문(면접 중)';
 COMMENT ON COLUMN follow_up_setting.created_at IS '등록일';
 COMMENT ON COLUMN follow_up_setting.created_by IS '등록자. 설치할 때 넣은 줄은 NULL';
@@ -578,35 +589,33 @@ CREATE SEQUENCE persona_sequence START WITH 1 INCREMENT BY 50;
 CREATE TABLE persona (
   id                           NUMBER(19) DEFAULT persona_sequence.NEXTVAL NOT NULL,
   persona_name                 VARCHAR2(100 CHAR) NOT NULL,
-  description                  VARCHAR2(1000 CHAR),
-  question_style               VARCHAR2(100 CHAR),
-  follow_up_style              VARCHAR2(100 CHAR),
-  suitable_situation           VARCHAR2(500 CHAR),
+  description                  VARCHAR2(1000 CHAR) NOT NULL,
+  interview_style              VARCHAR2(1000 CHAR) NOT NULL,
+  question_length              VARCHAR2(10 CHAR) NOT NULL,
+  follow_up_guide              VARCHAR2(1000 CHAR),
   guard_rule                   VARCHAR2(1000 CHAR),
   badge_tone                   VARCHAR2(20 CHAR) NOT NULL,
   is_enabled                   VARCHAR2(1 CHAR) NOT NULL,
-  is_custom                    VARCHAR2(1 CHAR) NOT NULL,
   created_at                   TIMESTAMP NOT NULL,
   created_by                   VARCHAR2(30 CHAR),
   updated_at                   TIMESTAMP,
   updated_by                   VARCHAR2(30 CHAR),
   CONSTRAINT persona_primary_key PRIMARY KEY (id),
   CONSTRAINT persona_persona_name_unique UNIQUE (persona_name),
-  CONSTRAINT persona_badge_tone_check CHECK (badge_tone IN ('brand', 'ok', 'warn', 'bad', 'neutral')),
-  CONSTRAINT persona_is_enabled_check CHECK (is_enabled IS NULL OR is_enabled IN ('Y', 'N')),
-  CONSTRAINT persona_is_custom_check CHECK (is_custom IS NULL OR is_custom IN ('Y', 'N'))
+  CONSTRAINT persona_question_length_check CHECK (question_length IN ('SHORT', 'MEDIUM', 'LONG')),
+  CONSTRAINT persona_badge_tone_check CHECK (badge_tone IN ('brand', 'ok', 'neutral')),
+  CONSTRAINT persona_is_enabled_check CHECK (is_enabled IS NULL OR is_enabled IN ('Y', 'N'))
 );
 COMMENT ON TABLE persona IS '페르소나';
 COMMENT ON COLUMN persona.id IS '기본 키. 표의 시퀀스(표_sequence)로 매긴다';
 COMMENT ON COLUMN persona.persona_name IS '페르소나 이름. 겹치지 않는다';
-COMMENT ON COLUMN persona.description IS '어떻게 묻는가';
-COMMENT ON COLUMN persona.question_style IS '질문 방식(예: 반박형 질문)';
-COMMENT ON COLUMN persona.follow_up_style IS '꼬리 질문 방식(예: 근거 추궁)';
-COMMENT ON COLUMN persona.suitable_situation IS '어울리는 때';
-COMMENT ON COLUMN persona.guard_rule IS '지킬 선(만들지 않는 표현)';
-COMMENT ON COLUMN persona.badge_tone IS '이름 배지의 색. brand · ok · warn · bad · neutral';
+COMMENT ON COLUMN persona.description IS '설명. 면접위원이 페르소나를 고를 때 보는 문장';
+COMMENT ON COLUMN persona.interview_style IS '면접 스타일. AI에게 그대로 주는 지시문("~를 묻고, ~하면 ~를 다시 묻는다")';
+COMMENT ON COLUMN persona.question_length IS '질문 길이. SHORT(짧게) · MEDIUM(보통) · LONG(자세히)';
+COMMENT ON COLUMN persona.follow_up_guide IS '꼬리 질문 가이드. 경우별(답변이 모호하면 · 성과가 과해 보이면 · 답변이 충분하면) 여러 줄';
+COMMENT ON COLUMN persona.guard_rule IS '이 페르소나만의 지침(예: 모든 지원자에게 같은 표현으로 묻는다)';
+COMMENT ON COLUMN persona.badge_tone IS '이름 배지의 색. brand · ok · neutral. 화면에서 고르지 않는다. 더할 때 서버가 그때의 개수 순서로 붙인다';
 COMMENT ON COLUMN persona.is_enabled IS '사용 여부. N 이면 고를 수 없다';
-COMMENT ON COLUMN persona.is_custom IS '관리자가 직접 만든 것인가. Y 만 지울 수 있다';
 COMMENT ON COLUMN persona.created_at IS '등록일';
 COMMENT ON COLUMN persona.created_by IS '등록자. 설치할 때 넣은 줄은 NULL';
 COMMENT ON COLUMN persona.updated_at IS '마지막으로 고친 때';
@@ -786,6 +795,39 @@ COMMENT ON COLUMN interview_question.referenced_information IS '참고한 지원
 COMMENT ON COLUMN interview_question.is_fallback IS '대체 질문인가(AI가 못 만들어 질문 유형의 대체 질문을 넣음)';
 COMMENT ON COLUMN interview_question.created_at IS '등록일. 묶음과 같은 때';
 COMMENT ON COLUMN interview_question.created_by IS '등록자. 묶음과 같은 사람';
+
+-- question_type_judgment: 질문 유형 판단 결과
+CREATE TABLE question_type_judgment (
+  interview_question_set_id    NUMBER(19) NOT NULL,
+  priority_order               NUMBER(10) NOT NULL,
+  question_type_id             NUMBER(19),
+  question_type_name           VARCHAR2(100 CHAR) NOT NULL,
+  target_kind                  VARCHAR2(10 CHAR) NOT NULL,
+  target_rule                  VARCHAR2(1000 CHAR),
+  judgment_result              VARCHAR2(20 CHAR) NOT NULL,
+  judgment_reason              VARCHAR2(1000 CHAR),
+  is_question_made             VARCHAR2(1 CHAR) NOT NULL,
+  created_at                   TIMESTAMP NOT NULL,
+  created_by                   VARCHAR2(30 CHAR),
+  CONSTRAINT question_type_judgment_primary_key PRIMARY KEY (interview_question_set_id, priority_order),
+  CONSTRAINT question_type_judgment_target_kind_check CHECK (target_kind IN ('RULE', 'ALL')),
+  CONSTRAINT question_type_judgment_judgment_result_check CHECK (judgment_result IN ('HIT', 'MISS', 'UNKNOWN', 'VALUE_MISMATCH')),
+  CONSTRAINT question_type_judgment_is_question_made_check CHECK (is_question_made IS NULL OR is_question_made IN ('Y', 'N')),
+  CONSTRAINT question_type_judgment_all_target_check CHECK (target_kind = 'RULE' OR (judgment_result = 'HIT' AND target_rule IS NULL)),
+  CONSTRAINT question_type_judgment_question_made_check CHECK (judgment_result IN ('HIT', 'UNKNOWN') OR is_question_made = 'N')
+);
+COMMENT ON TABLE question_type_judgment IS '질문 유형 판단 결과';
+COMMENT ON COLUMN question_type_judgment.interview_question_set_id IS '어느 질문 묶음을 만들 때의 판단인가 → interview_question_set.id. 기본 묶음만';
+COMMENT ON COLUMN question_type_judgment.priority_order IS '판단한 때의 질문 유형 우선순위';
+COMMENT ON COLUMN question_type_judgment.question_type_id IS '어느 질문 유형인가 → question_type.id. 질문 유형을 지우면 NULL';
+COMMENT ON COLUMN question_type_judgment.question_type_name IS '판단한 때의 질문 유형 이름';
+COMMENT ON COLUMN question_type_judgment.target_kind IS '판단한 때의 질문 대상. RULE · ALL';
+COMMENT ON COLUMN question_type_judgment.target_rule IS '판단한 때의 대상 조건 글. ALL 이면 NULL';
+COMMENT ON COLUMN question_type_judgment.judgment_result IS '판단 결과. HIT(해당) · MISS(해당 없음) · UNKNOWN(판단 불가) · VALUE_MISMATCH(값 불일치)';
+COMMENT ON COLUMN question_type_judgment.judgment_reason IS '근거. 판단에 쓴 지원자 정보의 실제 값(예: 환산학점 4.48 · 졸업여부 졸업예정). ALL 이면 NULL';
+COMMENT ON COLUMN question_type_judgment.is_question_made IS '이 질문 유형으로 질문을 만들었나';
+COMMENT ON COLUMN question_type_judgment.created_at IS '등록일. 판단한 때';
+COMMENT ON COLUMN question_type_judgment.created_by IS '등록자. 묶음과 같은 사람(저녁 자동 생성이면 NULL)';
 
 -- new_grad_schedule_upload: 신입 일정을 올리거나 고친 기록
 CREATE SEQUENCE new_grad_schedule_upload_sequence START WITH 1 INCREMENT BY 50;
@@ -1182,7 +1224,7 @@ COMMENT ON COLUMN experienced_applicant_import.unchanged_applicant_count IS '그
 COMMENT ON COLUMN experienced_applicant_import.removed_applicant_count IS '이번에 오지 않아 지운 지원자 수';
 COMMENT ON COLUMN experienced_applicant_import.locked_applicant_count IS '면접일이 지나 바꾸지 않은 지원자 수';
 COMMENT ON COLUMN experienced_applicant_import.changed_attachment_count IS '새로 오거나 지문이 바뀌어 추출하는 첨부파일 수';
-COMMENT ON COLUMN experienced_applicant_import.schedule_alert_count IS '면접 일정에서 알린 건수(맞는 면접이 없거나 둘 옴, 3.45)';
+COMMENT ON COLUMN experienced_applicant_import.schedule_alert_count IS '면접 일정에서 알린 건수(맞는 면접이 없거나 둘 옴, 3.46)';
 COMMENT ON COLUMN experienced_applicant_import.finished_at IS '끝난 때. 가져오는 중이면 NULL';
 COMMENT ON COLUMN experienced_applicant_import.created_at IS '등록일. 시작한 때';
 COMMENT ON COLUMN experienced_applicant_import.created_by IS '등록자. 가져오기를 누른 관리자의 사번. 예약해서 저절로 돌았으면 NULL';
@@ -1427,7 +1469,7 @@ CREATE TABLE interview_report (
 CREATE INDEX interview_report_report_status_index ON interview_report (report_status, next_attempt_at);
 COMMENT ON TABLE interview_report IS 'AI 리포트';
 COMMENT ON COLUMN interview_report.interview_id IS '기본 키. 어느 면접의 리포트인가 → interview.id(1 : 0..1)';
-COMMENT ON COLUMN interview_report.report_status IS '상태(3.48의 4번 여섯 값)';
+COMMENT ON COLUMN interview_report.report_status IS '상태(3.49의 4번 여섯 값)';
 COMMENT ON COLUMN interview_report.content IS '리포트 전체. 한 줄 제목 · 전체 의견 · 리포트 항목마다의 잘 드러남 · 미흡 · 확인 안 됨 · 인용을 JSON 하나로 담는다(아래). 만들기 전이면 NULL';
 COMMENT ON COLUMN interview_report.referenced_question_count IS '참고한 질문 수(모든 면접위원의 질문에서 같은 질문 유형은 하나로 센다)';
 COMMENT ON COLUMN interview_report.ai_model_name IS '만들 때 쓴 AI 모델 이름';
@@ -1460,7 +1502,7 @@ CREATE INDEX mail_delivery_employee_number_index ON mail_delivery (employee_numb
 COMMENT ON TABLE mail_delivery IS '메일 발송';
 COMMENT ON COLUMN mail_delivery.interview_report_id IS '어느 리포트의 메일인가 → interview_report.interview_id(리포트의 기본 키 = 면접 번호)';
 COMMENT ON COLUMN mail_delivery.employee_number IS '받는 면접위원의 사번';
-COMMENT ON COLUMN mail_delivery.delivery_status IS '상태(3.48의 4번 여섯 값)';
+COMMENT ON COLUMN mail_delivery.delivery_status IS '상태(3.49의 4번 여섯 값)';
 COMMENT ON COLUMN mail_delivery.recipient_email IS '보낸 주소. 보낼 때 사내 유저 표에서 읽어 남긴다';
 COMMENT ON COLUMN mail_delivery.attempt_count IS '시도한 횟수. 처음 0';
 COMMENT ON COLUMN mail_delivery.next_attempt_at IS '다음에 다시 시도할 때. RETRY 일 때만 채운다';
@@ -1496,6 +1538,8 @@ ALTER TABLE interview_question_set ADD CONSTRAINT interview_question_set_pre_int
 ALTER TABLE interview_question ADD CONSTRAINT interview_question_interview_question_set_id_foreign_key FOREIGN KEY (interview_question_set_id) REFERENCES interview_question_set(id);
 ALTER TABLE interview_question ADD CONSTRAINT interview_question_parent_question_id_foreign_key FOREIGN KEY (parent_question_id) REFERENCES interview_question(id);
 ALTER TABLE interview_question ADD CONSTRAINT interview_question_question_type_id_foreign_key FOREIGN KEY (question_type_id) REFERENCES question_type(id);
+ALTER TABLE question_type_judgment ADD CONSTRAINT question_type_judgment_interview_question_set_id_foreign_key FOREIGN KEY (interview_question_set_id) REFERENCES interview_question_set(id);
+ALTER TABLE question_type_judgment ADD CONSTRAINT question_type_judgment_question_type_id_foreign_key FOREIGN KEY (question_type_id) REFERENCES question_type(id);
 ALTER TABLE new_grad_interviewer_group ADD CONSTRAINT new_grad_interviewer_group_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_schedule_upload(id);
 ALTER TABLE new_grad_applicant_schedule ADD CONSTRAINT new_grad_applicant_schedule_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_schedule_upload(id);
 ALTER TABLE new_grad_interviewer_schedule ADD CONSTRAINT new_grad_interviewer_schedule_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_schedule_upload(id);
@@ -1528,11 +1572,11 @@ INSERT INTO applicant_type (track, applicant_type_code, applicant_type_name, sor
 INSERT INTO applicant_type (track, applicant_type_code, applicant_type_name, sort_order, created_at) VALUES ('EXPERIENCED', 'CAREER', '기업경력', 5, SYSTIMESTAMP);
 INSERT INTO applicant_type (track, applicant_type_code, applicant_type_name, sort_order, created_at) VALUES ('EXPERIENCED', 'CAREER_PHD', '기업경력+박사', 6, SYSTIMESTAMP);
 INSERT INTO applicant_type (track, applicant_type_code, applicant_type_name, sort_order, created_at) VALUES ('EXPERIENCED', 'CAREER_MASTER', '기업경력+석사', 7, SYSTIMESTAMP);
-INSERT INTO persona (persona_name, description, question_style, follow_up_style, suitable_situation, guard_rule, badge_tone, is_enabled, is_custom, created_at) VALUES ('기술 심층형', '구조와 원리, 대안 사이의 장단점을 단계별로 파고듭니다.', '원리·대안 질문', '장단점 심화', '설계 판단과 기술 이해를 깊게 볼 때', '정답을 유도하지 않고 지원자가 실제로 한 선택을 묻습니다.', 'brand', 'Y', 'N', SYSTIMESTAMP);
-INSERT INTO persona (persona_name, description, question_style, follow_up_style, suitable_situation, guard_rule, badge_tone, is_enabled, is_custom, created_at) VALUES ('압박 검증형', '서류의 주장에 반론을 걸고, 수치와 근거가 나올 때까지 같은 지점을 다시 묻습니다.', '반박형 질문', '근거 추궁', '성과 주장이 크고 검증되지 않은 항목이 많을 때', '압박은 주장과 근거에만 겁니다. 인격·감정을 자극하는 표현은 만들지 않습니다.', 'bad', 'Y', 'N', SYSTIMESTAMP);
-INSERT INTO persona (persona_name, description, question_style, follow_up_style, suitable_situation, guard_rule, badge_tone, is_enabled, is_custom, created_at) VALUES ('경험 행동형', '상황, 과제, 행동, 결과 순서로 실제 사례를 끌어냅니다.', '행동 사례 질문', '빠진 단계 보완', '본인 역할과 실행의 구체성을 확인할 때', '가정이 아니라 실제로 있었던 일만 묻습니다.', 'ok', 'Y', 'N', SYSTIMESTAMP);
-INSERT INTO persona (persona_name, description, question_style, follow_up_style, suitable_situation, guard_rule, badge_tone, is_enabled, is_custom, created_at) VALUES ('표준 구조화형', '모든 지원자에게 같은 질문을 같은 순서로 묻고, 빠진 근거만 짧게 확인합니다.', '구조화 질문', '근거 확인', '여러 지원자를 같은 기준으로 비교할 때', '준비한 질문 표현을 그대로 씁니다.', 'neutral', 'Y', 'N', SYSTIMESTAMP);
-INSERT INTO persona (persona_name, description, question_style, follow_up_style, suitable_situation, guard_rule, badge_tone, is_enabled, is_custom, created_at) VALUES ('편안한 대화형', '열린 질문으로 시작해 지원자가 스스로 이야기를 이어 가도록 돕습니다.', '열린 질문', '이어 말하기 유도', '긴장도가 높은 지원자를 만날 때', '칭찬이나 평가로 들릴 수 있는 표현은 최소로 씁니다.', 'warn', 'Y', 'N', SYSTIMESTAMP);
+INSERT INTO persona (persona_name, description, interview_style, question_length, follow_up_guide, guard_rule, badge_tone, is_enabled, created_at) VALUES ('전통형', '이력서 순서대로 학력, 경력, 자격을 차례로 확인합니다.', '질문 유형이 정한 질문을 표준 문장 그대로 묻고, 답변에서 기간 · 수치 · 역할 중 빠진 사실만 짧게 다시 묻는다.', 'MEDIUM', '답변이 모호하면 기간, 수치, 역할 중 빠진 것을 하나만 묻는다.' || CHR(10) || '성과가 과해 보이면 이력서 내용과 다르면 그 차이만 짧게 확인한다.' || CHR(10) || '답변이 충분하면 다음 이력 항목으로 넘어간다.', '모든 지원자에게 같은 표현으로 묻는다.', 'brand', 'Y', SYSTIMESTAMP);
+INSERT INTO persona (persona_name, description, interview_style, question_length, follow_up_guide, guard_rule, badge_tone, is_enabled, created_at) VALUES ('행동 탐색형', '"~했던 경험을 말해 주세요"로 실제 사례를 끝까지 파고듭니다.', '질문 주제를 실제로 있었던 사례로 바꿔 묻고, 상황 · 과제 · 행동 · 결과 중 빠진 단계를 다시 묻는다.', 'LONG', '답변이 모호하면 "우리"나 "열심히"가 나오면 본인이 한 행동을 다시 묻는다.' || CHR(10) || '성과가 과해 보이면 성과 숫자가 크면 본인 기여분이 얼마인지 나눠서 묻는다.' || CHR(10) || '답변이 충분하면 결과에서 배운 점이나 다음에 바꿀 점을 묻는다.', '가정이 아니라 실제로 있었던 일만 묻는다.', 'ok', 'Y', SYSTIMESTAMP);
+INSERT INTO persona (persona_name, description, interview_style, question_length, follow_up_guide, guard_rule, badge_tone, is_enabled, created_at) VALUES ('상황 가정형', '질문 주제를 입사 후 겪을 만한 상황으로 바꿔 어떻게 할지 묻습니다.', '질문 주제를 입사 후 생길 법한 가정 상황으로 바꿔 묻고, 조건을 바꿔도 판단 기준이 유지되는지 확인한다.', 'MEDIUM', '답변이 모호하면 같은 상황에서 가장 먼저 할 행동을 묻는다.' || CHR(10) || '성과가 과해 보이면 시간, 자원, 사람 중 하나를 줄여 다시 묻는다.' || CHR(10) || '답변이 충분하면 다른 사람이 반대하면 어떻게 할지 묻는다.', '정답이 정해진 상황은 만들지 않는다.', 'neutral', 'Y', SYSTIMESTAMP);
+INSERT INTO persona (persona_name, description, interview_style, question_length, follow_up_guide, guard_rule, badge_tone, is_enabled, created_at) VALUES ('기술 심층형', '질문 주제는 그대로 두고, 답변의 근거와 판단 기준을 한 단계씩 더 파고듭니다.', '답변의 근거를 구체적인 사례, 수치, 판단 기준으로 한 단계씩 더 파고들고, 다른 선택지와 비교한 이유를 묻는다.', 'MEDIUM', '답변이 모호하면 무엇을 근거로 그렇게 판단했는지 구체적인 사례를 묻는다.' || CHR(10) || '성과가 과해 보이면 수치가 나오면 어떻게 측정했는지 묻는다.' || CHR(10) || '답변이 충분하면 다른 선택지와 비교해 그 선택을 한 이유를 묻는다.', '질문 유형의 주제를 벗어나 기술 지식 시험으로 바꾸지 않는다.', 'brand', 'Y', SYSTIMESTAMP);
+INSERT INTO persona (persona_name, description, interview_style, question_length, follow_up_guide, guard_rule, badge_tone, is_enabled, created_at) VALUES ('컬처핏형', '일하는 방식과 가치관이 조직과 맞는지 대화하듯 확인합니다.', '질문 주제에서 지원자가 중요하게 본 가치와 동기를 묻고, 그 가치가 일하는 방식으로 어떻게 이어지는지 다시 묻는다.', 'MEDIUM', '답변이 모호하면 왜 그 선택을 했는지 이유를 묻는다.' || CHR(10) || '성과가 과해 보이면 성과보다 과정에서 중요했던 점을 묻는다.' || CHR(10) || '답변이 충분하면 우리 조직에서 같은 상황이면 어떨지 묻는다.', '종교, 가족 관계, 사생활은 묻지 않는다. 특정 성향을 정답으로 보지 않는다.', 'ok', 'Y', SYSTIMESTAMP);
 INSERT INTO interview_kind (applicant_type_id, interview_kind_code, interview_kind_name, sort_order, is_ai_enabled, is_enabled, has_been_enabled, created_at) SELECT id, 'PERSONALITY', '인성 면접', 1, CASE track WHEN 'EXPERIENCED' THEN 'Y' ELSE 'N' END, 'Y', 'Y', SYSTIMESTAMP FROM applicant_type;
 INSERT INTO interview_kind (applicant_type_id, interview_kind_code, interview_kind_name, sort_order, is_ai_enabled, is_enabled, has_been_enabled, created_at) SELECT id, 'JOB', '직무 면접', 2, CASE track WHEN 'EXPERIENCED' THEN 'Y' ELSE 'N' END, 'Y', 'Y', SYSTIMESTAMP FROM applicant_type;
 INSERT INTO question_generation_setting (interview_kind_id, max_question_count, expected_follow_up_count, created_at) SELECT id, 5, 2, SYSTIMESTAMP FROM interview_kind;
