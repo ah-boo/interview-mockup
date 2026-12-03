@@ -7,12 +7,15 @@
 //   기존 조 면접 화면의 모양(왼쪽 메뉴 → 맨 위 "← 신입 면접" → 제목 줄) → 조의 지원자 탭 → 지금 지원자(가장 큰 글자)와 이전 · 다음 → 사전 리포트(380px) | 질문 두 칸. 같은 날 "기존 디자인은 유지"로 위쪽 줄 대신 기존 제목 줄로 되돌렸다.
 //   다른 것은 단추와 질문뿐이다: 제목 줄 오른쪽이 "조 면접 입장"이고, 질문은 읽기만 하며(누를 수 없다) 질문 칸 머리에 "질문 다시 만들기", 띠에 "처음 질문으로"가 있다.
 // 같은 날 사용자 지시("사전 준비화면에서 채용 질문 생성 화면처럼 각각의 질문을 선택해서 질문을 재 생성"): 관리자의 지원자 팝업(ApplicantQuestionDialog.vue)처럼
-//   질문 · 예상 꼬리 질문마다 체크 칸을 두고 "고른 질문 다시 만들기"를 더했다. 머리의 단추는 "전체 다시 만들기"로 이름을 바꿨다. 둘 다 페르소나 · 이유 팝업을 거친다.
+//   질문 · 예상 꼬리 질문마다 체크 칸을 두고 "고른 질문 다시 만들기"를 더했다.
+// 같은 날 사용자 지시("고른 질문 다시 만들기는 페르소나 없이", "전체 다시 만들기는 페르소나 적용하기로 질문을 생성"):
+//   고른 질문은 팝업 없이 한 줄로 한 번 묻고 페르소나 없이 다시 만든다. 머리의 단추는 "페르소나 적용하기"로, 페르소나를 꼭 골라 질문을 모두 새로 만든다.
+//   다시 만든 질문은 면접위원마다 따로다(서버가 사번으로 나눠 둔다). 같은 조의 다른 면접위원은 각자 자기 질문을 본다.
 // 주소: /interviewer/new-grad/groups/:season/:kind/:code (group-prep). 보고 있는 지원자는 ?applicant=접수번호(조 면접과 같다).
 // 데이터는 조 면접 화면과 같다(useNewGradGroup.js). API는 명세에 없는 제안이다(myApi.newGradGroup · newGradGroupApplicant · regenerateNewGradQuestions · resetNewGradQuestions).
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeft, ArrowRight, CornerDownRight, DoorOpen, Info, ListChecks, Lock, RefreshCw, Users } from 'lucide-vue-next'
+import { ArrowLeft, ArrowRight, CornerDownRight, DoorOpen, Info, ListChecks, Lock, RefreshCw, Sparkles, Users } from 'lucide-vue-next'
 import BriefCard from '@/components/BriefCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import RegenerateDialog from './RegenerateDialog.vue'
@@ -27,13 +30,13 @@ const router = useRouter()
 const ui = useUi()
 const personas = ref([]) // 사용 중인 페르소나(질문 다시 만들기 팝업에서 고른다)
 const { group, detail, loadingDetail, detailError, applicants, currentNo, index, current, last, typeBadge, interview, questions, closed, dayLabel, params, askedStore, pick, prev, next, loadDetail, setDetail } = useNewGradGroup(props, 'group-prep', {
-  onSwitch: () => (picked.value = []),
+  onSwitch: () => clearPicks(),
   onGroup: () => personaApi.list().then((r) => (personas.value = r.items.filter((p) => p.enabled))).catch(() => {}),
 })
 
 // ---- 질문 다시 만들기(내 화면에만) ----
 const regenOpen = ref(false)
-const regenPicked = ref(false) // 팝업이 고른 질문만 다시 만드는가
+const confirmingPick = ref(false) // 고른 질문 다시 만들기를 한 번 더 묻는 줄
 // ---- 고른 질문만 다시 만들기(관리자의 지원자 팝업과 같은 규칙) ----
 // 고르는 값: 질문은 질문 id, 예상 꼬리 질문은 "질문 id#f순번". 질문을 고르면 그 꼬리 질문도 함께 다시 만들어지므로 저절로 체크되고 끌 수 없다
 const picked = ref([])
@@ -44,16 +47,23 @@ const pickedMains = computed(() => picked.value.filter((k) => !k.includes('#f'))
 const pickedFollows = computed(() => picked.value.filter((k) => k.includes('#f')).length + questions.value.filter((q) => pickedMains.value.includes(q.id)).reduce((n, q) => n + q.followUps.length, 0))
 const allPicked = computed(() => !!questions.value.length && pickedMains.value.length === questions.value.length)
 const pickedLabel = computed(() => [pickedMains.value.length ? `질문 ${pickedMains.value.length}개` : '', pickedFollows.value ? `꼬리 질문 ${pickedFollows.value}개` : ''].filter(Boolean).join(' · '))
-const toggleAll = () => (picked.value = allPicked.value ? [] : questions.value.map((q) => q.id))
+function toggleAll() {
+  picked.value = allPicked.value ? [] : questions.value.map((q) => q.id)
+  confirmingPick.value = false
+}
+function clearPicks() {
+  picked.value = []
+  confirmingPick.value = false
+}
 function toggleQuestion(q) {
   const keys = q.followUps.map((_, i) => fKey(q, i))
   const rest = picked.value.filter((k) => k !== q.id && !keys.includes(k))
   picked.value = has(q.id) ? rest : [...rest, q.id]
+  confirmingPick.value = false
 }
-const toggleFollow = (q, i) => (picked.value = has(fKey(q, i)) ? picked.value.filter((k) => k !== fKey(q, i)) : [...picked.value, fKey(q, i)])
-const openRegen = (onlyPicked) => {
-  regenPicked.value = onlyPicked
-  regenOpen.value = true
+function toggleFollow(q, i) {
+  picked.value = has(fKey(q, i)) ? picked.value.filter((k) => k !== fKey(q, i)) : [...picked.value, fKey(q, i)]
+  confirmingPick.value = false
 }
 const regenBusy = ref(false)
 const regen = () => interview.value?.regen || null
@@ -70,21 +80,25 @@ function clearAsked(no, ids) {
     /* 못 지워도 화면은 그대로 쓴다 */
   }
 }
+/**
+ * 질문을 새로 만든다. payload 가 있으면 "페르소나 적용하기"(팝업의 { personaId, reasons, note }. 질문을 모두),
+ * 없으면 고른 질문 · 꼬리 질문만 페르소나 없이(questionIds)
+ */
 async function regenerate(payload) {
   regenBusy.value = true
   const no = currentNo.value
-  const only = regenPicked.value ? [...picked.value] : null
+  const only = payload ? null : [...picked.value]
   const label = pickedLabel.value
   const ids = only || questions.value.map((q) => q.id)
   try {
-    const d = await myApi.regenerateNewGradQuestions(props.season, props.kind, props.code, no, { interviewType: props.kind, ...payload, ...(only ? { questionIds: only } : {}) })
+    const d = await myApi.regenerateNewGradQuestions(props.season, props.kind, props.code, no, only ? { interviewType: props.kind, questionIds: only } : { interviewType: props.kind, ...payload })
     regenOpen.value = false
     clearAsked(no, ids)
     // 기다리는 동안 다른 지원자로 넘어갔으면 지금 화면을 덮지 않는다(그 지원자로 돌아가면 다시 만든 질문이 보인다)
     if (no !== currentNo.value) return
     setDetail(d)
-    picked.value = []
-    ui.toast(only ? `${current.value.name} 지원자의 고른 ${label}를 다시 만들었습니다.` : `${current.value.name} 지원자의 ${kindName(props.kind, interview.value?.interviewTypeName)} 질문 ${questions.value.length}개를 다시 만들었습니다.`, 'ok')
+    clearPicks()
+    ui.toast(only ? `${current.value.name} 지원자의 고른 ${label}를 다시 만들었습니다.` : `${current.value.name} 지원자의 ${kindName(props.kind, interview.value?.interviewTypeName)} 질문 ${questions.value.length}개를 ${regen()?.personaName || '고른'} 페르소나로 새로 만들었습니다.`, 'ok')
   } catch (e) {
     ui.fail(e)
   } finally {
@@ -101,7 +115,7 @@ async function resetQuestions() {
     clearAsked(no, ids)
     if (no !== currentNo.value) return
     setDetail(d)
-    picked.value = []
+    clearPicks()
     ui.toast('처음 질문으로 돌아갔습니다.', 'ok')
   } catch (e) {
     ui.fail(e)
@@ -167,7 +181,7 @@ const enter = () => router.push({ name: 'group-room', params: params(), query: c
             <div class="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
               <h2 class="h-sec flex items-center gap-2 px-1"><ListChecks :size="17" class="text-brand" />질문과 예상 꼬리 질문</h2>
               <span class="ml-auto text-[0.88rem] tabular-nums text-faint">질문 {{ questions.length }}개</span>
-              <button v-if="!closed" type="button" class="btn btn-sm" :disabled="!canRegen() || regenBusy" title="페르소나와 이유를 골라 이 지원자의 질문을 모두 다시 만듭니다" @click="openRegen(false)"><RefreshCw :size="15" />전체 다시 만들기</button>
+              <button v-if="!closed" type="button" class="btn btn-sm" :disabled="!canRegen() || regenBusy" title="페르소나를 골라 그 말투와 접근 방식으로 이 지원자의 질문을 모두 새로 만듭니다" @click="regenOpen = true"><Sparkles :size="15" />페르소나 적용하기</button>
             </div>
 
             <div v-if="detailError" class="flex flex-col items-center gap-2 px-4 py-10 text-center" role="alert">
@@ -193,8 +207,14 @@ const enter = () => router.push({ name: 'group-room', params: params(), query: c
               <div v-if="!closed && interview.agent.enabled" class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-sunken px-4 py-2 text-[0.86rem]">
                 <label class="flex items-center gap-2 font-semibold text-ink"><input type="checkbox" class="h-4 w-4 accent-[rgb(var(--brand))]" :checked="allPicked" :indeterminate.prop="!!picked.length && !allPicked" :disabled="!pickable" @change="toggleAll" />전체 선택</label>
                 <span :class="picked.length ? 'font-semibold text-brand' : 'text-faint'">{{ picked.length ? `${pickedLabel} 골랐습니다` : '다시 만들 질문이나 꼬리 질문을 고르세요' }}</span>
-                <button v-if="picked.length" type="button" class="btn btn-ghost btn-sm h-7 px-2" :disabled="regenBusy" @click="picked = []">고르기 해제</button>
-                <button type="button" class="btn btn-sm ml-auto" :class="{ 'btn-primary': picked.length }" :disabled="!picked.length || !pickable" title="페르소나와 이유를 골라 고른 질문만 다시 만듭니다" @click="openRegen(true)"><RefreshCw :size="14" />고른 질문 다시 만들기</button>
+                <button v-if="picked.length" type="button" class="btn btn-ghost btn-sm h-7 px-2" :disabled="regenBusy" @click="clearPicks">고르기 해제</button>
+                <button type="button" class="btn btn-sm ml-auto" :class="{ 'btn-primary': picked.length }" :disabled="!picked.length || !pickable || confirmingPick" title="고른 질문만 페르소나 없이 다시 만듭니다" @click="confirmingPick = true"><RefreshCw :size="14" />고른 질문 다시 만들기</button>
+              </div>
+              <!-- 한 번 더 묻는 줄(관리자의 지원자 팝업과 같은 모양). 페르소나 · 이유는 묻지 않는다 -->
+              <div v-if="confirmingPick && picked.length" class="flex flex-wrap items-center gap-2 border-b border-line border-l-2 border-l-warn bg-surface px-4 py-2.5 text-[0.88rem]" role="alert">
+                <span class="min-w-0 flex-1 font-medium text-ink">고른 {{ pickedLabel }}를 페르소나 없이 새로 만듭니다. 고르지 않은 질문은 그대로 두고, 다시 만든 질문은 내 화면에만 보입니다.</span>
+                <button type="button" class="btn btn-sm" :disabled="regenBusy" @click="confirmingPick = false">취소</button>
+                <button type="button" class="btn btn-primary btn-sm" :disabled="regenBusy" @click="regenerate()"><RefreshCw :size="14" :class="{ 'animate-spin': regenBusy }" />{{ regenBusy ? '다시 만드는 중…' : '다시 만들기' }}</button>
               </div>
               <!-- 질문을 고를 수 있다(물었음 표시는 조 면접 화면에서). 모양은 조 면접의 질문 줄과 같다 -->
               <ol>
@@ -225,7 +245,7 @@ const enter = () => router.push({ name: 'group-room', params: params(), query: c
               </template>
               <p class="flex gap-2 border-t border-line px-4 py-2.5 text-[0.8rem] leading-snug text-faint">
                 <Info :size="14" class="mt-0.5 shrink-0" />
-                <span>면접 전에 지원자마다 사전 리포트와 질문을 읽어 두는 화면입니다. 마음에 들지 않는 질문만 골라 다시 만들 수 있고, 다시 만든 질문은 내 화면에만 적용됩니다. 질문을 ‘물었음’으로 표시하거나 질문 창을 띄우는 것은 ‘조 면접 입장’ 뒤의 조 면접 화면에서 합니다.</span>
+                <span>면접 전에 지원자마다 사전 리포트와 질문을 읽어 두는 화면입니다. 마음에 들지 않는 질문은 골라 페르소나 없이 다시 만들고, ‘페르소나 적용하기’로 질문을 모두 새로 만들 수 있습니다. 다시 만든 질문은 내 화면에만 보이고, 같은 조의 다른 면접위원은 각자 자기 질문을 봅니다. 질문을 ‘물었음’으로 표시하거나 질문 창을 띄우는 것은 ‘조 면접 입장’ 뒤의 조 면접 화면에서 합니다.</span>
               </p>
             </template>
           </section>
@@ -233,6 +253,6 @@ const enter = () => router.push({ name: 'group-room', params: params(), query: c
       </template>
     </div>
 
-    <RegenerateDialog v-if="regenOpen" :applicant-name="current.name" :interview-label="kindName(props.kind, interview?.interviewTypeName)" :count="questions.length" :picked-label="regenPicked ? pickedLabel : ''" :personas="personas" :persona-id="regen() ? regen().personaId : null" :busy="regenBusy" @submit="regenerate" @close="regenOpen = false" />
+    <RegenerateDialog v-if="regenOpen" :applicant-name="current.name" :interview-label="kindName(props.kind, interview?.interviewTypeName)" :count="questions.length" persona-required :personas="personas" :persona-id="regen() ? regen().personaId : null" :busy="regenBusy" @submit="regenerate" @close="regenOpen = false" />
   </div>
 </template>

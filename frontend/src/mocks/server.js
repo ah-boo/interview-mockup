@@ -1259,7 +1259,7 @@ function ngApplicantView(type, code, no) {
       return {
         interviewType, interviewTypeName, agent,
         note: '',
-        questions: mine.picks ? applyMyPicks(base, mine.picks, Number(no.slice(-2)) || 0, rewriteOf(mine.personaId), prepSetting(a).maxFollowUps) : base,
+        questions: mine.picks ? applyMyPicks(base, mine.picks, Number(no.slice(-2)) || 0, null, prepSetting(a).maxFollowUps) : base, // 고른 질문은 페르소나 없이
         // picked: 마지막에 고른 질문만 다시 만들었으면 그 개수(2026-12-03 사용자 지시 "각각의 질문을 선택해서 질문을 재 생성")
         regen: { personaId: persona ? persona.id : null, personaName: persona ? persona.name : '', personaTone: persona ? persona.tone : 'neutral', reasons: mine.reasons, note: mine.note, at: mine.at, round: mine.round, picked: mine.lastPicked || null },
       }
@@ -2567,8 +2567,11 @@ const routes = [
     const it = view.interviews.find((x) => x.interviewType === body.interviewType)
     if (!it) throw new ApiError(400, 'INTERVIEW_TYPE_INVALID', '면접 종류를 골라 주세요.')
     if (!it.agent || !it.agent.enabled) throw new ApiError(409, 'REGEN_NO_AGENT', '질문을 만들 에이전트가 없습니다.')
+    // questionIds 를 주면 고른 질문만 페르소나 없이, 안 주면 "페르소나 적용하기"로 질문을 모두(페르소나를 꼭 고른다). 2026-12-03 사용자 지시
+    const picking = Array.isArray(body.questionIds) && body.questionIds.length > 0
     const personaId = body.personaId == null ? null : Number(body.personaId)
-    if (personaId != null && !db.personas.some((p) => p.id === personaId && p.enabled)) throw new ApiError(400, 'PERSONA_NOT_AVAILABLE', '쓸 수 없는 페르소나입니다.')
+    if (!picking && personaId == null) throw new ApiError(400, 'PERSONA_REQUIRED', '페르소나를 골라 주세요.')
+    if (!picking && !db.personas.some((p) => p.id === personaId && p.enabled)) throw new ApiError(400, 'PERSONA_NOT_AVAILABLE', '쓸 수 없는 페르소나입니다.')
     const reasons = (Array.isArray(body.reasons) ? body.reasons : []).filter((k) => NG_REGEN_REASONS.includes(k))
     const note = txt(body.note).slice(0, 200)
     // questionIds 를 주면 고른 질문 · 예상 꼬리 질문만 다시 만든다(2026-12-03 사용자 지시). 질문을 고르면 그 꼬리 질문도 함께. 화면의 질문과 맞지 않으면 409
@@ -2580,7 +2583,8 @@ const routes = [
     await wait(1200) // AI가 다시 만드는 시간 흉내
     const key = ngMyQuestionKey(g, no, body.interviewType)
     const prev = db.ngMyQuestions.get(key)
-    const rec = { personaId, reasons, note, at: new Date().toISOString(), round: (prev?.round || 0) + 1 }
+    // 고른 질문만 다시 만들면 페르소나 · 이유는 앞의 "페르소나 적용하기"의 것을 그대로 둔다(띠는 바탕 질문의 페르소나를 보인다)
+    const rec = ids.length ? { personaId: prev?.personaId ?? null, reasons: prev?.reasons || [], note: prev?.note || '', at: new Date().toISOString(), round: (prev?.round || 0) + 1 } : { personaId, reasons, note, at: new Date().toISOString(), round: (prev?.round || 0) + 1 }
     if (!ids.length) Object.assign(rec, { fullRound: (prev?.fullRound || 0) + 1, fullPersonaId: personaId, picks: null, lastPicked: null })
     else {
       const mains = ids.filter((k) => !k.includes('#f'))
