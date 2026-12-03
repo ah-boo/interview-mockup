@@ -283,8 +283,8 @@ erDiagram
     new_grad_schedule_upload ||--o{ new_grad_interviewer_group : "upload_id"
     new_grad_schedule_upload ||--o{ new_grad_applicant_schedule : "upload_id"
     new_grad_schedule_upload ||--o{ new_grad_interviewer_schedule : "upload_id"
-    new_grad_interviewer_group ||..o{ new_grad_applicant_schedule : "group_code"
-    new_grad_interviewer_group ||..o{ new_grad_interviewer_schedule : "group_code"
+    new_grad_interviewer_group ||..o{ new_grad_applicant_schedule : "interview_kind_code + group_code"
+    new_grad_interviewer_group ||..o{ new_grad_interviewer_schedule : "interview_kind_code + group_code"
     new_grad_applicant |o..o| new_grad_applicant_schedule : "applicant_number"
     USER ||..o{ new_grad_interviewer_schedule : "employee_number"
     interview ||--o{ interview_interviewer : "interview_id"
@@ -292,6 +292,7 @@ erDiagram
 
     new_grad_schedule_upload {
         NUMBER id PK
+        VARCHAR2 interview_kind_code
         VARCHAR2 change_kind
         VARCHAR2 file_name
         VARCHAR2 group_code
@@ -299,6 +300,7 @@ erDiagram
     new_grad_interviewer_group {
         NUMBER id PK
         NUMBER upload_id FK
+        VARCHAR2 interview_kind_code
         VARCHAR2 group_code
         TIMESTAMP interview_at
         NUMBER version
@@ -308,6 +310,7 @@ erDiagram
     new_grad_applicant_schedule {
         NUMBER id PK
         NUMBER upload_id FK
+        VARCHAR2 interview_kind_code
         VARCHAR2 applicant_number
         VARCHAR2 group_code
         NUMBER interview_order
@@ -317,6 +320,7 @@ erDiagram
     new_grad_interviewer_schedule {
         NUMBER id PK
         NUMBER upload_id FK
+        VARCHAR2 interview_kind_code
         VARCHAR2 group_code
         VARCHAR2 employee_number
         VARCHAR2 is_deleted
@@ -547,7 +551,7 @@ erDiagram
 | `interview_question` | 면접 질문(예상 꼬리 질문 포함) | `interview_question_set`, `interview_question`, `question_type` |
 | `question_type_judgment` | 질문 유형 판단 결과(기본 묶음 × 질문 유형) | `interview_question_set`, `question_type` |
 | `new_grad_schedule_upload` | 신입 일정을 올리거나 고친 기록 | - |
-| `new_grad_interviewer_group` | 평가위원조(조 코드 · 면접일) | `new_grad_schedule_upload` |
+| `new_grad_interviewer_group` | 평가위원조(면접 종류 · 조 코드 · 면접일. 면접 종류마다 조가 따로) | `new_grad_schedule_upload` |
 | `new_grad_applicant_schedule` | 신입 지원자 일정(조 · 순번) | `new_grad_schedule_upload`, 평가위원조(조 코드), 신입 기본사항(접수번호) |
 | `new_grad_interviewer_schedule` | 신입 면접위원 일정(조 · 사번) | `new_grad_schedule_upload`, 평가위원조(조 코드), 사내 유저 표 |
 | `interview_interviewer` | 면접 × 면접위원(신입 · 경력 공통) | `interview`, 사내 유저 표 |
@@ -1392,11 +1396,13 @@ PoC와 다른 점:
 
 신입 면접 일정 파일을 올리거나 화면에서 조를 고칠 때마다 한 줄. 지난 일정의 모습은 남기지 않고, 누가 · 언제 · 무엇을 했는지만 남긴다(`db-rules.md` 7절 4번).
 
+**면접 종류마다 일정이 따로다**(2026-12-03 사용자 결정 "1번으로 수정하자"). 면접 종류는 인성 면접(`PERSONALITY`) · 직무 면접(`JOB`) 둘로 고정하고, 면접 종류마다 지원자 일정 · 면접위원 파일 두 개라서 일정 파일은 모두 네 개다. 면접 종류는 파일 안의 열이 아니라 **파일을 넣은 칸이 정한다**(같은 날 사용자 확인). 인성 면접과 직무 면접은 조를 따로 짜서, 같은 조 코드(A1)라도 인성 A1과 직무 A1은 다른 조다. 그래서 3.31 ~ 3.34의 표 넷에 `interview_kind_code` 를 두고, 조는 (`interview_kind_code`, `group_code`)로 가린다(`db-rules.md` 7절 2 · 8번).
+
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
 | `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 |
+| `interview_kind_code` | VARCHAR2(30 CHAR) | N | 면접 종류 코드. `PERSONALITY`(인성 면접) · `JOB`(직무 면접). 올린 파일의 칸, 또는 고친 조의 면접 종류(파일 안의 열이 아니다. 2026-12-03 사용자 결정) |
 | `change_kind` | VARCHAR2(30 CHAR) | N | 무엇을 했나. `APPLICANT_SCHEDULE_FILE`(지원자 일정 파일) · `INTERVIEWER_SCHEDULE_FILE`(면접위원 일정 파일) · `GROUP_EDIT`(화면에서 조 고치기) |
-| `applicant_type_scope` | VARCHAR2(20 CHAR) | Y | 올린 범위의 유형(`OPEN` · `INTERN` · `SCHOLARSHIP`). NULL = 전체 |
 | `file_name` | VARCHAR2(300 CHAR) | Y | 올린 파일 이름. 조 고치기는 NULL |
 | `group_code` | VARCHAR2(30 CHAR) | Y | 고친 조의 평가위원조 코드. 파일 올리기는 NULL |
 | `row_count` | NUMBER(10) | N | 바뀐 줄 수(파일에서 읽은 줄 수, 조 고치기는 그 조의 지원자 + 면접위원 수) |
@@ -1404,7 +1410,8 @@ PoC와 다른 점:
 | `created_at` | TIMESTAMP | N | 등록일. 올리거나 고친 때 |
 | `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 올리거나 고친 관리자의 사번 |
 
-- 제약: 기본 키 `id`, `change_kind IN (위 세 값)`, `applicant_type_scope` 는 세 값 또는 NULL.
+- 제약: 기본 키 `id`, `change_kind IN (위 세 값)`, `CHECK (interview_kind_code IN ('PERSONALITY', 'JOB'))`.
+- **올린 범위의 유형 칸(`applicant_type_scope`)은 뺐다**(2026-12-03 사용자 지시 "신입의 면접일정 파일 올리기 화면에서도 올릴 범위를 삭제해줘"). 범위를 고르지 않고 파일에 든 지원자의 유형으로 바꿀 줄을 정한다(3.33의 "바꾸는 방법").
   - **파일과 조**: `CHECK ((change_kind = 'GROUP_EDIT' AND group_code IS NOT NULL AND file_name IS NULL) OR (change_kind <> 'GROUP_EDIT' AND file_name IS NOT NULL AND group_code IS NULL))`
 - 찾기용 인덱스: (`change_kind`, `created_at`).
 - 파일 전체가 거절된 올리기는 아무것도 바뀌지 않으므로 남기지 않는다(신입 지원자 파일과 같다).
@@ -1417,7 +1424,8 @@ PoC와 다른 점:
 |---|---|---|---|
 | `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다. 지워진 조를 남기므로 같은 조 코드의 줄이 여럿일 수 있다(2026-12-03) |
 | `upload_id` | NUMBER(19) | N | 이 조를 마지막으로 바꾼 올리기 · 고치기 → `new_grad_schedule_upload.id` |
-| `group_code` | VARCHAR2(30 CHAR) | N | 평가위원조 코드. 지워지지 않은 줄 가운데서는 겹치지 않는다 |
+| `interview_kind_code` | VARCHAR2(30 CHAR) | N | 면접 종류 코드. `PERSONALITY`(인성 면접) · `JOB`(직무 면접). 일정 파일을 넣은 칸이 정한다(파일 안의 열이 아니다. 2026-12-03 사용자 결정) |
+| `group_code` | VARCHAR2(30 CHAR) | N | 평가위원조 코드. 지워지지 않은 줄 가운데서는 같은 면접 종류 안에서 겹치지 않는다(인성 A1과 직무 A1은 따로 있다) |
 | `interview_at` | TIMESTAMP | N | 면접일. 날짜만 쓰고 시각은 00:00이다 |
 | `version` | NUMBER(10) | N | 고칠 때마다 1씩 늘린다. 두 사람이 같은 조를 함께 고치는 것을 막는다(409 `SCHEDULE_CHANGED`) |
 | `created_at` | TIMESTAMP | N | 등록일. 처음 들어온 때 |
@@ -1427,10 +1435,10 @@ PoC와 다른 점:
 | `is_deleted` | VARCHAR2(1 CHAR) | N | 삭제 유무. `Y` = 신규 채용으로 지운 조, `N` = 지금 조. 넣을 때 `N` 으로 넣는다 |
 | `deleted_date` | VARCHAR2(8 CHAR) | Y | 삭제일. `'YYYYMMDD'` 여덟 자리(예 `'20261203'`). 삭제 유무가 `N` 이면 NULL |
 
-- 제약: 기본 키 `id`, `CHECK (is_deleted IN ('Y', 'N'))`, `CHECK ((is_deleted = 'N' AND deleted_date IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$')))`.
-  - **지금 조는 조 코드마다 하나**: 함수 유니크 인덱스 `(CASE WHEN is_deleted = 'N' THEN group_code END)`. 지워진 조는 같은 조 코드로 여럿 남을 수 있다.
-- 찾기용 인덱스: `group_code`.
-- 연결: `upload_id` → `new_grad_schedule_upload.id`(외래 키). 지원자 일정 · 면접위원 일정과는 `group_code` 글자로 잇는다. 지금 일정은 `is_deleted = 'N'` 인 줄끼리 잇는다.
+- 제약: 기본 키 `id`, `CHECK (interview_kind_code IN ('PERSONALITY', 'JOB'))`, `CHECK (is_deleted IN ('Y', 'N'))`, `CHECK ((is_deleted = 'N' AND deleted_date IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$')))`.
+  - **지금 조는 (면접 종류, 조 코드)마다 하나**: 함수 유니크 인덱스 `(CASE WHEN is_deleted = 'N' THEN interview_kind_code END, CASE WHEN is_deleted = 'N' THEN group_code END)`. 지워진 조는 같은 조 코드로 여럿 남을 수 있다.
+- 찾기용 인덱스: (`interview_kind_code`, `group_code`).
+- 연결: `upload_id` → `new_grad_schedule_upload.id`(외래 키). 지원자 일정 · 면접위원 일정과는 (`interview_kind_code`, `group_code`) 글자로 잇는다. 지금 일정은 `is_deleted = 'N'` 인 줄끼리 잇는다.
 - **잠김**: `interview_at` 이 오늘보다 앞이면 고칠 수 없다(409 `SCHEDULE_LOCKED`). 오늘의 조는 고칠 수 있다(2026-11-27 사용자 결정). 잠김은 저장하지 않고 읽을 때 정한다.
 - 조의 면접일은 지원자 일정 파일의 면접일자에서 정한다. 한 조에 다른 면접일이 섞이면 파일을 거절한다.
 - **신규 채용**(2026-12-03 사용자 결정)을 하면 지금 조를 **모두** `is_deleted = 'Y'`, `deleted_date = 오늘` 로 고친다. **줄은 지우지 않는다**(같은 날 사용자 결정 "표시일로 남기자"). 면접일이 지나 잠긴 조도 같다. 읽는 곳은 모두 `is_deleted = 'N'` 인 조만 본다(3.4의 "신규 채용 규칙" 8).
@@ -1444,7 +1452,8 @@ PoC와 다른 점:
 |---|---|---|---|
 | `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다. 지워진 일정을 남기므로 같은 접수번호 · 같은 (조, 순번)의 줄이 여럿일 수 있다(2026-12-03) |
 | `upload_id` | NUMBER(19) | N | 이 줄을 넣은 올리기 · 고치기 → `new_grad_schedule_upload.id` |
-| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호. 지워지지 않은 줄 가운데서는 겹치지 않는다(지원자마다 한 조) |
+| `interview_kind_code` | VARCHAR2(30 CHAR) | N | 면접 종류 코드. `PERSONALITY`(인성 면접) · `JOB`(직무 면접). 일정 파일을 넣은 칸이 정한다(파일 안의 열이 아니다. 2026-12-03 사용자 결정) |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호. 지워지지 않은 줄 가운데서는 같은 면접 종류 안에서 겹치지 않는다(지원자마다 면접 종류별로 한 조. 인성 조와 직무 조가 다를 수 있다) |
 | `group_code` | VARCHAR2(30 CHAR) | N | 평가위원조 코드 |
 | `interview_order` | NUMBER(5) | N | 평가조. 조 안의 순번(1부터) |
 | `time_slot` | VARCHAR2(10 CHAR) | Y | 시간. `AM`(오전) · `PM`(오후). 저장하고 엑셀로 돌려주기만 하고 화면에는 내지 않는다(2026-11-27 사용자 지시) |
@@ -1453,13 +1462,14 @@ PoC와 다른 점:
 | `is_deleted` | VARCHAR2(1 CHAR) | N | 삭제 유무. `Y` = 신규 채용으로 지운 일정, `N` = 지금 일정. 넣을 때 `N` 으로 넣는다 |
 | `deleted_date` | VARCHAR2(8 CHAR) | Y | 삭제일. `'YYYYMMDD'` 여덟 자리(예 `'20261203'`). 삭제 유무가 `N` 이면 NULL |
 
-- 제약: 기본 키 `id`, `CHECK (time_slot IS NULL OR time_slot IN ('AM', 'PM'))`, `CHECK (is_deleted IN ('Y', 'N'))`, `CHECK ((is_deleted = 'N' AND deleted_date IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$')))`.
-  - **지금 일정은 지원자마다 한 조**: 함수 유니크 인덱스 `(CASE WHEN is_deleted = 'N' THEN applicant_number END)`.
-  - **지금 일정은 조 안에서 순번이 겹치지 않는다**: 함수 유니크 인덱스 `(CASE WHEN is_deleted = 'N' THEN group_code END, CASE WHEN is_deleted = 'N' THEN interview_order END)`.
-- 찾기용 인덱스: `applicant_number`, `group_code`.
-- 연결: `upload_id` → `new_grad_schedule_upload.id`(외래 키). 신입 기본사항 · 평가위원조와는 글자(접수번호 · 조 코드)로 잇는다.
+- 제약: 기본 키 `id`, `CHECK (interview_kind_code IN ('PERSONALITY', 'JOB'))`, `CHECK (time_slot IS NULL OR time_slot IN ('AM', 'PM'))`, `CHECK (is_deleted IN ('Y', 'N'))`, `CHECK ((is_deleted = 'N' AND deleted_date IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$')))`.
+  - **지금 일정은 지원자마다 면접 종류별로 한 조**: 함수 유니크 인덱스 `(CASE WHEN is_deleted = 'N' THEN interview_kind_code END, CASE WHEN is_deleted = 'N' THEN applicant_number END)`.
+  - **지금 일정은 조 안에서 순번이 겹치지 않는다**: 함수 유니크 인덱스 `(CASE WHEN is_deleted = 'N' THEN interview_kind_code END, CASE WHEN is_deleted = 'N' THEN group_code END, CASE WHEN is_deleted = 'N' THEN interview_order END)`.
+- 찾기용 인덱스: `applicant_number`, (`interview_kind_code`, `group_code`).
+- 연결: `upload_id` → `new_grad_schedule_upload.id`(외래 키). 신입 기본사항과는 접수번호로, 평가위원조와는 (면접 종류, 조 코드)로 글자로 잇는다.
+- **면접 줄과 잇기**: 이 줄의 면접 종류 코드와 같은 면접 종류(그 지원자의 유형에 매달린 `interview_kind` 의 `interview_kind_code`)의 면접 줄에 조의 면접일을 넣는다. 유형에 그 면접 종류가 없으면 면접 줄과 잇지 않고 화면에 알린다 **(임시)**.
 - 파일의 번호 · 이름 · 부문 · 직군 · 전공계열 · 면접일자는 저장하지 않는다. 이름 · 부문 · 직군 · 전공계열은 신입 기본사항에 있고, 면접일자는 조(`new_grad_interviewer_group`)에 둔다.
-- **바꾸는 방법**: 파일을 올리면 범위(유형을 골랐으면 그 유형의 지원자)의 줄을 지우고 새로 넣는다. 조를 고치면 그 조의 줄을 지우고 새로 넣는다. 면접일이 지난 조의 줄은 그대로 둔다. 그래서 고친 일시 · 고친 사람이 없다. 이때 지우는 줄은 지워지지 않은 줄(`is_deleted = 'N'`)뿐이고, 실제로 지운다(삭제 표시는 신규 채용에만 쓴다).
+- **바꾸는 방법**: 파일을 올리면 **그 면접 종류의 줄 가운데 파일에 든 유형의 줄**을 지우고 새로 넣는다(2026-12-03. 올릴 범위를 고르지 않는다. 다른 면접 종류의 줄은 건드리지 않는다). 일정 파일에는 유형 칸이 없어 유형은 신입 기본사항에서 읽는다: 지원자 일정 파일은 줄의 접수번호로, 면접위원 파일은 그 조에 든 지원자(지금 지원자 일정)로. 파일에 없는 유형의 줄은 그대로 둔다(세 유형이 모두 들었으면 표 전체). 기본사항에 없는 접수번호는 유형을 정하지 않고, 그 줄은 파일에 있으면 새로 넣고 없으면 세 유형이 모두 든 파일일 때만 지운다 **(임시)**. 조의 유형을 알 수 없으면(지원자 일정이 아직 없다) 면접위원 파일은 표 전체를 바꾼다 **(임시)**. 조를 고치면 그 조의 줄을 지우고 새로 넣는다. 면접일이 지난 조의 줄은 그대로 둔다. 그래서 고친 일시 · 고친 사람이 없다. 이때 지우는 줄은 지워지지 않은 줄(`is_deleted = 'N'`)뿐이고, 실제로 지운다(삭제 표시는 신규 채용에만 쓴다).
 - 기본사항에 없는 접수번호도 받는다(`db-rules.md` 7절 9번).
 - **신규 채용**(2026-12-03 사용자 결정)을 하면 이 표의 지금 줄을 **모두** `is_deleted = 'Y'`, `deleted_date = 오늘` 로 고친다. **줄은 지우지 않는다**(같은 날 사용자 결정 "표시일로 남기자"). 평가위원조(3.32) · 면접위원 일정(3.34)도 함께다(3.4의 "신규 채용 규칙" 8). 지워진 지원자와 같은 접수번호가 다시 올라오면 그 접수번호의 지워진 줄은 실제로 지운다(3.4의 "신규 채용 규칙" 7).
 
@@ -1471,6 +1481,7 @@ PoC와 다른 점:
 |---|---|---|---|
 | `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다. 지워진 일정을 남기므로 같은 (조, 사번)의 줄이 여럿일 수 있다(2026-12-03) |
 | `upload_id` | NUMBER(19) | N | 이 줄을 넣은 올리기 · 고치기 → `new_grad_schedule_upload.id` |
+| `interview_kind_code` | VARCHAR2(30 CHAR) | N | 면접 종류 코드. `PERSONALITY`(인성 면접) · `JOB`(직무 면접). 일정 파일을 넣은 칸이 정한다(파일 안의 열이 아니다. 2026-12-03 사용자 결정) |
 | `group_code` | VARCHAR2(30 CHAR) | N | 평가위원조 코드 |
 | `employee_number` | VARCHAR2(30 CHAR) | N | 사번 → 사내 유저 표 |
 | `knox_id` | VARCHAR2(50 CHAR) | Y | 녹스아이디 |
@@ -1479,12 +1490,12 @@ PoC와 다른 점:
 | `is_deleted` | VARCHAR2(1 CHAR) | N | 삭제 유무. `Y` = 신규 채용으로 지운 일정, `N` = 지금 일정. 넣을 때 `N` 으로 넣는다 |
 | `deleted_date` | VARCHAR2(8 CHAR) | Y | 삭제일. `'YYYYMMDD'` 여덟 자리(예 `'20261203'`). 삭제 유무가 `N` 이면 NULL |
 
-- 제약: 기본 키 `id`, `CHECK (is_deleted IN ('Y', 'N'))`, `CHECK ((is_deleted = 'N' AND deleted_date IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$')))`.
-  - **지금 일정은 조 안에서 사번이 겹치지 않는다**: 함수 유니크 인덱스 `(CASE WHEN is_deleted = 'N' THEN group_code END, CASE WHEN is_deleted = 'N' THEN employee_number END)`.
+- 제약: 기본 키 `id`, `CHECK (interview_kind_code IN ('PERSONALITY', 'JOB'))`, `CHECK (is_deleted IN ('Y', 'N'))`, `CHECK ((is_deleted = 'N' AND deleted_date IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$')))`.
+  - **지금 일정은 조 안에서 사번이 겹치지 않는다**: 함수 유니크 인덱스 `(CASE WHEN is_deleted = 'N' THEN interview_kind_code END, CASE WHEN is_deleted = 'N' THEN group_code END, CASE WHEN is_deleted = 'N' THEN employee_number END)`.
 - 연결: `upload_id` → `new_grad_schedule_upload.id`(외래 키). 조 · 사내 유저 표와는 글자로 잇는다.
-- 찾기용 인덱스: `employee_number`(내가 맡은 조 찾기. `is_deleted = 'N'` 과 함께 읽는다), `group_code`.
+- 찾기용 인덱스: `employee_number`(내가 맡은 조 찾기. `is_deleted = 'N'` 과 함께 읽는다), (`interview_kind_code`, `group_code`).
 - 파일의 다른 칸(번호 · 평가위원번호 · 평가위원아이디 · 구분 · 이름 · 생년월일 · 회사명 · 부서명 · 직급명 · 최종로그아웃 · 마감여부)은 저장하지 않는다. 이름 · 부서는 사내 유저 표에서 읽는다. 직급명은 읽지도 않는다(2026-11-27 사용자 지시).
-- 한 면접위원이 같은 날 여러 조에 들 수 있다(화면은 알려 주기만 한다).
+- 한 면접위원이 같은 날 여러 조에 들 수 있다(화면은 같은 면접 종류 안에서만 알려 준다. 인성 조와 직무 조에 함께 든 것은 알리지 않는다 **(임의)**).
 - 바꾸는 방법은 지원자 일정과 같다(지워지지 않은 줄을 지우고 새로 넣는다).
 - **신규 채용**(2026-12-03 사용자 결정)을 하면 이 표의 지금 줄을 **모두** `is_deleted = 'Y'`, `deleted_date = 오늘` 로 고친다. **줄은 지우지 않는다**(같은 날 사용자 결정 "표시일로 남기자". 3.4의 "신규 채용 규칙" 8). 면접위원이 이미 받은 권한은 건드리지 않는다.
 
@@ -1504,7 +1515,7 @@ PoC와 다른 점:
 - 연결: `interview_id` → `interview.id`(외래 키). 사내 유저 표로는 걸지 않는다.
 - 찾기용 인덱스: `employee_number`(내가 맡은 면접 목록).
 - **채우는 방법**
-  - 신입: 지원자 일정 · 면접위원 일정 · 조 고치기가 바뀌면, 그 조 지원자의 모든 면접 종류 줄에 그 조의 면접위원을 넣는다(`db-rules.md` 7절 8번). 앞의 줄은 지우고 새로 넣는다.
+  - 신입: 지원자 일정 · 면접위원 일정 · 조 고치기가 바뀌면, 그 조 지원자의 **그 조와 같은 면접 종류의 면접 줄**에 그 조의 면접위원을 넣는다(`db-rules.md` 7절 8번. 2026-12-03부터 면접 종류마다 조가 따로다). 앞의 줄은 지우고 새로 넣는다.
   - 경력: 경력 면접 일정이 맞춰진 면접 줄에 그 일정의 면접위원을 넣는다(3.46, `db-rules.md` 10절 4번).
   - 면접일이 지났거나 면접 방을 시작한 면접의 줄은 바꾸지 않는다.
 - 이 표가 바뀌면 면접위원 권한(`permission_assignment`, 3.2)의 만료일을 다시 계산한다.

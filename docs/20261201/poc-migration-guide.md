@@ -151,6 +151,7 @@
 - 일정이 바뀌면 `interview.interview_at` 과 `interview_interviewer` 를 맞춘다. 면접일이 지났거나 면접 방을 시작한 면접은 바꾸지 않는다.
 - 조 고치기는 `version` 으로 함께 고치기를 막는다(409 `SCHEDULE_CHANGED`).
 - 신입 일정 표 셋(`new_grad_interviewer_group` · `new_grad_applicant_schedule` · `new_grad_interviewer_schedule`)은 기본 키가 번호 칸 `id` 이고 삭제 유무 · 삭제일 칸이 있다(2026-12-03. `db-design.md` 3.32 ~ 3.34). 옮기는 줄은 삭제 유무(`is_deleted`)를 `N`, 삭제일(`deleted_date`)을 NULL로 넣는다. 일정을 읽는 곳은 모두 `is_deleted = 'N'` 을 건다.
+- 일정 표 넷에는 면접 종류 코드(`interview_kind_code`, `PERSONALITY` · `JOB`)가 있다(2026-12-03). PoC 일정에는 면접 종류가 없고 한 조가 모든 면접 종류를 맡았으므로, 옮길 때 조 · 지원자 일정 · 면접위원 일정의 줄을 **인성 · 직무 두 벌로 넣는다** **(임의)**. 올린 기록은 PoC에 없으니 옮기지 않는다.
 - 일정을 떼어 낼 때는 `interview_id` NULL과 함께 `match_status` 를 `NO_APPLICANT` 로 바꾸고, 유형이 바뀐 지원자는 새 면접 줄을 만든 뒤 다시 맞춘다(점검 ①).
 
 ### 8단계 · 권한 (`user`, `auth`)

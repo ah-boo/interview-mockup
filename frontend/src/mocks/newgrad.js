@@ -15,7 +15,18 @@ export const APPLICANT_TABLES = [
   { key: 'applicant_essay', name: '에세이' },
 ]
 
-/** 면접 일정의 파일 2개 */
+/**
+ * 면접 일정의 면접 종류: 인성 면접 · 직무 면접 둘로 고정한다(2026-12-03 사용자 결정 "1번으로 수정하자").
+ * 인성 면접과 직무 면접은 조를 따로 짠다. 면접 종류마다 파일 2개(지원자 일정 · 면접위원)라서 일정 파일은 모두 4개다.
+ * 면접 종류는 파일 안의 열이 아니라 파일을 넣은 칸이 정한다(같은 날 사용자 확인). 같은 조 이름(A1)이라도 인성 A1과 직무 A1은 다른 조다.
+ * code 는 에이전트의 면접 종류 코드(interviewType)와 같다.
+ */
+export const SCHEDULE_KINDS = [
+  { code: 'PERSONALITY', name: '인성 면접' },
+  { code: 'JOB', name: '직무 면접' },
+]
+
+/** 면접 종류 하나의 파일 2개 */
 export const SCHEDULE_FILES = [
   { key: 'APPLICANT', name: '지원자 일정' },
   { key: 'INTERVIEWER', name: '면접위원' },
@@ -208,12 +219,18 @@ function slotOf(i) {
   return [`${LETTERS[day]}${g + 1}`, order, day + 1, order <= 3 ? '오전' : '오후']
 }
 
-/** 지원자 일정 파일의 행: 번호, 이름, 접수번호, 부문, 직군, 전공계열, 평가위원조, 평가조(순번), 면접일자, 시간 */
-export function scheduleApplicantRows() {
+/**
+ * 지원자 일정 파일의 행: 번호, 이름, 접수번호, 부문, 직군, 전공계열, 평가위원조, 평가조(순번), 면접일자, 시간.
+ * interviewType: 인성 면접(PERSONALITY) · 직무 면접(JOB). 견본은 지원자가 같은 날 두 면접을 보고, 직무 면접은 그날의 지원자를 섞어 조를 따로 짠다
+ * (조 이름은 같아도 든 사람이 다르다). interview_type 은 파일의 열이 아니라 올린 칸에서 정해진 값이다
+ */
+export function scheduleApplicantRows(interviewType = 'PERSONALITY') {
+  // 직무 면접: 하루 45명 안에서 자리를 섞는다(7을 곱해 45로 나눈 나머지. 겹치지 않고 모두 한 번씩 나온다)
+  const at = (i) => (interviewType === 'JOB' ? Math.floor(i / PER_DAY) * PER_DAY + ((i % PER_DAY) * 7 + 3) % PER_DAY : i)
   return PEOPLE.map((p, i) => {
-    const [group, order, day, half] = slotOf(i)
-    return { no: i + 1, name: p[1], applicant_no: p[0], division: p[3], job_category: p[5], major_field: p[6], group_code: group, order_no: order, interview_date: bizDay(day - 1 + FIRST_DAY_OFFSET), half }
-  })
+    const [group, order, day, half] = slotOf(at(i))
+    return { interview_type: interviewType, name: p[1], applicant_no: p[0], division: p[3], job_category: p[5], major_field: p[6], group_code: group, order_no: order, interview_date: bizDay(day - 1 + FIRST_DAY_OFFSET), half, pos: at(i) }
+  }).sort((x, y) => x.pos - y.pos).map(({ pos: _pos, ...r }, i) => ({ no: i + 1, ...r }))
 }
 
 // 면접위원 60명: [사번, 이름, 부서, 녹스아이디]. 앞의 7명은 로그인할 수 있는 견본 사용자다
@@ -240,8 +257,10 @@ export const SCHEDULE_COLUMNS = {
   INTERVIEWER: [['번호', 'no'], ['평가위원조', 'group_code'], ['평가위원번호', 'member_no'], ['평가위원아이디', 'member_id'], ['구분', 'category'], ['사번', 'employee_no'], ['이름', 'name'], ['생년월일', 'birth_date'], ['회사명', 'company'], ['부서명', 'department'], ['직급명', ''], ['최종로그아웃', 'last_logout'], ['마감여부', 'closed'], ['녹스아이디', 'knox_id']],
 }
 
-/** 면접위원 파일의 행: 번호, 평가위원조, 평가위원번호, 평가위원아이디, 구분, 사번, 이름, 생년월일, 회사명, 부서명, 최종로그아웃, 마감여부, 녹스아이디(파일의 직급명 칸은 읽지 않는다) */
-export function scheduleInterviewerRows() {
+/** 면접위원 파일의 행: 번호, 평가위원조, 평가위원번호, 평가위원아이디, 구분, 사번, 이름, 생년월일, 회사명, 부서명, 최종로그아웃, 마감여부, 녹스아이디(파일의 직급명 칸은 읽지 않는다).
+ * 직무 면접은 면접위원을 30명 밀어서 짠다(인성 조와 다른 사람이 든다) */
+export function scheduleInterviewerRows(interviewType = 'PERSONALITY') {
+  const shift = interviewType === 'JOB' ? 30 : 0
   let no = 0
   const rows = []
   for (let day = 0; day < DAYS; day += 1) {
@@ -249,8 +268,8 @@ export function scheduleInterviewerRows() {
       const group = `${LETTERS[day]}${g + 1}`
       for (let k = 0; k < MEMBERS_PER_GROUP; k += 1) {
         // 하루에 한 사람은 한 조에만 든다. 날이 바뀌면 조가 달라진다
-        const x = MEMBERS[(g * MEMBERS_PER_GROUP + k + day * 7) % MEMBER_COUNT]
-        rows.push({ no: ++no, group_code: group, member_no: k + 1, member_id: `${group}-${k + 1}`, category: '', employee_no: x[0], name: x[1], birth_date: '', company: '삼성전자', department: x[2], last_logout: '', closed: 'N', knox_id: x[3] })
+        const x = MEMBERS[(g * MEMBERS_PER_GROUP + k + day * 7 + shift) % MEMBER_COUNT]
+        rows.push({ no: ++no, interview_type: interviewType, group_code: group, member_no: k + 1, member_id: `${group}-${k + 1}`, category: '', employee_no: x[0], name: x[1], birth_date: '', company: '삼성전자', department: x[2], last_logout: '', closed: 'N', knox_id: x[3] })
       }
     }
   }

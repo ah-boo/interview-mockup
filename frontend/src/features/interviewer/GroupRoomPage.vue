@@ -8,7 +8,8 @@
 //   - 질문을 누른 뒤에는 그 아래 예상 꼬리 질문도 하나씩 눌러 표시할 수 있다(2026-11-27 사용자 결정). 질문의 표시를 풀면 꼬리 질문의 표시도 풀린다.
 //   - 면접위원마다 질문을 다시 만들 수 있다: 페르소나를 고르고, 이유를 고르거나 적는다(RegenerateDialog.vue. 2026-11-27 사용자 결정).
 //     다시 만든 질문은 내 화면에만 적용되고, "처음 질문으로" 되돌릴 수 있다. 사전 리포트 접기 단추는 같은 날 지웠다.
-//   - 신입 일정 파일에 면접 종류를 가르는 칸이 없어, 그 지원자의 유형에 등록된 면접 종류의 질문을 탭으로 모두 보여 준다(2026-11-27: 면접 종류는 유형마다 수와 이름이 다르다)(정해지면 하나만 보여 준다).
+//   - 조는 면접 종류마다 따로다(2026-12-03 사용자 결정: 일정 파일을 인성 · 직무로 나눠 올린다). 그래서 그 조의 면접 종류의 질문만 보여 준다.
+//     주소는 /interviewer/new-grad/groups/면접 종류/조. 제목 앞에 면접 종류를 배지로 적는다. 면접 종류 탭은 면접 종류가 둘 이상일 때만 보인다(지금은 늘 하나라 보이지 않는다).
 //   - "면접 진행"(2026-11-27 사용자 지시로 "면접 시작"에서 바꿈. 신입은 진행 상태를 관리하지 않아 "시작"이 맞지 않는다)을 누르면 질문과 꼬리 질문이 다른 화면 위에 늘 떠 있는 작은 창으로 뜬다(2026-11-27 사용자 결정. 기존 목업의 "질문 창"과 같은 방식. lib/floatWindow.js).
 //     Knox 화면을 보면서도 질문이 가려지지 않는다. 시작 · 종료는 저장하지 않는다(신입은 상태를 관리하지 않는다). 창 안에서도 지원자를 넘길 수 있다.
 //     창에는 탭이 둘이다: 사전 리포트 / 질문(순서는 2026-11-28 사용자 지시.2026-11-27 사용자 결정 "팝업 안에서도 사전 리포트를 함께", "탭 방식").
@@ -34,7 +35,7 @@ import { md } from '@/lib/format.js'
 import { openFloatWindow } from '@/lib/floatWindow.js'
 import { APPLICANT_TYPE, agentLabel, kindName, labelOf } from '@/lib/labels.js'
 
-const props = defineProps({ code: { type: String, required: true } })
+const props = defineProps({ kind: { type: String, required: true }, code: { type: String, required: true } })
 const route = useRoute()
 const router = useRouter()
 const ui = useUi()
@@ -52,7 +53,7 @@ const interviewType = ref('PERSONALITY')
 // 이 브라우저 창에만 남긴다(sessionStorage. 2026-11-30 사용자 결정 "물었음이나 상태 체크가 필요해"): 새로 고치거나 목록에 다녀와도 남고, 창을 닫으면 사라진다.
 // 서버에는 저장하지 않는다(신입은 상태를 관리하지 않는다. 기록으로 남길지는 현업에 묻는다). 열쇠는 사번 · 조 · 면접일이다
 const asked = reactive({})
-const askedStore = () => `iv.asked.${auth.user?.employeeNo || ''}.${props.code}.${group.value?.date || ''}`
+const askedStore = () => `iv.asked.${auth.user?.employeeNo || ''}.${props.kind}.${props.code}.${group.value?.date || ''}`
 function restoreAsked() {
   Object.keys(asked).forEach((k) => delete asked[k])
   try {
@@ -82,7 +83,7 @@ const index = computed(() => applicants.value.findIndex((a) => a.applicantNo ===
 const current = computed(() => applicants.value[index.value] || null)
 // 지금 지원자의 유형 이름(읽어 온 내용이 지금 지원자의 것일 때만)
 const typeBadge = computed(() => (detail.value?.applicant.applicantNo === currentNo.value ? labelOf(APPLICANT_TYPE, detail.value.applicant.applicantType) : ''))
-const pick = (no) => no !== currentNo.value && router.replace({ name: 'group-room', params: { code: props.code }, query: { applicant: no } })
+const pick = (no) => no !== currentNo.value && router.replace({ name: 'group-room', params: { kind: props.kind, code: props.code }, query: { applicant: no } })
 
 // 지원자를 빠르게 넘기면 응답이 뒤바뀌어 올 수 있다. 마지막에 부른 요청의 답만 쓰고, 넘길 때 앞 지원자의 내용을 먼저 비운다
 let detailSeq = 0
@@ -94,7 +95,7 @@ async function loadDetail() {
   detailError.value = false
   loadingDetail.value = true
   try {
-    const d = await myApi.newGradGroupApplicant(props.code, no)
+    const d = await myApi.newGradGroupApplicant(props.kind, props.code, no)
     if (seq === detailSeq) detail.value = d
   } catch (e) {
     if (seq !== detailSeq) return
@@ -108,7 +109,7 @@ async function init() {
   group.value = null
   detail.value = null
   try {
-    group.value = await myApi.newGradGroup(props.code)
+    group.value = await myApi.newGradGroup(props.kind, props.code)
     restoreAsked()
     await loadDetail()
     // 페르소나 목록은 다시 만들기 팝업에서만 쓴다. 못 읽어도 화면은 그대로 쓴다
@@ -121,7 +122,7 @@ async function init() {
 }
 onMounted(init)
 // 주소의 조가 바뀌면(같은 화면에서 다른 조로) 처음부터 다시 읽는다
-watch(() => props.code, init)
+watch(() => `${props.kind}:${props.code}`, init)
 watch(currentNo, (no, old) => {
   if (group.value && no && no !== old) {
     // 질문 창이 떠 있으면 다른 지원자로 넘어갈 때 사전 리포트부터 보여 준다(리포트를 먼저 보고 질문을 본다. 2026-11-27 사용자 결정)
@@ -175,7 +176,7 @@ async function regenerate(payload) {
   const no = currentNo.value
   const oldKeys = askedKeys()
   try {
-    const d = await myApi.regenerateNewGradQuestions(props.code, no, { interviewType: interviewType.value, ...payload })
+    const d = await myApi.regenerateNewGradQuestions(props.kind, props.code, no, { interviewType: interviewType.value, ...payload })
     regenOpen.value = false
     // 기다리는 동안 다른 지원자로 넘어갔으면 지금 화면을 덮지 않는다(그 지원자로 돌아가면 다시 만든 질문이 보인다)
     if (no !== currentNo.value) return
@@ -196,7 +197,7 @@ async function resetQuestions() {
   const no = currentNo.value
   const oldKeys = askedKeys()
   try {
-    const d = await myApi.resetNewGradQuestions(props.code, no, interviewType.value)
+    const d = await myApi.resetNewGradQuestions(props.kind, props.code, no, interviewType.value)
     if (no !== currentNo.value) return
     detailSeq += 1
     detail.value = d
@@ -264,6 +265,7 @@ async function finish() {
     <template v-else>
       <div class="flex flex-wrap items-end justify-between gap-3">
         <div class="flex min-w-0 flex-wrap items-baseline gap-x-3">
+          <span class="badge tone-brand self-center">{{ group.interviewTypeName }}</span>
           <h1 class="h-page">{{ group.groupCode }} 조 면접</h1>
           <p class="text-[0.9rem] tabular-nums text-sub">{{ dayLabel(group.date) }} · 면접위원 {{ group.interviewers.map((x) => x.name).join(', ') }}</p>
         </div>
@@ -351,7 +353,7 @@ async function finish() {
           <section v-show="!float || floatTab === 'questions'" class="min-w-0" :class="float ? 'card' : ''">
             <div class="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
               <h2 class="h-sec flex items-center gap-2 px-1"><ListChecks :size="17" class="text-brand" />질문과 예상 꼬리 질문</h2>
-              <FilterTabs v-model="interviewType" :options="TYPE_TABS" label="면접 종류" />
+              <FilterTabs v-if="TYPE_TABS.length > 1" v-model="interviewType" :options="TYPE_TABS" label="면접 종류" />
               <span class="ml-auto text-[0.88rem] tabular-nums text-faint">물은 것 {{ askedCount }} / {{ questions.length }}<template v-if="followCount"> · 꼬리 질문 {{ followCount }}</template></span>
               <!-- "질문 다시 만들기"는 본문에만 둔다. 질문 창에는 없다(2026-11-27 사용자 지시) -->
               <button v-if="!float && !closed" type="button" class="btn btn-sm" :disabled="!canRegen || regenBusy" title="페르소나와 이유를 골라 이 지원자의 질문을 다시 만듭니다" @click="regenOpen = true"><RefreshCw :size="15" />질문 다시 만들기</button>

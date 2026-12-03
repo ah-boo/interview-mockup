@@ -9,6 +9,7 @@
 //   - 일정은 관리자가 올린 두 파일(지원자 일정, 면접위원)에서 온다. 면접위원 파일의 사번이 로그인한 사람과 같은 조만 나온다.
 // "조 면접 입장"과 지원자 줄을 누르면 조 면접 화면(GroupRoomPage.vue)으로 간다. 면접 진행(질문 창 띄우기)은 그 화면에서 한다.
 // API는 명세에 없는 제안이다(api/index.js 의 myApi.newGradGroups).
+// 2026-12-03 사용자 결정: 조는 면접 종류(인성 · 직무)마다 따로다. 같은 조 이름이라도 인성 A1과 직무 A1은 다른 조라서 조를 "면접 종류:조"로 가리고, 조 이름 앞에 면접 종류를 적는다.
 // 2026-11-29 사용자 지시: 목록을 읽지 못했으면 "맡은 신입 면접이 없습니다" 대신 읽지 못했다는 것과 "다시 읽기"를 보여 준다.
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -40,7 +41,7 @@ async function load() {
     groups.value = (await myApi.newGradGroups()).items
     // 처음에는 오늘이나 가장 가까운 앞날의 조를 고른다. 모두 지났으면 마지막 조
     const next = groups.value.find((g) => !isPast(g)) || groups.value[groups.value.length - 1]
-    picked.value = next?.groupCode || null
+    picked.value = next ? keyOf(next) : null
   } catch (e) {
     failed.value = true
     ui.fail(e)
@@ -50,7 +51,8 @@ async function load() {
 }
 onMounted(load)
 
-const g = computed(() => groups.value.find((x) => x.groupCode === picked.value) || null)
+const keyOf = (x) => `${x.interviewType}:${x.groupCode}`
+const g = computed(() => groups.value.find((x) => keyOf(x) === picked.value) || null)
 const stats = computed(() => [
   { label: '면접일', value: `${new Set(groups.value.map((x) => x.date)).size}일` },
   { label: '맡은 조', value: `${groups.value.length}개` },
@@ -64,7 +66,7 @@ function away(x) {
   const days = Math.round((new Date(`${x.date}T00:00:00`) - new Date(`${today}T00:00:00`)) / 86400000)
   return days === 1 ? '내일' : days > 0 ? `${days}일 뒤` : days === -1 ? '어제' : `${-days}일 전`
 }
-const open = (applicantNo) => router.push({ name: 'group-room', params: { code: g.value.groupCode }, query: applicantNo ? { applicant: applicantNo } : {} })
+const open = (applicantNo) => router.push({ name: 'group-room', params: { kind: g.value.interviewType, code: g.value.groupCode }, query: applicantNo ? { applicant: applicantNo } : {} })
 </script>
 
 <template>
@@ -102,7 +104,7 @@ const open = (applicantNo) => router.push({ name: 'group-room', params: { code: 
             <p class="mt-2 text-[0.95rem] font-semibold" :class="isPast(g) ? 'text-faint' : 'text-brand'">{{ when(g) }}<template v-if="away(g)"> · {{ away(g) }}</template></p>
           </div>
           <div class="min-w-0 flex-1">
-            <p class="truncate text-[1.45rem] font-bold leading-tight tracking-tight">{{ g.groupCode }} 조</p>
+            <p class="flex min-w-0 items-center gap-2"><span class="badge tone-brand">{{ g.interviewTypeName }}</span><span class="truncate text-[1.45rem] font-bold leading-tight tracking-tight">{{ g.groupCode }} 조</span></p>
             <p class="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.9rem] text-sub">
               <span class="tabular-nums">지원자 {{ g.applicants.length }}명</span>
               <span class="flex min-w-0 items-center gap-1.5"><Users :size="15" class="shrink-0 text-faint" /><span class="truncate">면접위원 {{ g.interviewers.map((x) => x.name).join(', ') }}</span></span>
@@ -116,7 +118,7 @@ const open = (applicantNo) => router.push({ name: 'group-room', params: { code: 
         <!-- 그 조의 지원자(순번대로) -->
         <section>
           <header class="flex items-center justify-between border-b border-line px-2 pb-2.5">
-            <h2 class="h-sec">{{ g.groupCode }} 조 지원자 <span class="ml-1 text-[0.84rem] font-medium text-faint">순번대로</span></h2>
+            <h2 class="h-sec">{{ g.interviewTypeName }} {{ g.groupCode }} 조 지원자 <span class="ml-1 text-[0.84rem] font-medium text-faint">순번대로</span></h2>
             <span class="text-[0.86rem] tabular-nums text-faint">{{ g.applicants.length }}명</span>
           </header>
           <EmptyState v-if="!g.applicants.length" title="이 조에 지원자가 없습니다" hint="관리자가 올린 지원자 일정 파일에 이 조의 지원자가 없습니다.">
@@ -144,18 +146,21 @@ const open = (applicantNo) => router.push({ name: 'group-room', params: { code: 
             <span class="text-[0.86rem] tabular-nums text-faint">{{ groups.length }}개 조</span>
           </header>
           <ul>
-            <li v-for="x in groups" :key="x.groupCode">
+            <li v-for="x in groups" :key="keyOf(x)">
               <button
                 class="flex w-full items-center gap-3 border-b border-l-2 border-b-line py-2.5 pl-3 pr-2 text-left"
-                :class="x.groupCode === picked ? 'border-l-brand bg-brand-soft/40' : 'border-l-transparent hover:bg-sunken/70'"
-                :aria-current="x.groupCode === picked ? 'true' : undefined"
-                @click="picked = x.groupCode"
+                :class="keyOf(x) === picked ? 'border-l-brand bg-brand-soft/40' : 'border-l-transparent hover:bg-sunken/70'"
+                :aria-current="keyOf(x) === picked ? 'true' : undefined"
+                @click="picked = keyOf(x)"
               >
                 <span class="min-w-0 flex-1" :class="isPast(x) ? 'opacity-60' : ''">
                   <span class="block truncate text-[1.02rem] font-bold tabular-nums tracking-tight">{{ dayLabel(x.date) }}</span>
                   <span class="block text-[0.82rem]" :class="isToday(x) ? 'font-semibold text-brand' : 'text-faint'">{{ isToday(x) ? '오늘' : away(x) || '날짜 없음' }} · 지원자 {{ x.applicants.length }}명</span>
                 </span>
-                <span class="text-[0.95rem] font-bold tabular-nums" :class="x.groupCode === picked ? 'text-brand-ink' : isPast(x) ? 'text-faint' : 'text-sub'">{{ x.groupCode }} 조</span>
+                <span class="text-right">
+                  <span class="block text-[0.95rem] font-bold tabular-nums" :class="keyOf(x) === picked ? 'text-brand-ink' : isPast(x) ? 'text-faint' : 'text-sub'">{{ x.groupCode }} 조</span>
+                  <span class="block text-[0.78rem] text-faint">{{ x.interviewTypeName }}</span>
+                </span>
               </button>
             </li>
           </ul>

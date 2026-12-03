@@ -276,8 +276,8 @@ erDiagram
 
 | # | 엔티티 | 이름 | 무엇을 저장하나 | 연결 |
 |---|---|---|---|---|
-| 1 | 일정 올린 기록 | `new_grad_schedule_upload` | 일정 파일을 올리거나 조를 고칠 때마다 한 줄. 파일 종류(지원자 일정 / 면접위원 일정 / 조 고치기) · 파일 이름 · 한 사람 | - |
-| 2 | 평가위원조 | `new_grad_interviewer_group` | 조 하나. 조 코드 · 면접일. 삭제 유무 · 삭제일을 가진다("신규 채용"으로 지운 조는 줄을 남기고 표시만 한다. 2026-12-03) | 일정 올린 기록 |
+| 1 | 일정 올린 기록 | `new_grad_schedule_upload` | 일정 파일을 올리거나 조를 고칠 때마다 한 줄. 면접 종류(인성 / 직무) · 파일 종류(지원자 일정 / 면접위원 일정 / 조 고치기) · 파일 이름 · 한 사람 | - |
+| 2 | 평가위원조 | `new_grad_interviewer_group` | 조 하나. 면접 종류 · 조 코드 · 면접일. 인성 면접과 직무 면접은 조가 따로라 같은 조 코드가 면접 종류마다 있다(2026-12-03). 삭제 유무 · 삭제일을 가진다("신규 채용"으로 지운 조는 줄을 남기고 표시만 한다. 2026-12-03) | 일정 올린 기록 |
 | 3 | 지원자 일정 | `new_grad_applicant_schedule` | 지원자 한 명이 어느 조, 몇 번째(평가조), 오전/오후인지. 삭제 유무 · 삭제일을 가진다(평가위원조와 같다) | 평가위원조, 신입 기본사항(4절, 접수번호), 일정 올린 기록 |
 | 4 | 면접위원 일정 | `new_grad_interviewer_schedule` | 면접위원 한 명이 어느 조에 들었는지. 사번 · 녹스아이디. 삭제 유무 · 삭제일을 가진다(평가위원조와 같다) | 평가위원조, `USER`(1절, 사번), 일정 올린 기록 |
 | 5 | 면접 × 면접위원 | `interview_interviewer` | 면접 한 건에 들어가는 면접위원 한 명. 신입 · 경력 공통 | 면접(5절), `USER`(1절, 사번) |
@@ -287,8 +287,8 @@ erDiagram
 | 앞 | 뒤 | 관계 |
 |---|---|---|
 | 일정 올린 기록 | 평가위원조 · 지원자 일정 · 면접위원 일정 | 각각 1 : N (줄마다 어느 올리기에서 왔는지) |
-| 평가위원조 | 지원자 일정 | 1 : N (조 코드로 잇는다) |
-| 평가위원조 | 면접위원 일정 | 1 : N (조 코드로 잇는다) |
+| 평가위원조 | 지원자 일정 | 1 : N (면접 종류 + 조 코드로 잇는다) |
+| 평가위원조 | 면접위원 일정 | 1 : N (면접 종류 + 조 코드로 잇는다) |
 | 신입 기본사항(4절) | 지원자 일정 | 0..1 : 0..1 (접수번호로 잇는다. 일정에만 있는 접수번호도 받는다) |
 | `USER`(1절) | 면접위원 일정 | 1 : N (사번으로 잇는다) |
 | 면접(5절) | 면접 × 면접위원 | 1 : N |
@@ -296,13 +296,13 @@ erDiagram
 
 ```
 일정 올린 기록
-평가위원조 (조 코드 · 면접일)
+평가위원조 (면접 종류 · 조 코드 · 면접일)  ※ 인성 A1 과 직무 A1 은 다른 조
  ├ 지원자 일정 (접수번호 · 평가조 · 오전/오후) ──▶ 면접(5절)의 면접일을 채움
  └ 면접위원 일정 (사번 · 녹스아이디)            ──▶ 면접 × 면접위원, 면접위원 권한(1절)을 만듦
 
 면접 (지원자 × 면접 종류)
  └ 면접 × 면접위원 ◀── USER (사번)
-    예) 홍길동 × 인성 + 김위원 / 홍길동 × 직무 + 김위원
+    예) 홍길동 × 인성 + 김위원(인성 A1 조) / 홍길동 × 직무 + 박위원(직무 C3 조)
 ```
 
 ```mermaid
@@ -310,8 +310,8 @@ erDiagram
     new_grad_schedule_upload ||--o{ new_grad_interviewer_group : "1 : N"
     new_grad_schedule_upload ||--o{ new_grad_applicant_schedule : "1 : N"
     new_grad_schedule_upload ||--o{ new_grad_interviewer_schedule : "1 : N"
-    new_grad_interviewer_group ||..o{ new_grad_applicant_schedule : "조 코드 1 : N"
-    new_grad_interviewer_group ||..o{ new_grad_interviewer_schedule : "조 코드 1 : N"
+    new_grad_interviewer_group ||..o{ new_grad_applicant_schedule : "면접 종류 + 조 코드 1 : N"
+    new_grad_interviewer_group ||..o{ new_grad_interviewer_schedule : "면접 종류 + 조 코드 1 : N"
     new_grad_applicant |o..o| new_grad_applicant_schedule : "접수번호 0..1 : 0..1"
     USER ||..o{ new_grad_interviewer_schedule : "사번 1 : N"
     interview ||--o{ interview_interviewer : "1 : N"

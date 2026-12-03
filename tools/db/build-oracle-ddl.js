@@ -20,6 +20,8 @@ const uploadKey = { name: 'upload_id_foreign_key', columns: ['upload_id'], refer
 const CAUSES = ['FIRST', 'APPLICANT_INFO_CHANGED', 'ATTACHMENT_CHANGED', 'MANUAL']
 // AI 리포트 · 메일 같은 자동 작업의 상태(문서 3.49의 4번)
 const JOB_STATES = ['PENDING', 'RUNNING', 'RETRY', 'SUCCEEDED', 'FAILED', 'SKIPPED']
+// 신입 일정의 면접 종류: 인성 · 직무 둘로 고정(2026-12-03 사용자 결정)
+const kindCheck = { name: 'interview_kind_check', check: "interview_kind_code IN ('PERSONALITY', 'JOB')" }
 const scheduleKey = { name: 'upload_id_foreign_key', columns: ['upload_id'], references: 'new_grad_schedule_upload(id)' }
 // 삭제 유무 · 삭제일: 신입 화면의 "신규 채용"(2026-12-03). 줄을 지우지 않고 삭제 유무 Y · 삭제일 'YYYYMMDD' 를 적는다(신입 기본사항 · 신입 면접 일정 표 셋)
 const deletedMark = [
@@ -294,39 +296,41 @@ const CONSTRAINTS = {
   new_grad_schedule_upload: {
     check: [
       { name: 'change_kind_check', check: `change_kind IN (${list(['APPLICANT_SCHEDULE_FILE', 'INTERVIEWER_SCHEDULE_FILE', 'GROUP_EDIT'])})` },
-      { name: 'applicant_type_scope_check', check: `applicant_type_scope IS NULL OR applicant_type_scope IN (${list(['OPEN', 'INTERN', 'SCHOLARSHIP'])})` },
+      kindCheck,
+      // 올린 범위의 유형(applicant_type_scope)은 2026-12-03에 뺐다: 범위를 고르지 않고 파일에 든 지원자의 유형으로 바꿀 줄을 정한다
       { name: 'file_or_group_check', check: "(change_kind = 'GROUP_EDIT' AND group_code IS NOT NULL AND file_name IS NULL) OR (change_kind <> 'GROUP_EDIT' AND file_name IS NOT NULL AND group_code IS NULL)" },
     ],
     indexes: [{ name: 'change_kind_index', columns: ['change_kind', 'created_at'] }],
   },
+  // 면접 종류마다 일정이 따로다(2026-12-03 사용자 결정): 표 넷에 interview_kind_code, 조는 (면접 종류, 조 코드)로 가린다
   // 세 표는 신규 채용으로 지워진 줄을 남긴다(2026-12-03 "표시일로 남기자"). 새 채용이 같은 조 코드를 다시 쓰므로 기본 키는 id 이고,
   // 조 코드 · 접수번호 · (조, 순번) · (조, 사번)은 지워지지 않은 줄끼리만 겹치지 않게 한다
   new_grad_interviewer_group: {
-    check: [...deletedMark],
+    check: [kindCheck, ...deletedMark],
     foreignKeys: [scheduleKey],
-    indexes: [{ name: 'group_code_index', columns: ['group_code'] }],
-    extra: [liveUnique('new_grad_interviewer_group', 'live_group_unique', ['group_code'])],
+    indexes: [{ name: 'group_code_index', columns: ['interview_kind_code', 'group_code'] }],
+    extra: [liveUnique('new_grad_interviewer_group', 'live_group_unique', ['interview_kind_code', 'group_code'])],
   },
   new_grad_applicant_schedule: {
-    check: [{ name: 'time_slot_check', check: "time_slot IS NULL OR time_slot IN ('AM', 'PM')" }, ...deletedMark],
+    check: [kindCheck, { name: 'time_slot_check', check: "time_slot IS NULL OR time_slot IN ('AM', 'PM')" }, ...deletedMark],
     foreignKeys: [scheduleKey],
     indexes: [
       { name: 'applicant_number_index', columns: ['applicant_number'] },
-      { name: 'group_code_index', columns: ['group_code'] },
+      { name: 'group_code_index', columns: ['interview_kind_code', 'group_code'] },
     ],
     extra: [
-      liveUnique('new_grad_applicant_schedule', 'live_applicant_unique', ['applicant_number']),
-      liveUnique('new_grad_applicant_schedule', 'live_group_order_unique', ['group_code', 'interview_order']),
+      liveUnique('new_grad_applicant_schedule', 'live_applicant_unique', ['interview_kind_code', 'applicant_number']),
+      liveUnique('new_grad_applicant_schedule', 'live_group_order_unique', ['interview_kind_code', 'group_code', 'interview_order']),
     ],
   },
   new_grad_interviewer_schedule: {
-    check: [...deletedMark],
+    check: [kindCheck, ...deletedMark],
     foreignKeys: [scheduleKey],
     indexes: [
       { name: 'employee_number_index', columns: ['employee_number'] },
-      { name: 'group_code_index', columns: ['group_code'] },
+      { name: 'group_code_index', columns: ['interview_kind_code', 'group_code'] },
     ],
-    extra: [liveUnique('new_grad_interviewer_schedule', 'live_group_employee_unique', ['group_code', 'employee_number'])],
+    extra: [liveUnique('new_grad_interviewer_schedule', 'live_group_employee_unique', ['interview_kind_code', 'group_code', 'employee_number'])],
   },
   interview_interviewer: {
     primaryKey: ['interview_id', 'employee_number'],

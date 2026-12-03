@@ -14,12 +14,16 @@
 // [디자인 시안 2026-11-29] 위쪽 숫자에서 확인이 필요한 두 가지(확인 필요한 조, 조가 없는 지원자)만 크게 두고 나머지는 작은 한 줄로 낮췄다. 조 목록의 확인 필요한 조에는 까닭을 글로 적고, 고른 조는 왼쪽 세로선으로 표시한다. 날짜 띠에 오늘을 적었다. 동작과 데이터는 그대로다.
 // 끌어다 놓아 고치기, 조의 날짜 바꾸기, 조 만들기 · 지우기, "다음 문제로"는 넣지 않았다.
 // 2026-11-29 사용자 지시: 일정을 읽지 못했으면 "등록된 면접 일정이 없습니다" 대신 읽지 못했다는 것과 "다시 읽기"를 보여 준다.
-//   파일 올리기 창에 지원자 목록의 유형별 수를 넘긴다(범위 "전체"로 다시 올리기 전에 묻는 데 쓴다. 일정의 줄을 유형별로 세는 값은 없어 지원자 수를 쓴다).
+// 2026-12-03 사용자 결정 "1번으로 수정하자": 일정 파일을 면접 종류(인성 면접 · 직무 면접, 둘로 고정)마다 두 개씩, 모두 넷으로 올린다(ScheduleUploadDialog.vue).
+//   면접 종류는 파일을 넣은 칸이 정하고, 조는 면접 종류마다 따로다(인성 A1과 직무 A1은 다른 조). 맨 위의 "면접 종류"에서 하나를 고르면
+//   아래의 숫자 · 파일 줄 · 날짜 띠 · 조 · 보기 셋 · 엑셀 내려받기가 모두 그 면접 종류의 것이 된다. 고른 면접 종류는 주소의 ?kind= 에 남긴다(없으면 인성 면접).
+// 2026-12-03 사용자 지시: 일정 파일 올리기에서도 "올릴 범위"를 뺐다. 서버가 파일에 든 지원자의 유형(접수번호로 지원자 목록에서 읽는다. 면접위원 파일은 그 조에 든 지원자의 유형)의 줄만 바꾼다.
+//   범위 "전체"로 다시 올리기 전에 묻던 창(지원자 목록의 유형별 수를 넘겼다)도 없앴다.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CalendarDays, Download, LayoutGrid, List, Lock, Table2, TriangleAlert, Upload, UserCheck, UserX, Users } from 'lucide-vue-next'
 import NewGradHead from './NewGradHead.vue'
-import ExcelUploadDialog from './ExcelUploadDialog.vue'
+import ScheduleUploadDialog from './ScheduleUploadDialog.vue'
 import GroupEditor from './GroupEditor.vue'
 import ScheduleCards from './ScheduleCards.vue'
 import ScheduleCardsFolded from './ScheduleCardsFolded.vue'
@@ -28,19 +32,17 @@ import ScheduleExportDialog from './ScheduleExportDialog.vue'
 import LegacyRoomPlan from './legacy/LegacyRoomPlan.vue'
 import LegacyCalendar from './legacy/LegacyCalendar.vue'
 import { createLegacyStore } from './legacy/legacy-store.js'
-import { applicantTypeCounts } from './type-counts.js'
 import EmptyState from '@/components/EmptyState.vue'
 import LoadFailed from '@/components/LoadFailed.vue'
 import SearchBox from '@/components/SearchBox.vue'
 import { newGradApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
 import { md, mdhm, todayYmd } from '@/lib/format.js'
-import { APPLICANT_TYPE, labelOf } from '@/lib/labels.js'
 
 const ui = useUi()
 const route = useRoute()
 const router = useRouter()
-const files = ref(null) // { items[{ kind, name, upload }] }
+const files = ref(null) // { items[칸 넷: { interviewType, interviewTypeName, kind, name, upload }] }
 const data = ref({ items: [], unassigned: [], summary: null })
 const loaded = ref(false)
 const failed = ref(false) // 일정을 읽지 못했다
@@ -49,13 +51,7 @@ const date = ref(null) // 고른 면접일('' = 면접일 없음)
 const code = ref('') // 고른 평가위원조
 const noGroup = ref(false) // 날짜 띠에서 "조 없음"(조가 없는 지원자)을 골랐는가
 const dialog = ref(false)
-// 파일 올리기 창을 열 때 지원자 목록의 유형별 수를 센다(범위 "전체"로 다시 올리기 전에 묻는 데 쓴다)
-const typeCounts = ref([])
-function openUpload() {
-  typeCounts.value = []
-  dialog.value = true
-  applicantTypeCounts().then((x) => (typeCounts.value = x))
-}
+const openUpload = () => (dialog.value = true)
 const exporting = ref(false) // 엑셀 내려받기 팝업
 const assigning = ref(false) // 조가 없는 지원자를 조에 넣는 중
 
@@ -77,8 +73,16 @@ const cardPlan = computed(() => (route.query.card === '2' ? '2' : '1'))
 const setCardPlan = (k) => router.replace({ query: { ...route.query, card: k === '1' ? undefined : k } })
 const setView = (v) => router.replace({ query: { ...route.query, view: v === 'list' ? undefined : v } })
 
-const KEYWORDS = { APPLICANT: ['지원자'], INTERVIEWER: ['면접위원', '평가위원', '면접관', '위원'] }
-const kinds = computed(() => (files.value?.items || []).map((t) => ({ key: t.kind, name: t.name, keywords: KEYWORDS[t.kind] || [t.name], existing: t.upload })))
+// 면접 종류: 인성 면접 · 직무 면접(2026-12-03 사용자 결정. 둘로 고정). 조는 면접 종류마다 따로라 한 번에 하나만 본다
+const KINDS = [{ code: 'PERSONALITY', name: '인성 면접' }, { code: 'JOB', name: '직무 면접' }]
+const kind = computed(() => (route.query.kind === 'JOB' ? 'JOB' : 'PERSONALITY'))
+const kindName = computed(() => KINDS.find((k) => k.code === kind.value).name)
+const setKind = (k) => router.replace({ query: { ...route.query, kind: k === 'PERSONALITY' ? undefined : k } })
+const groupCountOf = (k) => (data.value.kinds || []).find((x) => x.interviewType === k)?.groups ?? 0
+// 고른 면접 종류의 두 파일
+const kindFiles = computed(() => (files.value?.items || []).filter((t) => t.interviewType === kind.value))
+// 올리기 팝업의 칸 넷
+const slots = computed(() => (files.value?.items || []).map((t) => ({ key: `${t.interviewType}:${t.kind}`, interviewType: t.interviewType, kindName: t.interviewTypeName, fileName: t.name, file: t.kind, existing: t.upload })))
 
 // 같은 날 두 조 이상에 든 면접위원: 면접일 → (사번 → 그 사람이 든 조들)
 const memberGroups = computed(() => {
@@ -108,7 +112,7 @@ const isOk = (g) => checkOf(g).tone === 'ok'
 
 async function reload() {
   try {
-    const [f, s] = await Promise.all([newGradApi.scheduleFiles(), newGradApi.schedule()])
+    const [f, s] = await Promise.all([newGradApi.scheduleFiles(), newGradApi.schedule(kind.value)])
     files.value = f
     data.value = s
     failed.value = false
@@ -120,10 +124,18 @@ async function reload() {
   }
 }
 onMounted(reload)
+// 면접 종류를 바꾸면 그 면접 종류의 조를 읽는다(고른 날 · 조는 같은 것이 있으면 그대로, 없으면 다시 고른다)
+watch(kind, () => {
+  noGroup.value = false
+  reload()
+})
 
-const uploadedCount = computed(() => (files.value?.items || []).filter((t) => t.upload).length)
-// 올린 뒤 화면에서 고친 기록(두 파일 가운데 나중 것)
-const edited = computed(() => (files.value?.items || []).map((t) => t.upload).filter((u) => u?.edits).sort((a, b) => String(b.editedAt).localeCompare(String(a.editedAt)))[0] || null)
+// 네 칸 가운데 하나라도 올렸는가(올리기 단추를 강조할지)
+const uploadedAny = computed(() => (files.value?.items || []).some((t) => t.upload))
+// 고른 면접 종류에서 올린 파일 수
+const uploadedCount = computed(() => kindFiles.value.filter((t) => t.upload).length)
+// 올린 뒤 화면에서 고친 기록(고른 면접 종류의 두 파일 가운데 나중 것)
+const edited = computed(() => kindFiles.value.map((t) => t.upload).filter((u) => u?.edits).sort((a, b) => String(b.editedAt).localeCompare(String(a.editedAt)))[0] || null)
 // 면접일이 지난 조는 세지 않는다(고칠 수 없다. 현황판의 "확인할 것"과 같은 기준)
 const problems = computed(() => data.value.items.filter((g) => !g.locked && !isOk(g)).length)
 const unassigned = computed(() => data.value.unassigned || [])
@@ -221,9 +233,9 @@ async function assign(a, groupCode, el) {
   if (!g || assigning.value) return
   assigning.value = true
   try {
-    await newGradApi.saveScheduleGroup(groupCode, { version: data.value.version, interviewers: g.interviewers.map((m) => ({ employeeNo: m.employeeNo })), applicants: [...g.applicants.map((x) => x.applicantNo), a.applicantNo] })
+    await newGradApi.saveScheduleGroup(kind.value, groupCode, { version: data.value.version, interviewers: g.interviewers.map((m) => ({ employeeNo: m.employeeNo })), applicants: [...g.applicants.map((x) => x.applicantNo), a.applicantNo] })
     await reload()
-    ui.toast(`${a.name} 지원자를 ${groupCode} 조에 넣었습니다(${g.applicants.length + 1}번).`, 'ok')
+    ui.toast(`${a.name} 지원자를 ${kindName.value} ${groupCode} 조에 넣었습니다(${g.applicants.length + 1}번).`, 'ok')
   } catch (e) {
     ui.fail(e)
     if (el) el.value = '' // 넣지 못했으면 고른 조를 되돌린다
@@ -233,9 +245,9 @@ async function assign(a, groupCode, el) {
   }
 }
 
-// 올릴 범위: 일정 파일도 유형(공채 · 인턴 · 장학생)마다 따로 올 수 있다(2026-11-29 사용자 지시). 유형을 고르면 그 유형의 줄만 바뀐다
-const SCOPES = [{ value: '', name: '', label: '전체' }, ...['OPEN', 'INTERN', 'SCHOLARSHIP'].map((k) => ({ value: k, name: labelOf(APPLICANT_TYPE, k), label: `${labelOf(APPLICANT_TYPE, k)}만` }))]
-const upload = (kind, file, applicantType) => newGradApi.uploadScheduleFile(kind, file, applicantType)
+// 일정 파일도 유형(공채 · 인턴 · 장학생)마다 따로 올 수 있다(2026-11-29 사용자 지시). 범위를 고르지 않고 서버가 파일에 든 유형의 줄만 바꾼다(2026-12-03)
+// 면접 종류는 파일을 넣은 칸이 정한다(같은 날 사용자 결정)
+const upload = (slot, file) => newGradApi.uploadScheduleFile(slot.interviewType, slot.file, file)
 function uploaded({ ok = 1, failed = 0 } = {}) {
   reload()
   if (failed) ui.toast(`일정 파일 ${ok}개를 올렸고 ${failed}개는 올리지 못했습니다. 팝업에서 다시 올릴 수 있습니다. 목록을 새로 읽었습니다.`)
@@ -248,11 +260,22 @@ function uploaded({ ok = 1, failed = 0 } = {}) {
     <NewGradHead tab="schedule">
       <template #actions>
         <div class="flex flex-wrap items-center justify-end gap-2">
-          <button class="btn" :disabled="!days.length" title="전체 또는 하루의 면접 일정을 올리는 양식과 같은 엑셀로 받습니다" @click="exporting = true"><Download :size="16" />엑셀 내려받기</button>
-          <button class="btn" :class="{ 'btn-primary': loaded && !failed && !uploadedCount }" :disabled="!files" @click="openUpload"><Upload :size="16" />일정 파일 올리기</button>
+          <button class="btn" :disabled="!days.length" :title="`${kindName}의 전체 또는 하루의 면접 일정을 올리는 양식과 같은 엑셀로 받습니다`" @click="exporting = true"><Download :size="16" />엑셀 내려받기</button>
+          <button class="btn" :class="{ 'btn-primary': loaded && !failed && !uploadedAny }" :disabled="!files" @click="openUpload"><Upload :size="16" />일정 파일 올리기</button>
         </div>
       </template>
     </NewGradHead>
+
+    <!-- 면접 종류 고르기(2026-12-03): 조는 면접 종류마다 따로라 하나를 골라 본다. 아래 모두가 고른 면접 종류의 것이다 -->
+    <div class="flex flex-wrap items-center gap-3">
+      <span class="text-[0.9rem] font-semibold text-sub">면접 종류</span>
+      <span class="flex items-center gap-0.5 rounded-md bg-sunken p-1" role="radiogroup" aria-label="면접 종류">
+        <button v-for="k in KINDS" :key="k.code" type="button" role="radio" :aria-checked="kind === k.code" class="flex h-8 items-center gap-2 rounded border px-3.5 text-[0.93rem] font-semibold transition-colors" :class="kind === k.code ? 'border-line bg-surface text-ink' : 'border-transparent text-sub hover:text-ink'" @click="setKind(k.code)">
+          {{ k.name }}<span class="text-[0.82rem] font-medium tabular-nums" :class="kind === k.code ? 'text-sub' : 'text-faint'">{{ groupCountOf(k.code) ? `조 ${groupCountOf(k.code)}개` : '일정 없음' }}</span>
+        </button>
+      </span>
+      <span class="text-[0.82rem] text-faint">인성 면접과 직무 면접은 조를 따로 짭니다. 같은 조 이름이라도 다른 조입니다.</span>
+    </div>
 
     <template v-if="plan">
       <p class="flex gap-2 border-l-2 border-warn pl-3.5 text-[0.86rem] leading-snug text-sub">
@@ -281,13 +304,13 @@ function uploaded({ ok = 1, failed = 0 } = {}) {
     <section v-if="!plan" class="card min-w-0">
       <!-- 올린 파일 한 줄 + 보기 바꾸기 -->
       <div v-if="files" class="flex flex-wrap items-center gap-x-5 gap-y-1.5 border-b border-line px-4 py-2.5 text-[0.86rem]">
-        <span v-for="t in files.items" :key="t.kind" class="whitespace-nowrap" :title="t.upload ? `${t.upload.fileName} · ${t.upload.uploadedBy}` : ''">
-          <span class="font-semibold" :class="t.upload ? '' : 'text-faint'">{{ t.name }} 파일</span>
+        <span v-for="t in kindFiles" :key="t.kind" class="whitespace-nowrap" :title="t.upload ? `${t.upload.fileName} · ${t.upload.uploadedBy}` : ''">
+          <span class="font-semibold" :class="t.upload ? '' : 'text-faint'">{{ t.interviewTypeName }} {{ t.name }} 파일</span>
           <span v-if="t.upload" class="ml-1.5 tabular-nums text-sub">{{ t.upload.rows }}행 · {{ mdhm(t.upload.uploadedAt) }}</span>
           <span v-else class="ml-1.5 text-faint">올리지 않음</span>
         </span>
-        <span v-if="data.summary?.interviewers" class="whitespace-nowrap" title="면접위원 파일에 든 사람은 저절로 면접위원으로 추가되고 권한을 받습니다. 만료일은 각자 마지막 면접일 + 3일이고, 그다음 날 0시에 회수됩니다"><span class="font-semibold">면접위원 권한</span> <span class="tabular-nums text-sub">{{ data.summary.interviewers }}명 · 각자 마지막 면접일 + 3일까지</span></span>
-        <span v-if="uploadedCount === 1" class="flex items-center gap-1.5 text-warn"><TriangleAlert :size="15" />파일 1개를 아직 올리지 않았습니다</span>
+        <span v-if="data.grantedInterviewers" class="whitespace-nowrap" title="면접위원 파일(인성 · 직무)에 든 사람은 저절로 면접위원으로 추가되고 권한을 받습니다. 만료일은 각자 마지막 면접일 + 3일이고, 그다음 날 0시에 회수됩니다"><span class="font-semibold">면접위원 권한</span> <span class="tabular-nums text-sub">{{ data.grantedInterviewers }}명(인성 · 직무 합쳐) · 각자 마지막 면접일 + 3일까지</span></span>
+        <span v-if="uploadedCount === 1" class="flex items-center gap-1.5 text-warn"><TriangleAlert :size="15" />{{ kindName }} 파일 1개를 아직 올리지 않았습니다</span>
         <span v-if="data.summary?.unknownApplicants" class="flex items-center gap-1.5 text-warn"><TriangleAlert :size="15" />지원자 목록에 없는 접수번호 {{ data.summary.unknownApplicants }}명</span>
         <span v-if="edited" class="whitespace-nowrap text-sub" title="일정 파일을 올린 뒤 이 화면에서 고친 횟수입니다"><span class="font-semibold">화면에서 고침</span> <span class="tabular-nums">{{ edited.edits }}번 · {{ mdhm(edited.editedAt) }} · {{ edited.editedBy }}</span></span>
         <span v-if="days.length" class="ml-auto flex items-center gap-0.5 rounded-md bg-sunken p-1" role="radiogroup" aria-label="보기">
@@ -412,7 +435,7 @@ function uploaded({ ok = 1, failed = 0 } = {}) {
               </div>
 
               <!-- 고칠 수 있는 조: 그 자리에서 바로 고친다 -->
-              <GroupEditor v-if="!group.locked" :group="group" :dup-codes="(m) => dupCodes(group, m)" :unassigned="unassigned" :after-save="saved" :version="data.version" :refresh="reload" />
+              <GroupEditor v-if="!group.locked" :interview-type="kind" :group="group" :dup-codes="(m) => dupCodes(group, m)" :unassigned="unassigned" :after-save="saved" :version="data.version" :refresh="reload" />
 
               <!-- 면접일이 지난 조: 보기만 -->
               <template v-else>
@@ -450,31 +473,18 @@ function uploaded({ ok = 1, failed = 0 } = {}) {
           </div>
         </template>
 
-        <p class="border-t border-line px-4 py-2.5 text-[0.8rem] leading-snug text-faint">두 파일에서 평가위원조가 같은 줄을 한 조로 묶었습니다. 평가위원조의 글자는 면접일마다 다릅니다(첫날 A, 다음 날 B …). ‘목록’ 보기에서 조를 고르면 면접위원과 지원자를 바로 고칠 수 있고, 누를 때마다 저장됩니다. 면접 당일의 조도 고칠 수 있고, 면접일이 지난 조는 고칠 수 없습니다. ‘카드’와 ‘현황판’은 보기만 합니다. 일정 파일을 다시 올리면 화면에서 고친 내용이 새 파일의 내용으로 바뀌니, 먼저 엑셀로 내려받아 두세요.</p>
+        <p class="border-t border-line px-4 py-2.5 text-[0.8rem] leading-snug text-faint">{{ kindName }}의 두 파일에서 평가위원조가 같은 줄을 한 조로 묶었습니다. 인성 면접과 직무 면접은 조가 따로입니다. 평가위원조의 글자는 면접일마다 다릅니다(첫날 A, 다음 날 B …). ‘목록’ 보기에서 조를 고르면 면접위원과 지원자를 바로 고칠 수 있고, 누를 때마다 저장됩니다. 면접 당일의 조도 고칠 수 있고, 면접일이 지난 조는 고칠 수 없습니다. ‘카드’와 ‘현황판’은 보기만 합니다. 일정 파일을 다시 올리면 화면에서 고친 내용이 새 파일의 내용으로 바뀌니, 먼저 엑셀로 내려받아 두세요.</p>
       </template>
 
       <!-- 읽지 못했으면 "없습니다"가 아니라 읽지 못했다고 적는다 -->
       <LoadFailed v-else-if="failed" title="면접 일정을 불러오지 못했습니다" @retry="reload" />
-      <EmptyState v-else-if="loaded" title="등록된 면접 일정이 없습니다" hint="일정 파일 올리기를 눌러 지원자 일정 파일과 면접위원 파일을 올려 주세요.">
+      <EmptyState v-else-if="loaded" :title="`등록된 ${kindName} 일정이 없습니다`" :hint="`일정 파일 올리기에서 ${kindName} 줄에 지원자 일정 파일과 면접위원 파일을 올려 주세요.`">
         <template #icon><CalendarDays :size="22" /></template>
         <button type="button" class="btn btn-primary" @click="openUpload"><Upload :size="16" />일정 파일 올리기</button>
       </EmptyState>
     </section>
 
-    <ExcelUploadDialog
-      v-if="dialog"
-      title="일정 파일 올리기"
-      :kinds="kinds"
-      hint="파일 2개를 한 번에 고를 수 있습니다 · 지원자 일정 파일과 면접위원 파일 · 첫 행은 열 이름"
-      :notes="['두 파일은 평가위원조로 이어집니다. 평가위원조가 같은 지원자와 면접위원이 한 조가 됩니다.', '지원자 일정 파일의 접수번호로 지원자 목록의 지원자를 찾습니다.', '전체로 다시 올리면 그 파일의 내용 전체가 새로 바뀝니다. 유형을 골라 올리면 그 유형의 줄만 바뀝니다. 화면에서 고친 내용도 새 파일의 내용으로 바뀝니다.', '유형을 골라 올릴 때는 그 유형의 지원자 파일(기본사항)을 먼저 올려 주세요. 면접위원 파일은 지원자 일정 파일 다음에 올립니다(한 번에 넣으면 이 순서로 올립니다).']"
-      :scopes="SCOPES"
-      scope-rule="일정 파일에는 유형 칸이 없어 지원자 목록에서 유형을 읽습니다. 지원자 일정은 그 유형 지원자의 줄, 면접위원은 그 유형 지원자가 든 조의 줄이 바뀝니다. 파일에 다른 유형의 지원자나 조가 있으면 올리지 않습니다."
-      :type-counts="typeCounts"
-      type-counts-from="applicants"
-      :upload="upload"
-      @uploaded="uploaded"
-      @close="dialog = false"
-    />
-    <ScheduleExportDialog v-if="exporting" :days="days" :date="date || ''" :files="files.items" @close="exporting = false" />
+    <ScheduleUploadDialog v-if="dialog" :slots="slots" :upload="upload" @uploaded="uploaded" @close="dialog = false" />
+    <ScheduleExportDialog v-if="exporting" :days="days" :date="date || ''" :files="kindFiles" :interview-type="kind" :kind-name="kindName" @close="exporting = false" />
   </div>
 </template>

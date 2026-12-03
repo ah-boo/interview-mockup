@@ -240,7 +240,8 @@ PoC에 근거가 전혀 없는 표는 `pre_interview_report_attachment`(사전 �
 |---|---|
 | 조 코드 · 면접일(`DATE`)만 | 기본 키 `id`, 조 코드(지워지지 않은 조끼리 겹치지 않는다), `interview_at`(TIMESTAMP), `version`(함께 고치기 막기), 마지막으로 바꾼 올리기, 삭제 유무 · 삭제일(신규 채용. 2026-12-03) |
 | 지원자 · 면접위원의 조 배정은 `IV_NG_FILE` 의 일정 파일 JSON 안(`SCHEDULE_APPLICANT` · `SCHEDULE_INTERVIEWER`) | `new_grad_applicant_schedule`(지원자 → 조 · 순번 · 오전/오후), `new_grad_interviewer_schedule`(조 → 사번 · 녹스아이디). 둘 다 기본 키 `id`, 삭제 유무 · 삭제일을 가진다 |
-| 올린 기록 없음 | `new_grad_schedule_upload`(파일 올리기 · 조 고치기마다 한 줄) |
+| 올린 기록 없음 | `new_grad_schedule_upload`(파일 올리기 · 조 고치기마다 한 줄. 올린 범위 칸은 두지 않는다 — 2026-12-03에 뺐다) |
+| 일정 파일 둘, 한 조가 모든 면접 종류를 맡음 | 면접 종류(인성 · 직무)마다 파일 둘, 모두 넷. 일정 표 넷에 `interview_kind_code`, 조는 (면접 종류, 조 코드)로 가린다(2026-12-03 사용자 결정) |
 
 `IV_EX_INTERVIEW` → `experienced_interview_schedule` + `experienced_interview_schedule_interviewer`
 

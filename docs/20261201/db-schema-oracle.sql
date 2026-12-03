@@ -845,8 +845,8 @@ COMMENT ON COLUMN question_type_judgment.created_by IS '등록자. 묶음과 같
 CREATE SEQUENCE new_grad_schedule_upload_sequence START WITH 1 INCREMENT BY 50;
 CREATE TABLE new_grad_schedule_upload (
   id                           NUMBER(19) DEFAULT new_grad_schedule_upload_sequence.NEXTVAL NOT NULL,
+  interview_kind_code          VARCHAR2(30 CHAR) NOT NULL,
   change_kind                  VARCHAR2(30 CHAR) NOT NULL,
-  applicant_type_scope         VARCHAR2(20 CHAR),
   file_name                    VARCHAR2(300 CHAR),
   group_code                   VARCHAR2(30 CHAR),
   row_count                    NUMBER(10) NOT NULL,
@@ -855,14 +855,14 @@ CREATE TABLE new_grad_schedule_upload (
   created_by                   VARCHAR2(30 CHAR) NOT NULL,
   CONSTRAINT new_grad_schedule_upload_primary_key PRIMARY KEY (id),
   CONSTRAINT new_grad_schedule_upload_change_kind_check CHECK (change_kind IN ('APPLICANT_SCHEDULE_FILE', 'INTERVIEWER_SCHEDULE_FILE', 'GROUP_EDIT')),
-  CONSTRAINT new_grad_schedule_upload_applicant_type_scope_check CHECK (applicant_type_scope IS NULL OR applicant_type_scope IN ('OPEN', 'INTERN', 'SCHOLARSHIP')),
+  CONSTRAINT new_grad_schedule_upload_interview_kind_check CHECK (interview_kind_code IN ('PERSONALITY', 'JOB')),
   CONSTRAINT new_grad_schedule_upload_file_or_group_check CHECK ((change_kind = 'GROUP_EDIT' AND group_code IS NOT NULL AND file_name IS NULL) OR (change_kind <> 'GROUP_EDIT' AND file_name IS NOT NULL AND group_code IS NULL))
 );
 CREATE INDEX new_grad_schedule_upload_change_kind_index ON new_grad_schedule_upload (change_kind, created_at);
 COMMENT ON TABLE new_grad_schedule_upload IS '신입 일정을 올리거나 고친 기록';
 COMMENT ON COLUMN new_grad_schedule_upload.id IS '기본 키. 표의 시퀀스(표_sequence)로 매긴다';
+COMMENT ON COLUMN new_grad_schedule_upload.interview_kind_code IS '면접 종류 코드. PERSONALITY(인성 면접) · JOB(직무 면접). 올린 파일의 칸, 또는 고친 조의 면접 종류(파일 안의 열이 아니다. 2026-12-03 사용자 결정)';
 COMMENT ON COLUMN new_grad_schedule_upload.change_kind IS '무엇을 했나. APPLICANT_SCHEDULE_FILE(지원자 일정 파일) · INTERVIEWER_SCHEDULE_FILE(면접위원 일정 파일) · GROUP_EDIT(화면에서 조 고치기)';
-COMMENT ON COLUMN new_grad_schedule_upload.applicant_type_scope IS '올린 범위의 유형(OPEN · INTERN · SCHOLARSHIP). NULL = 전체';
 COMMENT ON COLUMN new_grad_schedule_upload.file_name IS '올린 파일 이름. 조 고치기는 NULL';
 COMMENT ON COLUMN new_grad_schedule_upload.group_code IS '고친 조의 평가위원조 코드. 파일 올리기는 NULL';
 COMMENT ON COLUMN new_grad_schedule_upload.row_count IS '바뀐 줄 수(파일에서 읽은 줄 수, 조 고치기는 그 조의 지원자 + 면접위원 수)';
@@ -875,6 +875,7 @@ CREATE SEQUENCE new_grad_interviewer_group_sequence START WITH 1 INCREMENT BY 50
 CREATE TABLE new_grad_interviewer_group (
   id                           NUMBER(19) DEFAULT new_grad_interviewer_group_sequence.NEXTVAL NOT NULL,
   upload_id                    NUMBER(19) NOT NULL,
+  interview_kind_code          VARCHAR2(30 CHAR) NOT NULL,
   group_code                   VARCHAR2(30 CHAR) NOT NULL,
   interview_at                 TIMESTAMP NOT NULL,
   version                      NUMBER(10) NOT NULL,
@@ -885,15 +886,17 @@ CREATE TABLE new_grad_interviewer_group (
   is_deleted                   VARCHAR2(1 CHAR) NOT NULL,
   deleted_date                 VARCHAR2(8 CHAR),
   CONSTRAINT new_grad_interviewer_group_primary_key PRIMARY KEY (id),
+  CONSTRAINT new_grad_interviewer_group_interview_kind_check CHECK (interview_kind_code IN ('PERSONALITY', 'JOB')),
   CONSTRAINT new_grad_interviewer_group_is_deleted_check CHECK (is_deleted IN ('Y', 'N')),
   CONSTRAINT new_grad_interviewer_group_deleted_date_check CHECK ((is_deleted = 'N' AND deleted_date IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$')))
 );
-CREATE INDEX new_grad_interviewer_group_group_code_index ON new_grad_interviewer_group (group_code);
-CREATE UNIQUE INDEX new_grad_interviewer_group_live_group_unique ON new_grad_interviewer_group (CASE WHEN is_deleted = 'N' THEN group_code END);
+CREATE INDEX new_grad_interviewer_group_group_code_index ON new_grad_interviewer_group (interview_kind_code, group_code);
+CREATE UNIQUE INDEX new_grad_interviewer_group_live_group_unique ON new_grad_interviewer_group (CASE WHEN is_deleted = 'N' THEN interview_kind_code END, CASE WHEN is_deleted = 'N' THEN group_code END);
 COMMENT ON TABLE new_grad_interviewer_group IS '평가위원조';
 COMMENT ON COLUMN new_grad_interviewer_group.id IS '기본 키. 표의 시퀀스(표_sequence)로 매긴다. 지워진 조를 남기므로 같은 조 코드의 줄이 여럿일 수 있다(2026-12-03)';
 COMMENT ON COLUMN new_grad_interviewer_group.upload_id IS '이 조를 마지막으로 바꾼 올리기 · 고치기 → new_grad_schedule_upload.id';
-COMMENT ON COLUMN new_grad_interviewer_group.group_code IS '평가위원조 코드. 지워지지 않은 줄 가운데서는 겹치지 않는다';
+COMMENT ON COLUMN new_grad_interviewer_group.interview_kind_code IS '면접 종류 코드. PERSONALITY(인성 면접) · JOB(직무 면접). 일정 파일을 넣은 칸이 정한다(파일 안의 열이 아니다. 2026-12-03 사용자 결정)';
+COMMENT ON COLUMN new_grad_interviewer_group.group_code IS '평가위원조 코드. 지워지지 않은 줄 가운데서는 같은 면접 종류 안에서 겹치지 않는다(인성 A1과 직무 A1은 따로 있다)';
 COMMENT ON COLUMN new_grad_interviewer_group.interview_at IS '면접일. 날짜만 쓰고 시각은 00:00이다';
 COMMENT ON COLUMN new_grad_interviewer_group.version IS '고칠 때마다 1씩 늘린다. 두 사람이 같은 조를 함께 고치는 것을 막는다(409 SCHEDULE_CHANGED)';
 COMMENT ON COLUMN new_grad_interviewer_group.created_at IS '등록일. 처음 들어온 때';
@@ -908,6 +911,7 @@ CREATE SEQUENCE new_grad_applicant_schedule_sequence START WITH 1 INCREMENT BY 5
 CREATE TABLE new_grad_applicant_schedule (
   id                           NUMBER(19) DEFAULT new_grad_applicant_schedule_sequence.NEXTVAL NOT NULL,
   upload_id                    NUMBER(19) NOT NULL,
+  interview_kind_code          VARCHAR2(30 CHAR) NOT NULL,
   applicant_number             VARCHAR2(20 CHAR) NOT NULL,
   group_code                   VARCHAR2(30 CHAR) NOT NULL,
   interview_order              NUMBER(5) NOT NULL,
@@ -917,18 +921,20 @@ CREATE TABLE new_grad_applicant_schedule (
   is_deleted                   VARCHAR2(1 CHAR) NOT NULL,
   deleted_date                 VARCHAR2(8 CHAR),
   CONSTRAINT new_grad_applicant_schedule_primary_key PRIMARY KEY (id),
+  CONSTRAINT new_grad_applicant_schedule_interview_kind_check CHECK (interview_kind_code IN ('PERSONALITY', 'JOB')),
   CONSTRAINT new_grad_applicant_schedule_time_slot_check CHECK (time_slot IS NULL OR time_slot IN ('AM', 'PM')),
   CONSTRAINT new_grad_applicant_schedule_is_deleted_check CHECK (is_deleted IN ('Y', 'N')),
   CONSTRAINT new_grad_applicant_schedule_deleted_date_check CHECK ((is_deleted = 'N' AND deleted_date IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$')))
 );
 CREATE INDEX new_grad_applicant_schedule_applicant_number_index ON new_grad_applicant_schedule (applicant_number);
-CREATE INDEX new_grad_applicant_schedule_group_code_index ON new_grad_applicant_schedule (group_code);
-CREATE UNIQUE INDEX new_grad_applicant_schedule_live_applicant_unique ON new_grad_applicant_schedule (CASE WHEN is_deleted = 'N' THEN applicant_number END);
-CREATE UNIQUE INDEX new_grad_applicant_schedule_live_group_order_unique ON new_grad_applicant_schedule (CASE WHEN is_deleted = 'N' THEN group_code END, CASE WHEN is_deleted = 'N' THEN interview_order END);
+CREATE INDEX new_grad_applicant_schedule_group_code_index ON new_grad_applicant_schedule (interview_kind_code, group_code);
+CREATE UNIQUE INDEX new_grad_applicant_schedule_live_applicant_unique ON new_grad_applicant_schedule (CASE WHEN is_deleted = 'N' THEN interview_kind_code END, CASE WHEN is_deleted = 'N' THEN applicant_number END);
+CREATE UNIQUE INDEX new_grad_applicant_schedule_live_group_order_unique ON new_grad_applicant_schedule (CASE WHEN is_deleted = 'N' THEN interview_kind_code END, CASE WHEN is_deleted = 'N' THEN group_code END, CASE WHEN is_deleted = 'N' THEN interview_order END);
 COMMENT ON TABLE new_grad_applicant_schedule IS '신입 지원자 일정';
 COMMENT ON COLUMN new_grad_applicant_schedule.id IS '기본 키. 표의 시퀀스(표_sequence)로 매긴다. 지워진 일정을 남기므로 같은 접수번호 · 같은 (조, 순번)의 줄이 여럿일 수 있다(2026-12-03)';
 COMMENT ON COLUMN new_grad_applicant_schedule.upload_id IS '이 줄을 넣은 올리기 · 고치기 → new_grad_schedule_upload.id';
-COMMENT ON COLUMN new_grad_applicant_schedule.applicant_number IS '접수번호. 지워지지 않은 줄 가운데서는 겹치지 않는다(지원자마다 한 조)';
+COMMENT ON COLUMN new_grad_applicant_schedule.interview_kind_code IS '면접 종류 코드. PERSONALITY(인성 면접) · JOB(직무 면접). 일정 파일을 넣은 칸이 정한다(파일 안의 열이 아니다. 2026-12-03 사용자 결정)';
+COMMENT ON COLUMN new_grad_applicant_schedule.applicant_number IS '접수번호. 지워지지 않은 줄 가운데서는 같은 면접 종류 안에서 겹치지 않는다(지원자마다 면접 종류별로 한 조. 인성 조와 직무 조가 다를 수 있다)';
 COMMENT ON COLUMN new_grad_applicant_schedule.group_code IS '평가위원조 코드';
 COMMENT ON COLUMN new_grad_applicant_schedule.interview_order IS '평가조. 조 안의 순번(1부터)';
 COMMENT ON COLUMN new_grad_applicant_schedule.time_slot IS '시간. AM(오전) · PM(오후). 저장하고 엑셀로 돌려주기만 하고 화면에는 내지 않는다(2026-11-27 사용자 지시)';
@@ -942,6 +948,7 @@ CREATE SEQUENCE new_grad_interviewer_schedule_sequence START WITH 1 INCREMENT BY
 CREATE TABLE new_grad_interviewer_schedule (
   id                           NUMBER(19) DEFAULT new_grad_interviewer_schedule_sequence.NEXTVAL NOT NULL,
   upload_id                    NUMBER(19) NOT NULL,
+  interview_kind_code          VARCHAR2(30 CHAR) NOT NULL,
   group_code                   VARCHAR2(30 CHAR) NOT NULL,
   employee_number              VARCHAR2(30 CHAR) NOT NULL,
   knox_id                      VARCHAR2(50 CHAR),
@@ -950,15 +957,17 @@ CREATE TABLE new_grad_interviewer_schedule (
   is_deleted                   VARCHAR2(1 CHAR) NOT NULL,
   deleted_date                 VARCHAR2(8 CHAR),
   CONSTRAINT new_grad_interviewer_schedule_primary_key PRIMARY KEY (id),
+  CONSTRAINT new_grad_interviewer_schedule_interview_kind_check CHECK (interview_kind_code IN ('PERSONALITY', 'JOB')),
   CONSTRAINT new_grad_interviewer_schedule_is_deleted_check CHECK (is_deleted IN ('Y', 'N')),
   CONSTRAINT new_grad_interviewer_schedule_deleted_date_check CHECK ((is_deleted = 'N' AND deleted_date IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$')))
 );
 CREATE INDEX new_grad_interviewer_schedule_employee_number_index ON new_grad_interviewer_schedule (employee_number);
-CREATE INDEX new_grad_interviewer_schedule_group_code_index ON new_grad_interviewer_schedule (group_code);
-CREATE UNIQUE INDEX new_grad_interviewer_schedule_live_group_employee_unique ON new_grad_interviewer_schedule (CASE WHEN is_deleted = 'N' THEN group_code END, CASE WHEN is_deleted = 'N' THEN employee_number END);
+CREATE INDEX new_grad_interviewer_schedule_group_code_index ON new_grad_interviewer_schedule (interview_kind_code, group_code);
+CREATE UNIQUE INDEX new_grad_interviewer_schedule_live_group_employee_unique ON new_grad_interviewer_schedule (CASE WHEN is_deleted = 'N' THEN interview_kind_code END, CASE WHEN is_deleted = 'N' THEN group_code END, CASE WHEN is_deleted = 'N' THEN employee_number END);
 COMMENT ON TABLE new_grad_interviewer_schedule IS '신입 면접위원 일정';
 COMMENT ON COLUMN new_grad_interviewer_schedule.id IS '기본 키. 표의 시퀀스(표_sequence)로 매긴다. 지워진 일정을 남기므로 같은 (조, 사번)의 줄이 여럿일 수 있다(2026-12-03)';
 COMMENT ON COLUMN new_grad_interviewer_schedule.upload_id IS '이 줄을 넣은 올리기 · 고치기 → new_grad_schedule_upload.id';
+COMMENT ON COLUMN new_grad_interviewer_schedule.interview_kind_code IS '면접 종류 코드. PERSONALITY(인성 면접) · JOB(직무 면접). 일정 파일을 넣은 칸이 정한다(파일 안의 열이 아니다. 2026-12-03 사용자 결정)';
 COMMENT ON COLUMN new_grad_interviewer_schedule.group_code IS '평가위원조 코드';
 COMMENT ON COLUMN new_grad_interviewer_schedule.employee_number IS '사번 → 사내 유저 표';
 COMMENT ON COLUMN new_grad_interviewer_schedule.knox_id IS '녹스아이디';

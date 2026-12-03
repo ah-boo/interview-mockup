@@ -6,6 +6,7 @@
 //  - 면접위원: 빼기, 이름이나 사번으로 찾아 넣기. 위원장 · 위원 구분은 없다(2026-11-27 사용자 지시).
 //  - 지원자: 빼기, 순번 올리기 · 내리기, 이름이나 접수번호로 찾아 넣기. 다른 조에 있던 지원자를 넣으면 그 조에서 빠진다(옮겨 오기).
 //    조가 없는 지원자는 찾지 않아도 "지원자 넣기" 아래에 바로 보인다.
+// 조는 면접 종류 + 평가위원조로 가린다(2026-12-03): 찾기 · 저장에 그 조의 면접 종류(interviewType)를 함께 보낸다. 지원자는 같은 면접 종류의 조 사이에서만 옮긴다.
 // 저장은 조 하나를 통째로 보낸다(newGradApi.saveScheduleGroup). 면접일이 지난 조에는 이 부품을 쓰지 않는다(ScheduleTab 이 보기만 그린다).
 // 2026-11-29 사용자 지시: "빼기"는 누르면 바로 저장되므로 잘못 누르면 그대로 빠진다. 면접위원 · 지원자를 빼기 전에 한 번 묻는다. 넣기와 순번 바꾸기는 묻지 않는다(바로 되돌릴 수 있다).
 // [디자인 시안 2026-11-29] 이름 옆 머리글자 동그라미를 빼고, 줄마다 되풀이되는 단추를 테두리 없는 단추로 낮췄다. 면접위원 · 지원자가 없는 조는 왼쪽 세로선으로 알린다. 동작과 데이터는 그대로다.
@@ -17,6 +18,7 @@ import { newGradApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
 
 const props = defineProps({
+  interviewType: { type: String, required: true }, // 이 조의 면접 종류(PERSONALITY · JOB)
   group: { type: Object, required: true },
   dupCodes: { type: Function, required: true }, // (면접위원) → 같은 날 그 사람이 들어 있는 다른 조들
   unassigned: { type: Array, default: () => [] }, // 조가 없는 지원자
@@ -39,7 +41,7 @@ async function save(members, applicants, message) {
   if (busy.value) return
   busy.value = true
   try {
-    await newGradApi.saveScheduleGroup(code.value, { version: props.version, interviewers: members.map((employeeNo) => ({ employeeNo })), applicants })
+    await newGradApi.saveScheduleGroup(props.interviewType, code.value, { version: props.version, interviewers: members.map((employeeNo) => ({ employeeNo })), applicants })
     await props.afterSave(message)
   } catch (e) {
     ui.fail(e)
@@ -93,7 +95,7 @@ function search(q, hits, fn) {
     if (!k) return (hits.value = null)
     timer = setTimeout(async () => {
       try {
-        const r = await fn(k, code.value)
+        const r = await fn(k, props.interviewType, code.value)
         if (q.value.trim() === k) hits.value = r.items
       } catch (e) {
         ui.fail(e)
