@@ -61,9 +61,7 @@ const PEOPLE = Array.from({ length: SAMPLE_COUNT }, (_, i) => {
 
 function applicantRows() {
   return PEOPLE.map((p) => ({
-    applicant_id: p.id, name: p.name, gender: p.i % 3 === 1 ? '여' : '남', nationality: p.i % 19 === 7 ? '미국' : '대한민국',
-    military_status: p.i % 3 === 1 ? '비대상' : pick(['군필', '군필', '면제'], p.i),
-    military_period: p.i % 3 === 1 || p.i % 3 === 2 ? '' : `${2008 + (p.i % 6)}-03 ~ ${2009 + (p.i % 6)}-12`,
+    applicant_id: p.id, name: p.name, gender: p.i % 3 === 1 ? '여' : '남', // 국적 · 병역구분 · 병역기간은 블라인드 칸이라 뺐다(2026-12-04 DB 대조 점검 C-2)
     sourcing_channel: pick(CHANNELS, p.i), apply_dept_code: p.dept[0], apply_dept_name: p.dept[1],
     recruiter_code: `R${100 + (p.i % 4)}`, career_type: p.type, data_base_date: '2026-11-20',
   }))

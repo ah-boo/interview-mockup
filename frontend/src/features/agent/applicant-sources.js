@@ -10,6 +10,8 @@
 //  - 신입: 접수번호 · 순서 · ID(연결용 키), 이름 · 생년월일(사람을 가리는 값), 유형 applicant_type(에이전트가 이미 유형마다 따로 있다)
 //  - 경력: 지원자ID · 순번 · ID(연결용 키), 이름 · 성별(사람을 가리는 값), 경력유형 career_type(유형이다. 2026-11-26 사용자 확인),
 //          지원부서코드 · 채용담당자코드 · 데이터기준일(관리용 값), 파일명 · 파일크기(파일 관리 값)
+//  - 블라인드 칸(2026-12-04 DB 대조 점검 C-2. DB는 이 칸들을 저장하지도 AI에 주지도 않는다): 신입의 국적 · 병역 8칸(병역사항 · 비대상면제구분 · 면제세부사유 ·
+//    군별 · 전역구분 · 전역계급 · 입대일 · 전역일) · 학교지역, 경력의 국적 · 병역구분 · 병역기간
 // 에이전트의 구분에 따라 sourcesFor(track) 로 목록을 고른다. 실제로는 서버가 준다.
 const f = (key, name) => ({ key, name })
 
@@ -18,11 +20,9 @@ const NEW_GRAD_SOURCES = [
     key: 'applicant', name: '기본사항', rows: 'one',
     fields: [
       f('apply_division', '지원부문'), f('job_group', '그룹직군'), f('job_category', '지원직군'), f('major_field', '전공계열'),
-      f('nationality', '국적'), f('hobby_skill', '취미및특기'), f('respected_person', '존경인물'), f('respected_reason', '존경이유'),
+      f('hobby_skill', '취미및특기'), f('respected_person', '존경인물'), f('respected_reason', '존경이유'),
       f('test_type', '검사유형'), f('final_education', '최종학력'), f('apply_education', '지원학력'),
-      f('military_status', '병역사항'), f('exemption_type', '비대상면제구분'), f('exemption_reason', '면제세부사유'),
-      f('military_branch', '군별'), f('discharge_type', '전역구분'), f('discharge_rank', '전역계급'),
-      f('enlist_date', '입대일'), f('discharge_date', '전역일'), f('main_activities', '주요활동사항'),
+      f('main_activities', '주요활동사항'),
     ],
   },
   {
@@ -30,7 +30,7 @@ const NEW_GRAD_SOURCES = [
     fields: [
       f('edu_level', '학력'), f('admission_ym', '입학년월'), f('graduation_ym', '졸업년월'), f('graduation_status', '졸업여부'),
       f('school_name', '학교명'), f('is_apply_education', '지원학력여부'), f('major_field', '전공계열'), f('major_name', '전공명'),
-      f('college_name', '단과대학'), f('school_region', '학교지역'), f('gpa_max', '만점학점'), f('gpa_earned', '취득학점'),
+      f('college_name', '단과대학'), f('gpa_max', '만점학점'), f('gpa_earned', '취득학점'),
       f('gpa_converted', '환산학점'), f('academic_note', '학업과정중특이사항'), f('grad_detail_major', '석사이상세부전공'),
       f('grad_thesis_title', '석사이상논문명'), f('advisor', '지도교수'),
     ],
@@ -83,7 +83,6 @@ const EXPERIENCED_SOURCES = [
   {
     key: 'exp_applicant', name: '지원자 기본', rows: 'one',
     fields: [
-      f('nationality', '국적'), f('military_status', '병역구분'), f('military_period', '병역기간'),
       f('sourcing_channel', '발굴경로'), f('apply_dept_name', '지원부서명'),
     ],
   },

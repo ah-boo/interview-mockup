@@ -103,14 +103,7 @@ export const REPORT_STATE = {
   CHECK: { label: '확인 필요', tone: 'bad' },
 }
 
-// 면접위원이 질문을 다시 만드는 이유(명세에 없는 제안 값). 고른 이유는 AI가 질문을 다시 만들 때 참고한다
-export const REGEN_REASON = {
-  NOT_FIT: { label: '지원자의 이력과 맞지 않음' },
-  TOO_GENERAL: { label: '질문이 너무 일반적임' },
-  ALREADY_KNOWN: { label: '서류로 이미 확인한 내용' },
-  GO_DEEPER: { label: '더 깊이 묻고 싶음' },
-  TONE: { label: '말투를 바꾸고 싶음' },
-}
+// (면접위원이 질문을 다시 만드는 이유 REGEN_REASON 은 2026-12-04 DB 대조 점검(A-5)으로 뺐다. DB에서 질문 묶음의 이유 · 메모 칸이 빠졌다)
 
 // 면접 방: 말한 사람(API 명세의 Speaker). 개발팀 표의 "면접관"을 "면접위원"으로 바꿨다
 export const SPEAKER = {
@@ -141,12 +134,11 @@ export const SYSTEM_STATUS = {
 }
 
 // 면접위원 권한의 상태(명세에 없는 제안 값. 2026-11-27 사용자 결정: 면접 일정에 들어오면 저절로 주고, 마지막 면접일 + 3일이 만료일)
-// ACTIVE: 쓰는 중 / SOON: 만료일까지 3일 안(마지막 면접일이 지났거나 오늘) / REVOKED: 만료일이 지나 거둠 / NONE: 맡은 면접이 없어 받은 적이 없다
+// ACTIVE: 쓰는 중 / SOON: 만료일까지 3일 안(마지막 면접일이 지났거나 오늘).
+// 만료되거나 거둔 권한은 줄을 지우므로 "회수됨"(REVOKED) · "맡은 면접 없음"(NONE)은 없앴다(2026-12-04 DB 대조 점검. 권한이 없는 사람은 사용자 목록에 나오지 않는다)
 export const GRANT_STATE = {
   ACTIVE: { label: '사용 중', tone: 'ok' },
   SOON: { label: '곧 만료', tone: 'warn' },
-  REVOKED: { label: '회수됨', tone: 'idle' },
-  NONE: { label: '맡은 면접 없음', tone: 'idle' },
 }
 // 권한을 준 곳(면접위원이 들어온 일정)
 export const GRANT_SOURCE = {

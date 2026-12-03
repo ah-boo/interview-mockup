@@ -158,6 +158,6 @@ async function resetQuestions() {
       </div>
     </template>
 
-    <RegenerateDialog v-if="regenOpen" :applicant-name="it.applicant.name" :interview-label="kindName(it.interviewType, it.interviewTypeName)" :count="it.questions.length" persona-required :personas="personas" :persona-id="regen ? regen.personaId : null" others="같은 면접의" :busy="regenBusy" @submit="regenerate" @close="regenOpen = false" />
+    <RegenerateDialog v-if="regenOpen" :applicant-name="it.applicant.name" :interview-label="kindName(it.interviewType, it.interviewTypeName)" :count="it.questions.length" :personas="personas" :persona-id="regen ? regen.personaId : null" others="같은 면접의" :busy="regenBusy" @submit="regenerate" @close="regenOpen = false" />
   </div>
 </template>

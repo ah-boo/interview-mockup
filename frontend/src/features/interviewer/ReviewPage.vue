@@ -33,19 +33,21 @@ const it = ref(null)
 const tab = ref('report') // 'report' 면접 분석 리포트 | 'talk' 대화 기록
 const MAX = 1000
 
-// 내 평가: 리포트 항목 이름 → 결과 글. saved 는 서버에 저장된 값(고쳤는지 견준다)
+// 내 평가: 리포트 항목 id → 결과 글(2026-12-04 이름에서 id 로 바꿈. 항목 이름을 고쳐도 평가가 남는다). saved 는 서버에 저장된 값(고쳤는지 견준다)
 const results = ref({})
 const saved = ref({})
 const busy = ref(false)
 const fill = () => {
-  const m = Object.fromEntries((it.value?.myEvaluation?.items || []).map((x) => [x.name, x.result || '']))
+  const m = Object.fromEntries((it.value?.myEvaluation?.items || []).map((x) => [x.itemId, x.result || '']))
   saved.value = m
   results.value = { ...m }
 }
 const items = computed(() => it.value?.myEvaluation?.items || [])
-const dirty = computed(() => items.value.some((x) => (results.value[x.name] || '').trim() !== (saved.value[x.name] || '').trim()))
-const filled = computed(() => items.value.filter((x) => (saved.value[x.name] || '').trim()).length)
-const tooLong = computed(() => items.value.some((x) => (results.value[x.name] || '').trim().length > MAX))
+const dirty = computed(() => items.value.some((x) => (results.value[x.itemId] || '').trim() !== (saved.value[x.itemId] || '').trim()))
+const filled = computed(() => items.value.filter((x) => (saved.value[x.itemId] || '').trim()).length)
+const tooLong = computed(() => items.value.some((x) => (results.value[x.itemId] || '').trim().length > MAX))
+// 관리자가 리포트 항목에서 지운 항목의 지난 평가(처음 적은 때의 이름. 고칠 수 없다)
+const past = computed(() => it.value?.myEvaluation?.past || [])
 const guard = useUnsavedGuard(dirty, { reset: () => (results.value = { ...saved.value }) })
 
 const load = async () => (it.value = await myApi.experiencedInterview(props.id))
@@ -70,7 +72,7 @@ async function save() {
   if (!dirty.value || busy.value || tooLong.value) return
   busy.value = true
   try {
-    it.value = await myApi.saveExperiencedEvaluation(props.id, items.value.map((x) => ({ name: x.name, result: (results.value[x.name] || '').trim() })))
+    it.value = await myApi.saveExperiencedEvaluation(props.id, items.value.map((x) => ({ itemId: x.itemId, result: (results.value[x.itemId] || '').trim() })))
     fill()
     ui.toast('평가를 저장했습니다.', 'ok')
   } catch (e) {
@@ -174,11 +176,20 @@ const tr = computed(() => it.value?.transcript)
 
           <div v-if="items.length" class="flex-1 space-y-5 p-4">
             <p class="text-[0.84rem] leading-snug text-faint">리포트 항목마다 평가 결과를 글로 적습니다. 리포트 항목은 글로벌인재포털의 평가 항목과 같습니다.</p>
-            <section v-for="(x, i) in items" :key="x.name" :class="i ? 'border-t border-line pt-4' : ''">
+            <section v-for="(x, i) in items" :key="x.itemId" :class="i ? 'border-t border-line pt-4' : ''">
               <label :for="`ev-${i}`" class="block text-[0.95rem] font-bold">{{ x.name }}</label>
               <p v-if="x.description" class="mt-0.5 text-[0.84rem] leading-snug text-faint">{{ x.description }}</p>
-              <textarea :id="`ev-${i}`" v-model="results[x.name]" class="input mt-2 block min-h-[96px] w-full resize-y leading-[1.6]" rows="4" placeholder="이 항목의 평가 결과를 적어 주세요" />
-              <p class="mt-1 text-right text-[0.78rem] tabular-nums" :class="(results[x.name] || '').trim().length > MAX ? 'text-bad' : 'text-faint'">{{ (results[x.name] || '').trim().length.toLocaleString() }} / {{ MAX.toLocaleString() }}자</p>
+              <textarea :id="`ev-${i}`" v-model="results[x.itemId]" class="input mt-2 block min-h-[96px] w-full resize-y leading-[1.6]" rows="4" placeholder="이 항목의 평가 결과를 적어 주세요" />
+              <p class="mt-1 text-right text-[0.78rem] tabular-nums" :class="(results[x.itemId] || '').trim().length > MAX ? 'text-bad' : 'text-faint'">{{ (results[x.itemId] || '').trim().length.toLocaleString() }} / {{ MAX.toLocaleString() }}자</p>
+            </section>
+            <!-- 지운 리포트 항목의 지난 평가(2026-12-04 DB 대조 점검): 처음 적은 때의 이름으로 보이고 고칠 수 없다 -->
+            <section v-if="past.length" class="border-t border-line pt-4">
+              <p class="text-[0.95rem] font-bold text-sub">지운 리포트 항목</p>
+              <p class="mt-0.5 text-[0.84rem] leading-snug text-faint">관리자가 리포트 항목에서 지운 항목입니다. 적어 둔 평가는 처음 적은 때의 이름으로 남고, 고칠 수 없습니다.</p>
+              <div v-for="(p, i) in past" :key="i" class="mt-2 rounded-md bg-sunken p-3 text-[0.88rem]">
+                <p class="font-semibold">{{ p.name }}</p>
+                <p class="mt-1 whitespace-pre-wrap leading-relaxed text-sub">{{ p.result }}</p>
+              </div>
             </section>
             <details v-if="it.myMemo" class="rounded-md border border-line px-3 py-2 text-[0.88rem]">
               <summary class="cursor-pointer font-semibold text-sub">면접 방에서 적은 내 메모</summary>

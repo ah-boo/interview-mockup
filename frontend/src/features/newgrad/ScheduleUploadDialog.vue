@@ -32,7 +32,7 @@ const picked = ref({}) // 칸 key → File
 const loose = ref([]) // 칸을 맞추지 못한 파일 [{ file }]
 const dragging = ref(false)
 const error = ref('')
-const jobs = ref(null) // 올리기 시작한 뒤: [{ label, fileName, state: WAITING | UPLOADING | DONE | FAILED, rows, error }]
+const jobs = ref(null) // 올리기 시작한 뒤: [{ label, fileName, state: WAITING | UPLOADING | DONE | FAILED, rows, keptGroups(면접일이 지나 그대로 둔 조 수. 2026-12-04), error }]
 const busy = ref(false)
 const agreed = ref(false)
 
@@ -102,12 +102,12 @@ async function start() {
   busy.value = true
   // 면접 종류마다 지원자 일정 → 면접위원 순서로 올린다
   const order = KINDS.value.flatMap((k) => COLS.map((c) => slotOf(k, c.file))).filter((s) => s && picked.value[s.key])
-  jobs.value = order.map((s) => ({ label: `${s.kindName} · ${s.fileName}`, fileName: picked.value[s.key].name, state: 'WAITING', rows: 0, error: '' }))
+  jobs.value = order.map((s) => ({ label: `${s.kindName} · ${s.fileName}`, fileName: picked.value[s.key].name, state: 'WAITING', rows: 0, keptGroups: 0, error: '' }))
   for (let i = 0; i < order.length; i += 1) {
     jobs.value[i].state = 'UPLOADING'
     try {
       const r = await props.upload(order[i], picked.value[order[i].key])
-      Object.assign(jobs.value[i], { state: 'DONE', rows: r.rows })
+      Object.assign(jobs.value[i], { state: 'DONE', rows: r.rows, keptGroups: r.keptGroups || 0 })
     } catch (e) {
       Object.assign(jobs.value[i], { state: 'FAILED', error: e.message || '올리지 못했습니다.' })
     }
@@ -220,7 +220,7 @@ const stamp = (u) => `${u.rows}행 · ${md(u.uploadedAt)} ${hm(u.uploadedAt)}`
           <Clock v-else :size="16" class="shrink-0 text-faint" />
           <span class="w-44 shrink-0 font-semibold">{{ j.label }}</span>
           <span class="min-w-0 flex-1 truncate text-sub" :title="j.fileName">{{ j.fileName }}</span>
-          <span v-if="j.state === 'DONE'" class="shrink-0 text-[0.84rem] text-sub"><b class="text-ok">{{ j.rows }}</b>행 올림</span>
+          <span v-if="j.state === 'DONE'" class="shrink-0 text-[0.84rem] tabular-nums text-sub" :title="j.keptGroups ? '면접일이 지난 조는 바꾸지 않습니다' : ''"><b class="text-ok">{{ j.rows }}</b>행 올림<template v-if="j.keptGroups"> · 면접일이 지난 조 {{ j.keptGroups }}개는 그대로 둠</template></span>
           <span v-else-if="j.state === 'FAILED'" class="max-w-[45%] shrink-0 truncate text-[0.84rem] font-medium text-bad" :title="j.error">{{ j.error }}</span>
           <span v-else-if="j.state === 'WAITING'" class="shrink-0 text-[0.84rem] text-faint">기다리는 중</span>
         </li>

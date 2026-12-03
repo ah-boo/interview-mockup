@@ -37,7 +37,8 @@ export const roomApi = {
   ticket: (id, audio) => http.post(`/rooms/${id}/ticket`, { audio }), // 면접 AI를 쓰지 않는 면접이면 409 LIVE_DISABLED
   utterances: (id, afterSeq) => http.get(`/rooms/${id}/utterances`, { afterSeq }),
   followUps: (id) => http.get(`/rooms/${id}/follow-ups`),
-  useFollowUp: (followUpId) => http.post(`/follow-ups/${followUpId}/use`),
+  // 꼬리 질문 채택. method: CLICK(눌러서 · 숫자 키) | SPOKEN(말로 물어 저절로). 2026-12-04 DB 대조 점검 C-4(DB 의 채택 방식 칸은 꼭 채운다)
+  useFollowUp: (followUpId, method = 'CLICK') => http.post(`/follow-ups/${followUpId}/use`, { method }),
 }
 
 // 에이전트(구분 · 유형 · 면접 종류마다 하나). API 명세에 아직 없는 제안이다(docs/dev-reference-v2.md 15절).
@@ -158,15 +159,18 @@ export const personaApi = {
   // interviewStyle · questionLength · followUpGuide 는 명세에 없는 제안 값이다(새 문서 8절). 색(tone)은 서버가 붙인다. 명세의 questionType · followUpType · fit 은 쓰지 않는다
   create: (body) => http.post('/admin/personas', body),
   update: (id, body) => http.patch(`/admin/personas/${id}`, body), // { enabled?, name?, description?, … } name 을 보내면 글 칸 전체를 함께 고친다
-  remove: (id) => http.del(`/admin/personas/${id}`), // 어느 페르소나든 지울 수 있다(참고 목업과 같다)
+  remove: (id) => http.del(`/admin/personas/${id}`), // 면접위원이 이 페르소나로 만든 질문이 있으면 409 PERSONA_IN_USE(2026-12-04 DB 대조 점검 C-5). 끄기는 언제나 된다(이미 만든 질문은 그대로)
 }
 
 // 시스템 관리 > 사용자와 권한(명세에 없는 제안). ADMIN 전용
 export const adminApi = {
   users: () => http.get('/admin/users'),
   lookupUser: (employeeNo) => http.get('/admin/users/lookup', { employeeNo }), // 인사 정보에서 사번으로 찾기
-  addUser: (body) => http.post('/admin/users', body), // { employeeNo, role }
+  addUser: (body) => http.post('/admin/users', body), // { employeeNo, role } 또는 { departmentCode, role }(부서에 관리자 권한 주기. 2026-12-04)
+  // 역할 바꾸기 = 관리자 권한 주기 · 빼기(면접위원 권한은 일정으로만 생긴다). 답에 listed(바꾼 뒤에도 목록에 나오는가)
   setRole: (id, role) => http.patch(`/admin/users/${id}`, { role }),
+  departments: (q) => http.get('/admin/departments', { q }), // 관리자 추가 > 부서 찾기 { items[{ code, name, memberCount, admin }] }
+  removeDepartment: (code) => http.del(`/admin/departments/${code}`), // 관리자 부서 빼기(부서 줄을 지운다)
 }
 
 // 시스템 관리 > 코드 관리(명세에 없는 제안). ADMIN 전용. 그룹은 번호가 아니라 그룹 코드로 가리킨다(2026-12-03 사용자 결정).
@@ -200,16 +204,16 @@ export const myApi = {
   newGradGroups: () => http.get('/me/new-grad/groups'), // { items[{ seasonId, seasonName, interviewType, interviewTypeName, groupCode, date, interviewers, applicants }] }
   newGradGroup: (season, type, code) => http.get(`/me/new-grad/seasons/${season}/groups/${type}/${encodeURIComponent(code)}`), // 조 하나(조 면접 화면)
   newGradGroupApplicant: (season, type, code, applicantNo) => http.get(`/me/new-grad/seasons/${season}/groups/${type}/${encodeURIComponent(code)}/applicants/${applicantNo}`), // { applicant, brief, interviews[그 조의 면접 종류 하나: { interviewType, agent, questions }] }
-  // 조 준비에서 그 지원자의 질문을 나만 다시 만든다. body: { interviewType, personaId(null 이면 페르소나 없이), reasons[이유 키], note(직접 쓴 글), questionIds?[] }. 답은 위와 같은 모양
+  // 조 준비에서 그 지원자의 질문을 나만 다시 만든다. body: { interviewType, personaId }("페르소나 적용하기". 질문을 모두) 또는 { interviewType, questionIds[] }(이유 · 메모는 2026-12-04 뺐다). 답은 위와 같은 모양
   // questionIds 를 주면 고른 질문 · 예상 꼬리 질문("질문 id#f순번")만 다시 만든다(2026-12-03 사용자 지시). 화면의 질문과 맞지 않으면 409 QUESTION_CHANGED
   regenerateNewGradQuestions: (season, type, code, applicantNo, body) => http.post(`/me/new-grad/seasons/${season}/groups/${type}/${encodeURIComponent(code)}/applicants/${applicantNo}/questions/regenerate`, body),
   resetNewGradQuestions: (season, type, code, applicantNo, interviewType) => http.post(`/me/new-grad/seasons/${season}/groups/${type}/${encodeURIComponent(code)}/applicants/${applicantNo}/questions/reset`, { interviewType }), // 처음 질문으로
   experiencedInterviews: () => http.get('/me/experienced/interviews'), // { items[면접 + report(끝난 면접의 AI 리포트 작업 상태)] }
   experiencedInterview: (id) => http.get(`/me/experienced/interviews/${id}`), // 면접 하나: { …면접, agent, brief, myPersona, regen, regenLocked, questions, report, transcript(대화 기록), myEvaluation(내 평가 { items[{ name, description, result }], savedAt }) }. 끝난 면접에만 report · transcript · myEvaluation 이 온다(2026-12-03. myMail 은 뺐다)
   // 면접 후의 내 평가 저장(2026-12-03): { items: [{ name(리포트 항목 이름), result }] } → 면접 하나. 끝나지 않은 면접 409 EVAL_NOT_DONE, 1,000자 넘음 400 EVAL_TOO_LONG
-  saveExperiencedEvaluation: (id, items) => http.put(`/me/experienced/interviews/${id}/evaluation`, { items }),
-  // 경력 면접 전: 그 면접의 질문을 나만 다시 만든다(신입 조 면접과 같다). { personaId(null 이면 페르소나 없이), reasons[REGEN_REASON], note } → 위와 같은 모양
-  // body: { personaId, reasons[], note }("페르소나 적용하기". 질문을 모두) 또는 { questionIds[] }(고른 질문 · 꼬리 질문만. 지금 적용한 페르소나로). 2026-12-03 신입 조 준비와 같게
+  saveExperiencedEvaluation: (id, items) => http.put(`/me/experienced/interviews/${id}/evaluation`, { items }), // items[{ itemId(리포트 항목 id), result }]. 2026-12-04 이름에서 id 로
+  // 경력 면접 전: 그 면접의 질문을 나만 다시 만든다(신입 조 준비와 같다) → 위와 같은 모양
+  // body: { personaId }("페르소나 적용하기". 질문을 모두. 이유 · 메모는 2026-12-04 뺐다) 또는 { questionIds[] }(고른 질문 · 꼬리 질문만. 지금 적용한 페르소나로). 2026-12-03 신입 조 준비와 같게
   regenerateExperiencedQuestions: (id, body) => http.post(`/me/experienced/interviews/${id}/questions/regenerate`, body),
   resetExperiencedQuestions: (id) => http.post(`/me/experienced/interviews/${id}/questions/reset`), // 처음 질문으로. 위와 같은 모양
 }

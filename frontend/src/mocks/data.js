@@ -184,6 +184,15 @@ export const hrDirectory = [
   { employeeNo: 'E1012', name: '서예린', department: 'AI연구소' },
   { employeeNo: 'E1013', name: '문태호', department: 'HW설계팀' },
 ]
+// 부서(시스템 관리 > 사용자와 권한의 "관리자 추가 > 부서"가 찾는 견본. 2026-12-04 DB 대조 점검 A-8). 실제는 사내 부서 표(DEPARTMENT). 코드는 임의로 붙였다
+export const departments = [
+  { code: 'D1001', name: 'People팀' },
+  { code: 'D2001', name: 'SW개발1그룹' },
+  { code: 'D2002', name: 'SW개발2그룹' },
+  { code: 'D3001', name: 'HW설계팀' },
+  { code: 'D4001', name: 'AI연구소' },
+  { code: 'D5001', name: '공정개발팀' },
+]
 
 // ---- 페르소나 (API 명세 2.12) ----
 // 2026-12-02 사용자 지시("참고 목업의 기능을 그대로 가져오고 디자인만 우리 쪽"): 견본 다섯을 참고 목업(dsinterview_mockup.html 12/2판)의

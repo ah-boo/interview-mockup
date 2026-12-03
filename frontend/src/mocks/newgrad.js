@@ -81,14 +81,12 @@ const gpa = (i) => Number((3.2 + ((i * 37) % 130) / 100).toFixed(2))
 function applicantRows() {
   return PEOPLE.map((p, i) => ({
     applicant_no: p[0], birth_date: `${1999 + (i % 4)}-${String((i % 12) + 1).padStart(2, '0')}-15`, name: p[1], applicant_type: p[2],
-    apply_division: p[3], job_group: p[4], job_category: p[5], major_field: p[6], nationality: '대한민국',
+    apply_division: p[3], job_group: p[4], job_category: p[5], major_field: p[6],
     hobby_skill: pick(['등산, 사진', '러닝, 독서', '코딩 대회 참가', '기타 연주', '요리, 수영'], i),
     respected_person: pick(['지도교수', '아버지', '고등학교 은사', '동아리 선배'], i),
     respected_reason: pick(['끝까지 원인을 찾는 태도를 배웠습니다.', '약속을 지키는 모습을 보며 자랐습니다.', '모르는 것을 모른다고 말하는 용기를 배웠습니다.', '후배를 먼저 챙기는 모습을 닮고 싶습니다.'], i),
     test_type: 'GSAT', final_education: p[7], apply_education: p[7],
-    military_status: pick(['군필', '비대상', '군필', '면제'], i), exemption_type: '', exemption_reason: '',
-    military_branch: i % 4 === 0 || i % 4 === 2 ? '육군' : '', discharge_type: i % 4 === 0 || i % 4 === 2 ? '만기전역' : '', discharge_rank: i % 4 === 0 || i % 4 === 2 ? '병장' : '',
-    enlist_date: i % 4 === 0 || i % 4 === 2 ? '2019-03-04' : null, discharge_date: i % 4 === 0 || i % 4 === 2 ? '2020-09-03' : null,
+    // 국적 · 병역 8칸 · 학교지역은 블라인드 칸이라 견본에서도 뺐다(2026-12-04 DB 대조 점검 C-2. DB는 저장하지 않는다)
     main_activities: pick(['캡스톤 디자인 팀장', '학부 연구생', '교내 프로그래밍 동아리 운영', '공모전 2회 참가'], i),
   }))
 }
@@ -98,13 +96,13 @@ function educationRows() {
     const bachelor = {
       applicant_no: p[0], seq: 1, edu_level: '학사', admission_ym: `${2018 + (i % 3)}-03`, graduation_ym: master(p) ? `${2022 + (i % 3)}-02` : `${2027}-02`,
       graduation_status: master(p) ? '졸업' : '졸업예정', school_name: p[9], is_apply_education: master(p) ? 'N' : 'Y', major_field: p[6], major_name: p[8],
-      college_name: '공과대학', school_region: pick(['서울', '경기', '대전'], i), gpa_max: 4.5, gpa_earned: gpa(i), gpa_converted: gpa(i),
+      college_name: '공과대학', gpa_max: 4.5, gpa_earned: gpa(i), gpa_converted: gpa(i),
       academic_note: i % 17 === 6 ? '2학년 2학기 휴학 뒤 복학' : '', grad_detail_major: '', grad_thesis_title: '', advisor: '',
     }
     if (!master(p)) return [bachelor]
     return [bachelor, {
       applicant_no: p[0], seq: 2, edu_level: '석사', admission_ym: `${2022 + (i % 3)}-03`, graduation_ym: '2027-02', graduation_status: '졸업예정', school_name: p[9],
-      is_apply_education: 'Y', major_field: p[6], major_name: p[8], college_name: '공과대학', school_region: pick(['서울', '경기', '대전'], i),
+      is_apply_education: 'Y', major_field: p[6], major_name: p[8], college_name: '공과대학',
       gpa_max: 4.5, gpa_earned: 4.3, gpa_converted: 4.3, academic_note: '',
       grad_detail_major: pick(['아날로그 회로 설계', '박막 증착 공정', '분산 시스템'], i), grad_thesis_title: pick(['저전력 SAR ADC의 비교기 오프셋 보정 기법', '원자층 증착 공정의 균일도 개선 연구', '대규모 로그 처리를 위한 스트림 집계 구조'], i),
       advisor: pick(['김○○', '이○○', '박○○'], i),

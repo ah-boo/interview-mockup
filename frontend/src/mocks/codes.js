@@ -11,17 +11,7 @@ const pick = (map, keys) => Object.fromEntries(keys.map((k) => [k, map[k]]))
 
 // [그룹 코드, 이름, 값 표, 어디에 쓰는지, 코드별 설명, 코드별 추가 내용(세 칸까지)]
 const GROUPS = [
-  [
-    'REGEN_REASON', '질문을 다시 만드는 이유', L.REGEN_REASON, '면접위원이 질문을 다시 만들 때 고르는 이유입니다. 추가 내용 1에는 그 이유를 골랐을 때 AI에게 주는 지시를 적습니다.',
-    { NOT_FIT: '질문이 지원자의 이력과 동떨어져 있을 때', TOO_GENERAL: '누구에게나 물을 수 있는 질문일 때', ALREADY_KNOWN: '서류만 봐도 답을 알 수 있을 때', GO_DEEPER: '한 주제를 더 파고들고 싶을 때', TONE: '묻는 방식이 어색할 때' },
-    {
-      NOT_FIT: ['지원자의 이력에 적힌 경험과 기술만으로 질문을 다시 만든다'],
-      TOO_GENERAL: ['지원자가 실제로 한 일을 짚어 묻는 질문으로 다시 만든다'],
-      ALREADY_KNOWN: ['서류에 적힌 사실을 되묻지 않고 그 과정과 판단을 묻는다'],
-      GO_DEEPER: ['주제를 넓히지 않고 한 경험을 단계별로 깊이 묻는다'],
-      TONE: ['뜻은 그대로 두고 묻는 방식만 바꾼다'],
-    },
-  ],
+  // "질문을 다시 만드는 이유"(REGEN_REASON) 그룹은 2026-12-04 DB 대조 점검(A-5)으로 뺐다
   ['QUESTION_BANK_FIELD', '질문 은행의 분야', { SW: { label: 'SW' }, AI: { label: 'AI' }, HW: { label: 'HW' } }, '질문 은행에 질문을 넣을 때 고르는 분야입니다.'],
   ['QUESTION_BANK_CATEGORY', '질문 은행의 분류', { CS_BASIC: { label: 'CS기초' }, DESIGN: { label: '설계' }, ML_BASIC: { label: 'ML기초' }, CIRCUIT: { label: '회로' }, TEAMWORK: { label: '협업' } }, '질문 은행에 질문을 넣을 때 고르는 분류입니다.'],
   ['TRACK', '구분', L.TRACK, '지원자와 에이전트를 나누는 가장 큰 갈래입니다.'],

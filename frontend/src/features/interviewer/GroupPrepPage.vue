@@ -86,7 +86,7 @@ function clearAsked(no, ids) {
   }
 }
 /**
- * 질문을 새로 만든다. payload 가 있으면 "페르소나 적용하기"(팝업의 { personaId, reasons, note }. 질문을 모두),
+ * 질문을 새로 만든다. payload 가 있으면 "페르소나 적용하기"(팝업의 { personaId }. 질문을 모두. 이유 · 메모는 2026-12-04 뺐다),
  * 없으면 고른 질문 · 꼬리 질문만(questionIds). 지금 적용한 페르소나가 있으면 서버가 그 페르소나로 만든다
  */
 async function regenerate(payload) {
@@ -245,7 +245,7 @@ onBeforeUnmount(() => setTimeout(() => takeFloat()?.win.close(), 3000))
                       <span class="block text-[1.05rem] font-semibold leading-snug">{{ q.text }}</span>
                       <span class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.82rem] text-faint">
                         <span class="badge tone-neutral">{{ q.typeName }}</span>
-                        <span>우선순위 {{ q.priority }}</span>
+                        <span v-if="q.priority">우선순위 {{ q.priority }}</span>
                         <span v-if="q.basis.length">· 참고한 지원자 정보: {{ q.basis.join(', ') }}</span>
                         <span v-if="q.fallback" class="badge tone-warn">대체 질문</span>
                         <span v-if="q.regenerated" class="badge tone-brand">다시 만듦</span>
@@ -272,6 +272,6 @@ onBeforeUnmount(() => setTimeout(() => takeFloat()?.win.close(), 3000))
       </template>
     </div>
 
-    <RegenerateDialog v-if="regenOpen" :applicant-name="current.name" :interview-label="kindName(props.kind, interview?.interviewTypeName)" :count="questions.length" persona-required :personas="personas" :persona-id="regen() ? regen().personaId : null" :busy="regenBusy" @submit="regenerate" @close="regenOpen = false" />
+    <RegenerateDialog v-if="regenOpen" :applicant-name="current.name" :interview-label="kindName(props.kind, interview?.interviewTypeName)" :count="questions.length" :personas="personas" :persona-id="regen() ? regen().personaId : null" :busy="regenBusy" @submit="regenerate" @close="regenOpen = false" />
   </div>
 </template>

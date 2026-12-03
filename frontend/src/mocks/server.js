@@ -20,9 +20,9 @@ const db = {
   // 사용자. roleAt · roleBy: 역할을 정한 날과 정한 사람(시스템 관리 > 사용자와 권한)
   users: [
     ...D.users.map((u) => ({ ...u, roleAt: '2026-11-02T09:00:00', roleBy: '김서연' })),
-    // 지난 채용의 면접위원(견본). 마지막 면접일이 12일 전이라 권한이 회수됐다. 로그인하면 막힌다
-    { id: 8009, employeeNo: 'E1009', name: '배성훈', department: '공정개발팀', role: 'INTERVIEWER', jobCodes: [], roleAt: '2026-11-02T09:00:00', roleBy: '면접 일정', grant: (() => { const last = ymdAdd(todayYmd(), -12); return { newGradLast: last, experiencedLast: null, lastDate: last, expiresOn: ymdAdd(last, 3) } })() },
   ],
+  // 관리자 권한을 받은 부서(2026-12-04 DB 대조 점검 A-8). { code, name, at, by }. 그 부서에 든 사람은 모두 관리자다(하위 부서는 포함하지 않는다)
+  adminDepts: [],
   personas: clone(D.personas),
   codeGroups: clone(codeGroups), // 코드 관리: 코드 그룹(마스터) → codes[코드(서브)]
   aiModels: { tasks: clone(D.aiModelTasks), history: [] },
@@ -46,8 +46,8 @@ const db = {
   expApplicantSync: null,
   // 경력: 면접 id → 리포트 · 메일 작업의 견본(언제 시작해 몇 번 실패하는지). 가져올 때 만든다
   expJobs: new Map(),
-  expMyQuestions: new Map(), // 경력 면접 전에 면접위원이 다시 만든 질문: "면접ID:사번" → { personaId, reasons, note, at, round, fullRound, fullPersonaId, picks, lastPicked }(신입 ngMyQuestions 와 같은 모양)
-  // 신입 조 면접: "조:접수번호:면접 종류:사번" → 그 면접위원이 질문을 다시 만든 기록 { personaId, reasons[], note, at, round }
+  expMyQuestions: new Map(), // 경력 면접 전에 면접위원이 다시 만든 질문: "면접ID:사번" → { personaId, at, round, fullRound, fullPersonaId, picks, lastPicked }(신입 ngMyQuestions 와 같은 모양)
+  // 신입 조 면접: "조:접수번호:면접 종류:사번" → 그 면접위원이 질문을 다시 만든 기록 { personaId, at, round, … }. 이유 · 메모는 2026-12-04 뺐다(DB 대조 점검 A-5)
   ngMyQuestions: new Map(),
   // 경력 면접 방: 면접 id → { id, interviewId, startedAt, endedAt, startedBy, endedBy, audioBy(마이크를 맡은 면접위원의 사번 = 메인 면접위원),
   //   asked(사번 → 질문 id → { asked, askedAtSeq }), revealed(사번 → 추천해서 보이게 된 예상 꼬리 질문 id), adopted(사번 → [채택한 꼬리 질문]), utterances[], followUps[{ …, usedBy[사번] }] }
@@ -56,7 +56,9 @@ const db = {
   expRooms: new Map(),
   // 경력 면접 방의 내 메모: "면접 id:사번" → { memo, savedAt }
   expMemo: new Map(),
-  expEval: new Map(), // 면접위원이 면접 후에 적은 평가(면접:사번 → { results{ 리포트 항목 이름: 결과 글 }, savedAt }). 2026-12-03
+  // 면접위원이 면접 후에 적은 평가(2026-12-03). 면접:사번 → { results{ 리포트 항목 id: { name, order, result } }, savedAt }.
+  // 2026-12-04 DB 대조 점검(B-1 · C-7): 이름이 아니라 리포트 항목 id 로 잇는다. name · order 는 처음 적은 때의 항목 이름 · 순서(항목을 지운 뒤 지난 평가를 보일 때 쓴다)
+  expEval: new Map(),
   // 질문 다시 만들기 작업: "구분:지원자 번호:면접 종류" → { round(몇 번째 다시 만들기), startedAt, runMs, by }. 끝나는 때(startedAt + runMs)가 지나면 다시 만든 질문이 나온다
   questionJobs: new Map(),
   frozenQuestions: new Map(), // 잠긴 질문(면접일부터)을 굳힌 것: questionKey → 질문 목록
@@ -99,7 +101,6 @@ function ymdAdd(ymd, n) {
   d.setDate(d.getDate() + n)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
-const ymdDot = (ymd) => { const d = new Date(`${ymd}T00:00:00`); return `${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')} (${'일월화수목금토'[d.getDay()]})` }
 const ymdDiff = (a, b) => Math.round((new Date(`${b}T00:00:00`) - new Date(`${a}T00:00:00`)) / 86400000)
 /** 지금 일정(신입 · 경력)에 든 면접위원에게 권한을 주고 만료일을 맞춘다. 사용자로 없으면 더한다 */
 function syncGrants() {
@@ -123,16 +124,60 @@ function syncGrants() {
     const last = [g.NEW_GRAD, g.EXPERIENCED].filter(Boolean).sort().pop()
     u.grant = { newGradLast: g.NEW_GRAD || null, experiencedLast: g.EXPERIENCED || null, lastDate: last, expiresOn: ymdAdd(last, GRANT_DAYS) }
   })
+  // 만료된 권한은 줄을 지운다(2026-12-02 결정 "회수를 시키는 게 맞다". 실제는 매일 0시 작업). 지난 권한의 기록은 남기지 않는다
+  db.users.forEach((u) => {
+    if (u.grant && ymdDiff(todayYmd(), u.grant.expiresOn) < 0) delete u.grant
+  })
 }
-/** 면접위원의 권한(관리자는 null). state: ACTIVE | SOON(만료일까지 3일 안) | REVOKED(만료일이 지남) | NONE(맡은 면접 없음) */
-function grantView(u) {
-  if (u.role !== 'INTERVIEWER') return null
+/** 쓸 수 있는 면접위원 권한(역할과 상관없이). 없거나 만료됐으면 null. state: ACTIVE | SOON(만료일까지 3일 안).
+ *  만료되거나 거둔 권한은 줄을 지우므로 "회수됨"(REVOKED)과 "맡은 면접 없음"(NONE)은 없다(2026-12-02 · 12-03 결정, DB 3.2 규칙 4 · 11) */
+function activeGrant(u) {
   const g = u.grant
-  if (!g) return { state: 'NONE', sources: [] }
+  if (!g) return null
   const left = ymdDiff(todayYmd(), g.expiresOn)
+  if (left < 0) return null
   const sources = [g.newGradLast && 'NEW_GRAD', g.experiencedLast && 'EXPERIENCED'].filter(Boolean)
-  return { ...g, sources, daysLeft: left, state: left < 0 ? 'REVOKED' : left <= GRANT_DAYS ? 'SOON' : 'ACTIVE' }
+  return { ...g, sources, daysLeft: left, state: left <= GRANT_DAYS ? 'SOON' : 'ACTIVE' }
 }
+/** 화면에 보이는 면접위원의 권한(관리자는 null: 관리자로 보이고 기한이 없다) */
+const grantView = (u) => (roleOf(u) === 'INTERVIEWER' ? activeGrant(u) : null)
+
+// ---- 관리자 권한(2026-12-04 DB 대조 점검 A-3 · A-8, DB 3.2 규칙 7 · 8 · 11) ----
+// 관리자 권한은 개인 줄(u.role === 'ADMIN') 또는 부서 줄(db.adminDepts)로 받는다. 화면에서 주는 권한은 관리자뿐이고, 면접위원 권한은 일정으로만 생긴다.
+// "면접위원으로 바꾸기" = 그 사람의 개인 관리자 줄을 지운다(u.role = 'INTERVIEWER'). 그래서 u.role 은 "개인 관리자 줄이 있는가"이고, 실제 역할은 roleOf 로 본다.
+const deptByName = (name) => db.adminDepts.find((d) => d.name === name)
+/** 실제 역할: 개인이나 부서로 관리자 줄이 있으면 관리자(면접 일정에도 들었어도 관리자로 보인다) */
+const roleOf = (u) => (u.role === 'ADMIN' || deptByName(u.department) ? 'ADMIN' : 'INTERVIEWER')
+/** 관리자 권한을 받은 곳: PERSON(개인) · DEPARTMENT(부서로만) · null */
+const adminVia = (u) => (u.role === 'ADMIN' ? 'PERSON' : deptByName(u.department) ? 'DEPARTMENT' : null)
+/** 사용자 목록에 사람으로 나오는가: 개인 관리자 줄이나 쓸 수 있는 면접위원 권한이 있는 사람. 부서로만 받은 사람은 부서 한 줄로 보인다 */
+const userListed = (u) => u.role === 'ADMIN' || !!activeGrant(u)
+/** 사내 사람(사용자 + 인사 정보). 실제는 사내 유저 표 */
+function people() {
+  const m = new Map()
+  ;[...db.users, ...D.hrDirectory].forEach((p) => m.has(p.employeeNo) || m.set(p.employeeNo, p))
+  return [...m.values()]
+}
+const deptMembers = (name) => people().filter((p) => p.department === name).length
+/** 지금 관리자인 사람 수. skip.employeeNo: 그 사람의 개인 줄을 뺀다면, skip.code: 그 부서 줄을 뺀다면. 부서로 받은 사람도 센다(LAST_ADMIN) */
+function adminCount(skip = {}) {
+  return people().filter((p) => {
+    const u = db.users.find((x) => x.employeeNo === p.employeeNo)
+    return (u?.role === 'ADMIN' && u.employeeNo !== skip.employeeNo) || db.adminDepts.some((d) => d.name === p.department && d.code !== skip.code)
+  }).length
+}
+/** 관리자로 추가할 사람: 사용자나 인사 정보에서 찾는다. 이미 관리자이거나 목록에 있으면 409 */
+function adminCandidate(employeeNo) {
+  const no = String(employeeNo || '').trim().toUpperCase()
+  const u = db.users.find((x) => x.employeeNo === no)
+  if (u && userListed(u)) throw new ApiError(409, 'USER_EXISTS', u.role === 'ADMIN' ? '이미 관리자입니다.' : '이미 목록에 있는 면접위원입니다. 목록에서 눌러 관리자로 바꿔 주세요.')
+  const p = u || D.hrDirectory.find((x) => x.employeeNo === no)
+  if (!p) throw new ApiError(404, 'HR_NOT_FOUND', '인사 정보에서 찾을 수 없는 사번입니다.')
+  const d = deptByName(p.department)
+  if (d) throw new ApiError(409, 'ALREADY_ADMIN', `부서(${d.name})로 이미 관리자 권한이 있습니다.`)
+  return p
+}
+const deptView = (d) => ({ kind: 'DEPARTMENT', id: `D:${d.code}`, code: d.code, name: d.name, department: d.name, role: 'ADMIN', memberCount: deptMembers(d.name), roleAt: d.at, roleBy: d.by, me: me().department === d.name })
 
 // ---- 코드 관리 ----
 function codeGroupOf(groupCode) {
@@ -156,7 +201,7 @@ const codeExtras = (raw) => [0, 1, 2].map((i) => String(raw?.[i] ?? '').trim())
 
 /** 관리자가 아니면 403(백엔드의 ADMIN 전용 경로와 같게) */
 function adminOnly() {
-  if (me().role !== 'ADMIN') throw new ApiError(403, 'FORBIDDEN', '관리자만 할 수 있습니다.')
+  if (roleOf(me()) !== 'ADMIN') throw new ApiError(403, 'FORBIDDEN', '관리자만 할 수 있습니다.')
 }
 
 // 지금 로그인한 사람. 화면을 새로 읽으면 db.me가 사라지므로 브라우저에 남은 로그인 정보로 되찾는다.
@@ -202,7 +247,8 @@ function personaRequired(name, f) {
 const PERSONA_TONES = ['brand', 'ok', 'neutral']
 const nextPersonaTone = () => PERSONA_TONES[db.personas.length % PERSONA_TONES.length]
 /** 사용자 목록의 한 줄. me: 지금 로그인한 본인인가 */
-const userView = (u) => ({ id: u.id, employeeNo: u.employeeNo, name: u.name, department: u.department, role: u.role, roleAt: u.roleAt, roleBy: u.roleBy, grant: grantView(u), me: u.id === me().id })
+// role: 실제 역할(roleOf). adminVia: 관리자 권한을 받은 곳. hasGrant: 면접 일정으로 받은 면접위원 권한이 있는가(관리자 권한을 빼면 면접위원으로 남는가)
+const userView = (u) => ({ kind: 'USER', id: u.id, employeeNo: u.employeeNo, name: u.name, department: u.department, role: roleOf(u), adminVia: adminVia(u), hasGrant: !!activeGrant(u), roleAt: u.roleAt, roleBy: u.roleBy, grant: grantView(u), me: u.id === me().id })
 const userRef = (id, matchedBy = 'JD') => {
   const u = D.users.find((x) => x.id === id)
   return { id: u.id, name: u.name, matchedBy }
@@ -233,7 +279,8 @@ function excelName(form) {
   return name
 }
 // edits · editedAt · editedBy: 올린 뒤 화면(면접 일정 탭)에서 고친 횟수와 마지막으로 고친 때 · 사람
-const uploadView = (u) => (u ? { fileName: u.fileName, rows: u.rows.length, uploadedAt: u.uploadedAt, uploadedBy: u.uploadedBy, edits: u.edits || 0, editedAt: u.editedAt || null, editedBy: u.editedBy || '', kept: u.kept || 0 } : null)
+// keptGroups: 일정 파일을 다시 올릴 때 면접일이 지나 그대로 둔 조 수(2026-12-04 DB 대조 점검 C-3, DB 3.31 kept_group_count)
+const uploadView = (u) => (u ? { fileName: u.fileName, rows: u.rows.length, uploadedAt: u.uploadedAt, uploadedBy: u.uploadedBy, edits: u.edits || 0, editedAt: u.editedAt || null, editedBy: u.editedBy || '', kept: u.kept || 0, keptGroups: u.keptGroups || 0 } : null)
 const ngRows = (table) => db.newGradTables[table]?.rows || []
 // 신입의 유형 셋. 기본사항 파일의 유형 칸은 한글이나 코드로 적을 수 있고 코드로 맞춰 저장한다
 const NG_TYPES = ['OPEN', 'INTERN', 'SCHOLARSHIP']
@@ -736,8 +783,9 @@ const myPersonaKey = (r) => `${r.interview_id}:${me().employeeNo}`
 function expQuestionsFor(r, employeeNo) {
   const a = expAgentOf(r)
   const mineQ = db.expMyQuestions.get(`${r.interview_id}:${employeeNo}`) || null
-  const persona = mineQ ? db.personas.find((p) => p.id === mineQ.personaId && p.enabled) || null : null
-  const rewriteOf = (id) => PERSONA_REWRITE[db.personas.find((p) => p.id === id && p.enabled)?.id] || null
+  // 페르소나를 꺼도 이미 만든 질문의 표현 · 배지는 그대로다(2026-12-04 DB 대조 점검 C-5. 전에는 끄면 처음 표현으로 돌아갔다). 그래서 사용 여부를 보지 않는다
+  const persona = mineQ ? db.personas.find((p) => p.id === mineQ.personaId) || null : null
+  const rewriteOf = (id) => PERSONA_REWRITE[db.personas.find((p) => p.id === id)?.id] || null
   const qset = questionSet('EXPERIENCED', r.applicant_id, expApplicantRef(r.applicant_id).applicantType, r.interview_type)
   // 2026-12-03 사용자 지시("경력도 신입과 동일하게 질문 재생성하기 기능"): 신입 조 준비와 같다.
   // "페르소나 적용하기"로 모두 새로 만들었으면(fullRound) 그 페르소나의 말투로 새 묶음, 아니면 처음 질문이 바탕이다. 고른 질문만 다시 만든 것(picks)은 지금 적용한 페르소나로 입힌다
@@ -760,7 +808,7 @@ function myExpInterviewView(r) {
     // 지금 질문에 쓰인 페르소나(다시 만들 때 고른 것. 다시 만들지 않았으면 null). 면접 방의 제목 줄에 보인다
     myPersona: persona ? { id: persona.id, name: persona.name, tone: persona.tone } : null,
     // 내가 다시 만든 기록. 없으면 null
-    regen: mineQ ? { personaId: persona ? persona.id : null, personaName: persona ? persona.name : '', personaTone: persona ? persona.tone : 'neutral', reasons: mineQ.reasons, note: mineQ.note, at: mineQ.at, round: mineQ.round, picked: mineQ.lastPicked || null } : null,
+    regen: mineQ ? { personaId: persona ? persona.id : null, personaName: persona ? persona.name : '', personaTone: persona ? persona.tone : 'neutral', at: mineQ.at, round: mineQ.round, picked: mineQ.lastPicked || null } : null,
     durationMinutes: Math.round((expIvAt(r, r.end_time) - expIvAt(r, r.start_time)) / 60000),
     // 면접 방의 꼬리 질문 추천: pick = 한 번에 추천하는 수(에이전트의 꼬리 질문 추천 설정), max = 질문 하나에 자동으로 추천하는 횟수
     followUp: { pick: a ? followUpOf(a).count : 0, max: EXP_FOLLOWUP_MAX },
@@ -779,13 +827,16 @@ function myExpInterviewView(r) {
 
 /**
  * 면접 후의 내 평가(2026-12-03 사용자 결정: 글로벌인재포털 평가 항목과 같게 입력. 그 항목은 에이전트의 리포트 항목에 넣는다).
- * 항목은 지금의 리포트 항목 순서대로, 결과는 저장한 것을 이름으로 붙인다. 리포트 항목에서 빠진 이름의 결과는 보이지 않는다(저장은 남는다)
+ * 항목은 지금의 리포트 항목 순서대로, 결과는 리포트 항목 id 로 붙인다(2026-12-04 DB 대조 점검 B-1 · C-7. 이름을 고쳐도 평가가 남는다).
+ * 관리자가 리포트 항목을 지웠으면 그 평가의 항목 id 는 비고(실제 DB는 NULL), 처음 적은 때의 이름으로 past 에 보인다(고칠 수 없다)
  */
 const EVAL_MAX = 1000
 function myEvaluationView(r, a) {
   const saved = db.expEval.get(myPersonaKey(r)) || { results: {}, savedAt: null }
   const items = a ? reportOf(a).items.filter((it) => txt(it.name)) : []
-  return { items: items.map((it) => ({ name: it.name, description: it.description || '', result: saved.results[it.name] || '' })), savedAt: saved.savedAt }
+  const live = new Set(items.map((it) => it.id))
+  const past = Object.entries(saved.results).filter(([id]) => !live.has(Number(id))).map(([, v]) => v).sort((x, y) => x.order - y.order).map((v) => ({ name: v.name, result: v.result }))
+  return { items: items.map((it) => ({ itemId: it.id, name: it.name, description: it.description || '', result: saved.results[it.id]?.result || '' })), past, savedAt: saved.savedAt }
 }
 
 /**
@@ -1232,8 +1283,6 @@ function seedForInterviewer() {
 }
 
 // ---- 면접위원 > 신입 조 면접: 지원자의 사전 리포트와 질문(견본) ----
-// 질문을 다시 만드는 이유(화면의 이름은 lib/labels.js 의 REGEN_REASON). 실제로는 고른 이유와 적은 글을 AI에게 함께 준다
-const NG_REGEN_REASONS = ['NOT_FIT', 'TOO_GENERAL', 'ALREADY_KNOWN', 'GO_DEEPER', 'TONE']
 const ngMyQuestionKey = (code, applicantNo, interviewType) => `${code}:${applicantNo}:${interviewType}:${me().employeeNo}`
 /** 조 면접에서 지원자 한 명의 사전 리포트와 질문. 내가 질문을 다시 만들었으면 그 질문과 기록(regen)을 준다 */
 function ngApplicantView(type, code, no) {
@@ -1256,8 +1305,9 @@ function ngApplicantView(type, code, no) {
       const qset = questionSet('NEW_GRAD', no, applicantType, interviewType)
       if (!mine) return { interviewType, interviewTypeName, agent, questions: qset.questions, regen: null, note: questionNote(qset) }
       // 다시 만든 질문: 견본은 질문 유형을 고르는 자리를 옮겨 다른 묶음이 나오게 하고, 페르소나의 표현을 입힌다
-      const persona = db.personas.find((p) => p.id === mine.personaId && p.enabled) || null
-      const rewriteOf = (id) => PERSONA_REWRITE[db.personas.find((p) => p.id === id && p.enabled)?.id] || null
+      // 페르소나를 꺼도 이미 만든 질문은 그대로다(2026-12-04 DB 대조 점검 C-5)
+      const persona = db.personas.find((p) => p.id === mine.personaId) || null
+      const rewriteOf = (id) => PERSONA_REWRITE[db.personas.find((p) => p.id === id)?.id] || null
       // 전체를 다시 만든 적이 없으면(고른 질문만 다시 만들었으면) 처음 질문이 바탕이다
       const fullRewrite = rewriteOf(mine.fullPersonaId)
       const base = mine.fullRound ? sampleQuestions(a, Number(no.slice(-4)) + 7 + mine.fullRound * 2, false, prepSetting(a)).map((q) => ({ ...q, text: fullRewrite ? fullRewrite(q.text) : q.text })) : qset.questions
@@ -1267,7 +1317,7 @@ function ngApplicantView(type, code, no) {
         // 고른 질문은 지금 적용한 페르소나로 만든다(적용한 것이 없으면 페르소나 없이). 2026-12-03 사용자 지시 "페르소나가 적용된 채로 질문이 만들어지기 때문에"
         questions: mine.picks ? applyMyPicks(base, mine.picks, Number(no.slice(-2)) || 0, rewriteOf(mine.personaId), prepSetting(a).maxFollowUps) : base,
         // picked: 마지막에 고른 질문만 다시 만들었으면 그 개수(2026-12-03 사용자 지시 "각각의 질문을 선택해서 질문을 재 생성")
-        regen: { personaId: persona ? persona.id : null, personaName: persona ? persona.name : '', personaTone: persona ? persona.tone : 'neutral', reasons: mine.reasons, note: mine.note, at: mine.at, round: mine.round, picked: mine.lastPicked || null },
+        regen: { personaId: persona ? persona.id : null, personaName: persona ? persona.name : '', personaTone: persona ? persona.tone : 'neutral', at: mine.at, round: mine.round, picked: mine.lastPicked || null },
       }
     }),
   }
@@ -1362,20 +1412,52 @@ const GENERIC_FOLLOWUPS = [
 ]
 /** 대상 조건 글에 넣은 지원자 정보의 이름들(「지원자 정보.항목」의 앞쪽). 모든 지원자이면 없다 */
 const ruleSources = (t) => (t.target === 'ALL' ? [] : [...new Set([...String(t.rule || '').matchAll(/「([^」.]+)\.[^」]+」/g)].map((m) => m[1]))])
+// 질문 유형 없이 지원자 정보만 보고 만든 질문(견본). 2026-12-04 DB 대조 점검(A-4): 사용 중이거나 해당하는 질문 유형이 없을 때 쓴다
+const NO_TYPE_NAME = '질문 유형 없음' // 실제는 질문의 질문 유형 칸이 NULL 이다. 화면은 이 이름으로 보인다(임의)
+const NO_TYPE_QUESTIONS = [
+  '지원서에 적은 경험 가운데 가장 자신 있는 것을 하나 골라 설명해 주세요.',
+  '지금까지 해 온 일 가운데 지원한 직무와 가장 가까운 것은 무엇인가요?',
+  '스스로 부족하다고 느낀 점을 채우려고 해 본 일이 있나요?',
+  '함께 일한 사람에게 들은 평가 가운데 기억에 남는 것은 무엇인가요?',
+  '입사 뒤 처음 1년 동안 이루고 싶은 것은 무엇인가요?',
+  '지원서에 다 적지 못한 경험이 있다면 하나 소개해 주세요.',
+  '최근에 새로 배운 것 가운데 일에 바로 쓸 수 있는 것은 무엇인가요?',
+  '가장 오래 몰두했던 일은 무엇이고, 왜 그만큼 매달렸나요?',
+  '스스로 정한 기준 때문에 손해를 본 적이 있나요?',
+  '다른 사람의 의견을 듣고 생각을 바꾼 경험을 들려주세요.',
+]
+/**
+ * 견본 질문. 질문 준비 탭의 설명 글("질문을 만드는 규칙")과 같은 순서로 만든다(2026-12-04 DB 대조 점검 A-4, db-rules.md 6절 24번):
+ *  1. 대상 조건에 해당하는 질문 유형(모든 지원자 포함)을 우선순위대로 하나씩 만든다(최대 질문 수까지).
+ *  2. 모자라면 우선순위가 높은 유형부터 질문을 더 만들어 채운다(같은 유형의 두 번째 질문).
+ *  3. 사용 중이거나 해당하는 질문 유형이 없으면 질문 유형 없이 지원자 정보만 보고 만든다.
+ *  4. 그래도 목표보다 적으면 결과를 매기는 쪽(questionSetBase)이 개수 부족 · 대체 질문 · 실패로 가른다.
+ */
 function sampleQuestions(a, seed, onlyFallback = false, setting = PREP_DEFAULT) {
   // 모든 지원자에게 묻는 질문 유형은 늘 고르고, 조건이 있는 것은 지원자마다 해당하는지를 흉내 낸다
   const types = prepOf(a).items.map((t, i) => ({ ...t, priority: i + 1 })).filter((t) => t.enabled).filter((t) => t.target === 'ALL' || (seed + t.priority) % 4 !== 3)
-  return types.slice(0, setting.maxQuestions).map((t, i) => {
+  const max = setting.maxQuestions
+  // 예상 꼬리 질문: 질문 유형의 예시에 있는 것을 먼저 쓰고, 모자라면 일반 질문으로 설정의 개수까지 채운다
+  const follows = (i, lines = []) => {
+    const at = (i * 3) % GENERIC_FOLLOWUPS.length
+    return [...lines, ...GENERIC_FOLLOWUPS.slice(at), ...GENERIC_FOLLOWUPS.slice(0, at)].slice(0, setting.maxFollowUps)
+  }
+  // 1. 유형마다 하나씩
+  const out = types.slice(0, max).map((t, i) => {
     const lines = t.examples.split('\n').map((s) => s.trim()).filter(Boolean)
     const fallback = onlyFallback || !lines.length
-    // 예상 꼬리 질문: 질문 유형의 예시에 있는 것을 먼저 쓰고, 모자라면 일반 질문으로 설정의 개수까지 채운다
-    const at = (i * 3) % GENERIC_FOLLOWUPS.length
-    const follow = [...lines.slice(1), ...GENERIC_FOLLOWUPS.slice(at), ...GENERIC_FOLLOWUPS.slice(0, at)].slice(0, setting.maxFollowUps)
-    return {
-      id: `${a.id}-${t.id}`, order: i + 1, text: fallback ? t.fallback : lines[0], followUps: fallback ? [] : follow,
-      typeName: t.name, priority: t.priority, basis: ruleSources(t), fallback,
-    }
+    return { id: `${a.id}-${t.id}`, text: fallback ? t.fallback : lines[0], followUps: fallback ? [] : follows(i, lines.slice(1)), typeName: t.name, priority: t.priority, basis: ruleSources(t), fallback }
   }).filter((q) => q.text)
+  // 2. 모자라면 우선순위가 높은 유형부터 더 만든다(AI가 응답하지 못한 경우(onlyFallback)는 더 만들지 않는다). id 는 "에이전트-유형x순번"(면접 방이 '-' 뒤를 질문 번호로 쓴다)
+  if (!onlyFallback) for (let k = 0; types.length && out.length < max; k++) {
+    const t = types[k % types.length]
+    out.push({ id: `${a.id}-${t.id}x${Math.floor(k / types.length) + 2}`, text: ALT_MAIN[(seed + k) % ALT_MAIN.length], followUps: follows(out.length), typeName: t.name, priority: t.priority, basis: ruleSources(t), fallback: false })
+  }
+  // 3. 해당하는 질문 유형이 없으면 지원자 정보만 보고 만든다(질문 유형 칸 NULL)
+  if (!types.length && !onlyFallback) for (let k = 0; k < max; k++) {
+    out.push({ id: `${a.id}-n${k + 1}`, text: NO_TYPE_QUESTIONS[(seed + k) % NO_TYPE_QUESTIONS.length], followUps: follows(k), typeName: NO_TYPE_NAME, priority: null, basis: ['지원자 정보'], fallback: false })
+  }
+  return out.map((q, i) => ({ ...q, order: i + 1 }))
 }
 
 // ---- 질문 생성 결과(지원자 × 면접 종류). 신입 · 경력이 같이 쓴다 ----
@@ -1469,12 +1551,15 @@ function questionSetBase(track, id, applicantType, interviewType) {
   // 만든 때: 다시 만들었으면 그때, 아니면 지난 자동 생성. 면접일이 있으면 면접일 이틀 전의 자동 생성보다 늦지 않게 한다(지난 면접의 질문이 면접 뒤에 만들어진 것으로 보이지 않게)
   const beforeInterview = lock.date ? new Date(`${lock.date}T02:00:00`).getTime() - 2 * 86400000 : Infinity
   const generatedAt = iso(job ? job.startedAt + job.runMs : Math.min(lastBatchAt(), beforeInterview))
-  if (!questions.length) return { ...base, status: 'FAILED', reason: prepOf(a).items.some((x) => x.enabled) ? '조건을 만족하는 질문 유형이 없습니다.' : '사용 중인 질문 유형이 없습니다.' }
+  // 하나도 못 만들고 대체 질문도 없으면 실패(질문 유형이 없어도 지원자 정보로 만들므로 "질문 유형이 없어 실패"는 없다. 2026-12-04)
+  if (!questions.length) return { ...base, status: 'FAILED', reason: 'AI가 질문을 만들지 못했고 넣을 대체 질문도 없습니다.' }
   if (issue === 'FALLBACK' && questions.some((q) => q.fallback)) return { ...base, status: 'FALLBACK', reason: 'AI 응답 시간이 초과되어 대체 질문을 넣었습니다.', generatedAt, questions }
   if (issue === 'SHORT' && questions.length < base.target) return { ...base, status: 'SHORT', reason: `AI가 질문 ${base.target}개 가운데 ${questions.length}개만 만들었습니다.`, generatedAt, questions }
-  // 질문 수는 "최대"다. 조건을 만족하는 질문 유형이 모자라 덜 만들어진 것은 정상으로 보고 까닭만 적는다
-  if (questions.length < base.target) return { ...base, status: 'OK', reason: `조건을 만족하는 질문 유형이 ${questions.length}개라 최대 ${base.target}개 가운데 ${questions.length}개를 만들었습니다.`, generatedAt, questions }
-  return { ...base, status: 'OK', generatedAt, questions }
+  // 모자란 질문은 우선순위가 높은 유형부터 더 만들어 채우므로(sampleQuestions) 정한 수를 채우면 정상. 그래도 목표보다 적으면 개수 부족(2026-12-04 DB 대조 점검 A-4.
+  // 전에는 조건에 맞는 유형이 모자라면 정상에 까닭 글을 붙였다)
+  if (questions.length < base.target) return { ...base, status: 'SHORT', reason: `질문 ${base.target}개 가운데 ${questions.length}개만 만들었습니다.`, generatedAt, questions }
+  const noType = questions.some((q) => q.typeName === NO_TYPE_NAME)
+  return { ...base, status: 'OK', reason: noType ? '사용 중이거나 해당하는 질문 유형이 없어 지원자 정보만 보고 만들었습니다.' : '', generatedAt, questions }
 }
 // 고른 질문을 다시 만든 견본 문장. 같은 질문 유형으로 다른 각도의 질문이 나온 것처럼 보인다
 const ALT_MAIN = [
@@ -1750,8 +1835,14 @@ function followUpOf(a) {
   if (!db.agentFollowUp.has(a.id)) db.agentFollowUp.set(a.id, { ...D.followUpDefault(a), updatedAt: null, updatedBy: null })
   return db.agentFollowUp.get(a.id)
 }
+// 리포트 항목 id(2026-12-04 DB 대조 점검 B-1 · C-7). 평가는 이 id 로 잇는다. 항목 이름을 고쳐도 id 는 그대로라 평가가 남는다
+let reportItemSeq = 0
+const withItemIds = (items) => items.map((x) => ({ id: ++reportItemSeq, name: x.name, description: x.description || '' }))
 function reportOf(a) {
-  if (!db.agentReport.has(a.id)) db.agentReport.set(a.id, { ...D.reportDefault(a), updatedAt: null, updatedBy: null })
+  if (!db.agentReport.has(a.id)) {
+    const d = D.reportDefault(a)
+    db.agentReport.set(a.id, { ...d, items: withItemIds(d.items), updatedAt: null, updatedBy: null })
+  }
   return db.agentReport.get(a.id)
 }
 /** 목록과 상세에 주는 모양: 붙은 질문 유형의 id · 이름(우선순위 순)을 함께 준다 */
@@ -1799,7 +1890,7 @@ function copyKind(to, from, parts) {
     db.agentPrep.set(to.id, { ban: p.ban, banAt: p.ban ? now : null, banBy: p.ban ? by : null, items: clone(p.items).map((x) => ({ ...x, id: nextId(), updatedAt: now, updatedBy: by })), setting: { ...clone(p.setting), savedAt: now, savedBy: by } })
   }
   if (parts.includes('FOLLOW_UP')) db.agentFollowUp.set(to.id, { ...clone(followUpOf(from)), updatedAt: now, updatedBy: by })
-  if (parts.includes('REPORT')) db.agentReport.set(to.id, { ...clone(reportOf(from)), updatedAt: now, updatedBy: by })
+  if (parts.includes('REPORT')) db.agentReport.set(to.id, { ...clone(reportOf(from)), items: withItemIds(reportOf(from).items), updatedAt: now, updatedBy: by }) // 가져온 항목은 새 id
 }
 const questionType = (p, qid) => {
   const item = p.items.find((x) => x.id === Number(qid))
@@ -1908,21 +1999,27 @@ const routes = [
   ['POST', '/auth/dev-login', (_, { body }) => {
     // 일정에 든 면접위원은 사용자 화면을 연 적이 없어도 로그인할 수 있어야 한다: 찾기 전에 일정으로 사용자를 맞춘다
     syncGrants()
-    const user = db.users.find((u) => u.employeeNo === String(body.employeeNo || '').trim().toUpperCase())
-    if (!user) throw new ApiError(401, 'UNAUTHORIZED', '등록되지 않은 사번입니다.')
-    if (user.role === 'INTERVIEWER') {
-      // 권한이 이미 회수된 사람은 견본을 채우기 전에 막는다(막힌 로그인이 데이터를 바꾸지 않게)
-      const g0 = grantView(user)
-      if (g0.state === 'REVOKED') throw new ApiError(403, 'GRANT_EXPIRED', `면접위원 권한이 ${ymdDot(g0.expiresOn)}에 끝났습니다. 관리자에게 문의해 주세요.`)
+    const no = String(body.employeeNo || '').trim().toUpperCase()
+    let user = db.users.find((u) => u.employeeNo === no)
+    // 부서로 관리자 권한을 받은 사람은 사용자로 없어도 들어온다(인사 정보에서 찾아 사용자로 둔다. 개인 관리자 줄은 없다)
+    if (!user) {
+      const p = D.hrDirectory.find((x) => x.employeeNo === no)
+      if (p && deptByName(p.department)) {
+        user = { id: nextId(), ...p, role: 'INTERVIEWER', jobCodes: [], roleAt: new Date().toISOString(), roleBy: '부서 권한' }
+        db.users.push(user)
+      }
+    }
+    // 쓸 수 있는 권한이 없으면 403 GRANT_NONE 하나로 막는다(2026-12-02 결정. 전에는 등록되지 않은 사번 401 · 권한이 끝난 사람 403 GRANT_EXPIRED 로 나눴다)
+    const none = () => new ApiError(403, 'GRANT_NONE', '면접위원 권한이 없습니다. 면접 일정에 들어가면 권한이 생깁니다.')
+    if (!user) throw none()
+    if (roleOf(user) === 'INTERVIEWER') {
       // 목업: 면접위원이 처음 로그인하면 견본 일정을 채운다(seedForInterviewer). 그 일정으로 권한을 계산한다
       seedForInterviewer()
       syncGrants()
-      const g = grantView(user)
-      if (g.state === 'REVOKED') throw new ApiError(403, 'GRANT_EXPIRED', `면접위원 권한이 ${ymdDot(g.expiresOn)}에 끝났습니다. 관리자에게 문의해 주세요.`)
-      if (g.state === 'NONE') throw new ApiError(403, 'GRANT_NONE', '맡은 면접이 없어 면접위원 권한이 없습니다. 면접 일정에 들어가면 권한이 생깁니다.')
+      if (!activeGrant(user)) throw none()
     }
     db.me = user
-    return { accessToken: `mock.${user.id}`, refreshToken: `mock-r.${user.id}`, expiresIn: 1800, user: { ...user, grant: grantView(user) } }
+    return { accessToken: `mock.${user.id}`, refreshToken: `mock-r.${user.id}`, expiresIn: 1800, user: { ...user, role: roleOf(user), grant: grantView(user) } }
   }],
   ['POST', '/auth/logout', () => {
     db.me = null
@@ -2120,12 +2217,17 @@ const routes = [
   ['PUT', '/agents/:id/report', ([id], { body }) => {
     adminOnly()
     const a = agent(id)
-    const items = Array.isArray(body?.items) ? body.items.map((x) => ({ name: txt(x?.name), description: txt(x?.description) })) : []
+    // 리포트 항목은 id 를 주고받는다(2026-12-04): 이 에이전트에 있던 id 면 그 항목을 고치고, 없거나 모르는 id 면 새로 만든다(다른 에이전트에서 가져온 것 · 기본값 포함)
+    const had = new Set(reportOf(a).items.map((x) => x.id))
+    const used = new Set()
+    const keepId = (v) => (had.has(Number(v)) && !used.has(Number(v)) ? (used.add(Number(v)), Number(v)) : null)
+    const items = Array.isArray(body?.items) ? body.items.map((x) => ({ id: keepId(x?.id), name: txt(x?.name), description: txt(x?.description) })) : []
     if (!items.length || items.some((x) => !x.name)) throw new ApiError(400, 'VALIDATION', '리포트 항목의 이름을 채워 주세요.')
     if (new Set(items.map((x) => x.name)).size !== items.length) throw new ApiError(409, 'REPORT_ITEM_EXISTS', '같은 이름의 리포트 항목이 있습니다.')
     const include = { good: !!body?.include?.good, bad: !!body?.include?.bad, quote: !!body?.include?.quote, unknown: !!body?.include?.unknown }
     if (!Object.values(include).some(Boolean)) throw new ApiError(400, 'VALIDATION', '리포트 항목마다 정리할 내용을 하나 이상 골라 주세요.')
     if (!txt(body?.prompt)) throw new ApiError(400, 'VALIDATION', '리포트 작성 지침을 적어 주세요.')
+    items.forEach((x) => x.id || (x.id = ++reportItemSeq))
     const s = { items, include, prompt: txt(body.prompt), updatedAt: new Date().toISOString(), updatedBy: me().name }
     db.agentReport.set(a.id, s)
     return s
@@ -2342,12 +2444,22 @@ const routes = [
         others = old.filter((r) => !coming.has(r.group_code) && !mine.has(r.group_code))
       }
     }
-    const rows = [...others, ...fresh]
-    db.newGradSchedule[slot] = { fileName, rows, uploadedAt: new Date().toISOString(), uploadedBy: me().name }
-    // 파일을 다시 올리면 화면에서 고친 내용은 새 파일의 내용으로 바뀐다(한 유형만 든 파일이면 새 파일에 든 조만)
+    // 면접일이 지난 조는 그대로 둔다(2026-12-04 DB 대조 점검 C-3. 지원자 파일이 면접일이 지난 지원자를 남기는 것과 같다).
+    // 앞 줄에서 그 조의 줄을 남기고, 새 파일의 그 조 줄과 그 조에 든 지원자의 줄은 버린다. 남긴 조 수는 올린 기록에 적는다(keptGroups)
+    // 앞 줄이 없는 조(이 파일을 처음 올린다)는 남길 것이 없으므로 새 파일의 줄을 그대로 쓴다
+    const pastCodes = new Set(scheduleGroups(type).filter((g) => g.locked).map((g) => g.groupCode))
+    const keptPast = (db.newGradSchedule[slot]?.rows || []).filter((r) => pastCodes.has(r.group_code))
+    const keepCodes = new Set(keptPast.map((r) => r.group_code))
+    const pastNos = new Set(schedRows(type, 'APPLICANT').filter((r) => keepCodes.has(r.group_code)).map((r) => r.applicant_no))
+    fresh = fresh.filter((r) => !keepCodes.has(r.group_code) && !(kind === 'APPLICANT' && pastNos.has(r.applicant_no)))
+    others = others.filter((r) => !keepCodes.has(r.group_code))
+    const keptGroups = keepCodes.size
+    const rows = [...keptPast, ...others, ...fresh]
+    db.newGradSchedule[slot] = { fileName, rows, uploadedAt: new Date().toISOString(), uploadedBy: me().name, keptGroups }
+    // 파일을 다시 올리면 화면에서 고친 내용은 새 파일의 내용으로 바뀐다(한 유형만 든 파일이면 새 파일에 든 조만). 면접일이 지난 조는 그대로 둔다
     if (kind === 'APPLICANT') {
       if (applicantType) new Set(fresh.map((r) => r.group_code)).forEach((code) => db.ngGroupMeta.delete(slotKey(type, code)))
-      else [...db.ngGroupMeta.keys()].filter((k) => k.startsWith(`${type}:`)).forEach((k) => db.ngGroupMeta.delete(k))
+      else [...db.ngGroupMeta.keys()].filter((k) => k.startsWith(`${type}:`) && !keepCodes.has(k.slice(type.length + 1))).forEach((k) => db.ngGroupMeta.delete(k))
     }
     db.ngScheduleRev += 1
     // applicantTypes: 파일에 들어 있던 유형. keptOtherRows: 파일에 없는 유형이라 그대로 둔 앞 줄 수
@@ -2578,8 +2690,6 @@ const routes = [
     const personaId = body.personaId == null ? null : Number(body.personaId)
     if (!picking && personaId == null) throw new ApiError(400, 'PERSONA_REQUIRED', '페르소나를 골라 주세요.')
     if (!picking && !db.personas.some((p) => p.id === personaId && p.enabled)) throw new ApiError(400, 'PERSONA_NOT_AVAILABLE', '쓸 수 없는 페르소나입니다.')
-    const reasons = (Array.isArray(body.reasons) ? body.reasons : []).filter((k) => NG_REGEN_REASONS.includes(k))
-    const note = txt(body.note).slice(0, 200)
     // questionIds 를 주면 고른 질문 · 예상 꼬리 질문만 다시 만든다(2026-12-03 사용자 지시). 질문을 고르면 그 꼬리 질문도 함께. 화면의 질문과 맞지 않으면 409
     const ids = Array.isArray(body.questionIds) ? body.questionIds.map(String) : []
     if (ids.length) {
@@ -2589,8 +2699,8 @@ const routes = [
     await wait(1200) // AI가 다시 만드는 시간 흉내
     const key = ngMyQuestionKey(g, no, body.interviewType)
     const prev = db.ngMyQuestions.get(key)
-    // 고른 질문만 다시 만들면 페르소나 · 이유는 앞의 "페르소나 적용하기"의 것을 그대로 두고, 고른 질문도 그 페르소나로 만든다
-    const rec = ids.length ? { personaId: prev?.personaId ?? null, reasons: prev?.reasons || [], note: prev?.note || '', at: new Date().toISOString(), round: (prev?.round || 0) + 1 } : { personaId, reasons, note, at: new Date().toISOString(), round: (prev?.round || 0) + 1 }
+    // 고른 질문만 다시 만들면 페르소나는 앞의 "페르소나 적용하기"의 것을 그대로 두고, 고른 질문도 그 페르소나로 만든다(앞 묶음의 이유 · 메모를 이어받던 것은 2026-12-04 뺐다)
+    const rec = { personaId: ids.length ? prev?.personaId ?? null : personaId, at: new Date().toISOString(), round: (prev?.round || 0) + 1 }
     if (!ids.length) Object.assign(rec, { fullRound: (prev?.fullRound || 0) + 1, fullPersonaId: personaId, picks: null, lastPicked: null })
     else {
       const mains = ids.filter((k) => !k.includes('#f'))
@@ -2631,18 +2741,22 @@ const routes = [
     seedForInterviewer()
     return myExpInterviewView(myExpInterview(id))
   }],
-  // 경력 면접 후: 내 평가 저장(2026-12-03). 보내는 값 { items: [{ name(리포트 항목 이름), result(결과 글. 1,000자까지) }] } → 면접 하나(위와 같은 모양)
+  // 경력 면접 후: 내 평가 저장(2026-12-03). 보내는 값 { items: [{ itemId(리포트 항목 id), result(결과 글. 1,000자까지) }] } → 면접 하나(위와 같은 모양)
+  // 2026-12-04 DB 대조 점검(B-1 · C-7): 이름이 아니라 리포트 항목 id 로 잇는다. 처음 적을 때 항목 이름 · 순서를 함께 남기고, 글을 다 지운 항목은 줄을 지운다
   ['PUT', '/me/experienced/interviews/:id/evaluation', ([id], { body }) => {
     const r = myExpInterview(id)
     if (expIvStatus(r, Date.now()) !== 'DONE') throw new ApiError(409, 'EVAL_NOT_DONE', '면접이 끝난 뒤에 평가를 적을 수 있습니다.')
-    const names = new Set(myEvaluationView(r, expAgentOf(r)).items.map((it) => it.name))
+    const now = new Map(myEvaluationView(r, expAgentOf(r)).items.map((it, i) => [it.itemId, { ...it, order: i + 1 }]))
     const key = myPersonaKey(r)
     const results = { ...(db.expEval.get(key)?.results || {}) }
     for (const it of Array.isArray(body?.items) ? body.items : []) {
-      if (!names.has(it?.name)) continue // 지금 리포트 항목에 없는 이름은 버린다
+      const cur = now.get(Number(it?.itemId))
+      if (!cur) continue // 지금 리포트 항목에 없는 id 는 버린다
       const v = String(it.result ?? '').trim()
-      if (v.length > EVAL_MAX) throw new ApiError(400, 'EVAL_TOO_LONG', `"${it.name}"의 결과는 ${EVAL_MAX.toLocaleString()}자까지 적을 수 있습니다.`)
-      results[it.name] = v
+      if (v.length > EVAL_MAX) throw new ApiError(400, 'EVAL_TOO_LONG', `"${cur.name}"의 결과는 ${EVAL_MAX.toLocaleString()}자까지 적을 수 있습니다.`)
+      const prev = results[cur.itemId]
+      if (!v) delete results[cur.itemId]
+      else results[cur.itemId] = { name: prev?.name || cur.name, order: prev?.order || cur.order, result: v }
     }
     db.expEval.set(key, { results, savedAt: new Date().toISOString() })
     return myExpInterviewView(r)
@@ -2659,8 +2773,6 @@ const routes = [
     const personaId = body?.personaId == null ? null : Number(body.personaId)
     if (!ids.length && personaId == null) throw new ApiError(400, 'PERSONA_REQUIRED', '페르소나를 골라 주세요.')
     if (!ids.length && !db.personas.some((p) => p.id === personaId && p.enabled)) throw new ApiError(400, 'PERSONA_NOT_AVAILABLE', '쓸 수 없는 페르소나입니다.')
-    const reasons = (Array.isArray(body?.reasons) ? body.reasons : []).filter((k) => NG_REGEN_REASONS.includes(k))
-    const note = txt(body?.note).slice(0, 200)
     const now = expQuestionsFor(r, me().employeeNo).questions
     if (ids.length) {
       const valid = new Set(now.flatMap((q) => [q.id, ...q.followUps.map((_, i) => `${q.id}#f${i}`)]))
@@ -2669,7 +2781,7 @@ const routes = [
     await wait(1200) // AI가 다시 만드는 시간 흉내
     const key = myPersonaKey(r)
     const prev = db.expMyQuestions.get(key)
-    const rec = ids.length ? { personaId: prev?.personaId ?? null, reasons: prev?.reasons || [], note: prev?.note || '', at: new Date().toISOString(), round: (prev?.round || 0) + 1 } : { personaId, reasons, note, at: new Date().toISOString(), round: (prev?.round || 0) + 1 }
+    const rec = { personaId: ids.length ? prev?.personaId ?? null : personaId, at: new Date().toISOString(), round: (prev?.round || 0) + 1 }
     if (!ids.length) Object.assign(rec, { fullRound: (prev?.fullRound || 0) + 1, fullPersonaId: personaId, picks: null, lastPicked: null })
     else {
       const mains = ids.filter((k) => !k.includes('#f'))
@@ -2727,15 +2839,19 @@ const routes = [
   }],
   ['GET', '/rooms/:id/utterances', ([id], { params }) => ({ items: expRoomById(id).room.utterances.filter((u) => u.seq > Number(params?.afterSeq || 0)) })],
   // 추천은 모두가 같이 본다. used(채택했는가)는 면접위원마다 다르다
-  ['GET', '/rooms/:id/follow-ups', ([id]) => ({ items: expRoomById(id).room.followUps.map(({ usedBy, ...f }) => ({ ...f, used: (usedBy || []).includes(me().employeeNo) })) })],
+  ['GET', '/rooms/:id/follow-ups', ([id]) => ({ items: expRoomById(id).room.followUps.map(({ usedBy, usedMethod, ...f }) => ({ ...f, used: (usedBy || []).includes(me().employeeNo) })) })],
   // 추천된 꼬리 질문을 채택한다(누른 면접위원의 목록에만): 미리 만든 예상 꼬리 질문이면 그 질문을 보이게 하고, 답변에서 만든 것이면 질문 목록에 새로 올린다
-  ['POST', '/follow-ups/:id/use', ([id]) => {
+  // 보내는 값 { method: CLICK | SPOKEN }(2026-12-04 DB 대조 점검 C-4). 다른 값이면 400. 실제는 채택 방식을 꼭 저장하고, 말로 물어 저절로 채택한 것은 등록자를 비운다
+  ['POST', '/follow-ups/:id/use', ([id], { body }) => {
+    const method = body?.method || 'CLICK'
+    if (!['CLICK', 'SPOKEN'].includes(method)) throw new ApiError(400, 'VALIDATION', '채택 방식(CLICK · SPOKEN)을 보내 주세요.')
     for (const room of db.expRooms.values()) {
       const fu = room.followUps.find((x) => String(x.id) === String(id))
       if (!fu) continue
       const r = myExpInterview(room.interviewId)
       const no = me().employeeNo
       fu.usedBy = [...new Set([...(fu.usedBy || []), no])]
+      fu.usedMethod = { ...(fu.usedMethod || {}), [no]: method } // 면접위원마다 채택 방식(목업은 남기기만 한다)
       if (fu.questionId) {
         perPerson(room.revealed, no, () => new Set()).add(fu.questionId)
         return expRoomQuestions(r).find((q) => q.id === fu.questionId)
@@ -2806,6 +2922,9 @@ const routes = [
     adminOnly()
     const p = db.personas.find((x) => x.id === Number(id))
     if (!p) throw new ApiError(404, 'PERSONA_NOT_FOUND', '페르소나를 찾을 수 없습니다.')
+    // 면접위원이 이 페르소나로 만든 질문이 있으면 지우지 못한다(2026-12-04 DB 대조 점검 C-5, DB 3.22 규칙 2). 더 쓰지 않으려면 사용을 끈다
+    const inUse = [...db.ngMyQuestions.values(), ...db.expMyQuestions.values()].some((m) => m.personaId === p.id || m.fullPersonaId === p.id)
+    if (inUse) throw new ApiError(409, 'PERSONA_IN_USE', '면접위원이 이 페르소나로 만든 질문이 있어 삭제할 수 없습니다. 더 쓰지 않으려면 사용을 꺼 주세요.')
     db.personas = db.personas.filter((x) => x.id !== Number(id))
     return null
   }],
@@ -2882,27 +3001,51 @@ const routes = [
   ['GET', '/admin/users', () => {
     adminOnly()
     syncGrants()
-    // 관리자 먼저, 면접위원은 이름 순
+    // 관리자 부서 먼저(부서 한 줄), 그다음 관리자, 면접위원은 이름 순. 권한이 없는 사람(만료로 줄을 지운 사람 · 부서로만 받은 사람)은 사람으로 나오지 않는다
     const order = (u) => (u.role === 'ADMIN' ? 0 : 1)
-    return { items: [...db.users].sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name, 'ko')).map(userView) }
+    const depts = [...db.adminDepts].sort((a, b) => a.name.localeCompare(b.name, 'ko')).map(deptView)
+    const users = db.users.filter(userListed).map(userView).sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name, 'ko'))
+    return { items: [...depts, ...users] }
+  }],
+  // 관리자 추가 > 부서: 부서 이름 · 코드로 찾는다(명세에 없는 제안. 실제는 사내 부서 표)
+  ['GET', '/admin/departments', (_, { params }) => {
+    adminOnly()
+    const k = txt(params?.q).toLowerCase()
+    if (!k) return { items: [] }
+    return { items: D.departments.filter((d) => d.name.toLowerCase().includes(k) || d.code.toLowerCase().includes(k)).slice(0, 8).map((d) => ({ ...d, memberCount: deptMembers(d.name), admin: !!deptByName(d.name) })) }
+  }],
+  // 관리자 부서 빼기 = 그 부서 줄을 지운다. 개인으로 받은 관리자 줄과 일정으로 받은 면접위원 줄은 그대로다
+  ['DELETE', '/admin/departments/:code', ([code]) => {
+    adminOnly()
+    const d = db.adminDepts.find((x) => x.code === code)
+    if (!d) throw new ApiError(404, 'DEPARTMENT_NOT_FOUND', '관리자 권한이 있는 부서가 아닙니다.')
+    if (me().department === d.name && me().role !== 'ADMIN') throw new ApiError(409, 'SELF_ROLE', '내 권한은 스스로 바꿀 수 없습니다. 다른 관리자에게 요청해 주세요.')
+    if (!adminCount({ code: d.code })) throw new ApiError(409, 'LAST_ADMIN', '관리자가 한 명은 있어야 합니다.')
+    db.adminDepts = db.adminDepts.filter((x) => x !== d)
+    return null
   }],
   ['GET', '/admin/users/lookup', (_, { params }) => {
     adminOnly()
-    const no = String(params?.employeeNo || '').trim().toUpperCase()
-    if (db.users.some((u) => u.employeeNo === no)) throw new ApiError(409, 'USER_EXISTS', '이미 등록된 사용자입니다.')
-    const p = D.hrDirectory.find((x) => x.employeeNo === no)
-    if (!p) throw new ApiError(404, 'HR_NOT_FOUND', '인사 정보에서 찾을 수 없는 사번입니다.')
-    return p
+    const p = adminCandidate(params?.employeeNo)
+    return { employeeNo: p.employeeNo, name: p.name, department: p.department }
   }],
   ['POST', '/admin/users', (_, { body }) => {
     adminOnly()
-    const no = String(body.employeeNo || '').trim().toUpperCase()
-    if (db.users.some((u) => u.employeeNo === no)) throw new ApiError(409, 'USER_EXISTS', '이미 등록된 사용자입니다.')
-    const p = D.hrDirectory.find((x) => x.employeeNo === no)
-    if (!p) throw new ApiError(404, 'HR_NOT_FOUND', '인사 정보에서 찾을 수 없는 사번입니다.')
     if (body.role !== 'ADMIN') throw new ApiError(400, 'ROLE_INVALID', '면접위원은 면접 일정이 들어오면 저절로 추가됩니다. 여기서는 관리자만 추가합니다.')
-    const u = { id: nextId(), ...p, role: body.role, jobCodes: [], roleAt: new Date().toISOString(), roleBy: me().name }
-    db.users.push(u)
+    // 부서에 주기(2026-12-04 DB 대조 점검 A-8): 부서 줄 하나. 그 부서에 든 사람은 모두 관리자다
+    if (body.departmentCode) {
+      const d = D.departments.find((x) => x.code === body.departmentCode)
+      if (!d) throw new ApiError(404, 'DEPARTMENT_NOT_FOUND', '부서를 찾을 수 없습니다.')
+      if (deptByName(d.name)) throw new ApiError(409, 'DEPARTMENT_EXISTS', '이미 관리자 권한이 있는 부서입니다.')
+      const row = { code: d.code, name: d.name, at: new Date().toISOString(), by: me().name }
+      db.adminDepts.push(row)
+      return deptView(row)
+    }
+    const p = adminCandidate(body.employeeNo)
+    const at = { role: 'ADMIN', roleAt: new Date().toISOString(), roleBy: me().name }
+    let u = db.users.find((x) => x.employeeNo === p.employeeNo)
+    if (u) Object.assign(u, at)
+    else db.users.push((u = { id: nextId(), ...p, jobCodes: [], ...at }))
     return userView(u)
   }],
   ['PATCH', '/admin/users/:id', ([id], { body }) => {
@@ -2911,9 +3054,21 @@ const routes = [
     if (!u) throw new ApiError(404, 'USER_NOT_FOUND', '사용자를 찾을 수 없습니다.')
     if (!['ADMIN', 'INTERVIEWER'].includes(body.role)) throw new ApiError(400, 'ROLE_INVALID', '역할을 골라 주세요.')
     if (u.id === me().id) throw new ApiError(409, 'SELF_ROLE', '내 역할은 스스로 바꿀 수 없습니다. 다른 관리자에게 요청해 주세요.')
-    if (u.role === 'ADMIN' && body.role !== 'ADMIN' && db.users.filter((x) => x.role === 'ADMIN').length === 1) throw new ApiError(409, 'LAST_ADMIN', '관리자가 한 명은 있어야 합니다.')
-    Object.assign(u, { role: body.role, roleAt: new Date().toISOString(), roleBy: me().name })
-    return userView(u)
+    // 관리자로 바꾸기 = 개인 관리자 줄을 넣는다. 면접위원으로 바꾸기 = 개인 관리자 줄을 지운다(면접위원 줄은 건드리지 않는다. 2026-12-04 DB 대조 점검 A-3)
+    const d = deptByName(u.department)
+    if (body.role === 'ADMIN' && u.role !== 'ADMIN') {
+      if (d) throw new ApiError(409, 'ALREADY_ADMIN', `부서(${d.name})로 이미 관리자 권한이 있습니다.`)
+      Object.assign(u, { role: 'ADMIN', roleAt: new Date().toISOString(), roleBy: me().name })
+    }
+    if (body.role === 'INTERVIEWER') {
+      if (u.role !== 'ADMIN' && d) throw new ApiError(409, 'DEPT_ADMIN', `부서(${d.name})로 받은 관리자 권한입니다. 목록에서 그 부서 줄을 빼 주세요.`)
+      if (u.role === 'ADMIN') {
+        if (!adminCount({ employeeNo: u.employeeNo })) throw new ApiError(409, 'LAST_ADMIN', '관리자가 한 명은 있어야 합니다.')
+        Object.assign(u, { role: 'INTERVIEWER', roleAt: new Date().toISOString(), roleBy: me().name })
+      }
+    }
+    // listed: 바꾼 뒤에도 목록에 사람으로 나오는가(관리자 권한을 뺀 사람이 맡은 면접이 없으면 빠진다)
+    return { ...userView(u), listed: userListed(u) }
   }],
 
   // ---- 시스템 관리 > AI 모델(보기 전용. API 명세 13장, 제안) ----

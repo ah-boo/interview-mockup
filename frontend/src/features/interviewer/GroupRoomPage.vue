@@ -268,7 +268,7 @@ async function finish() {
                         <span class="block text-[1.05rem] font-semibold leading-snug">{{ q.text }}</span>
                         <span class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.82rem] text-faint">
                           <span class="badge tone-neutral">{{ q.typeName }}</span>
-                          <span>우선순위 {{ q.priority }}</span>
+                          <span v-if="q.priority">우선순위 {{ q.priority }}</span>
                           <span v-if="q.basis.length">· 참고한 지원자 정보: {{ q.basis.join(', ') }}</span>
                           <span v-if="q.fallback" class="badge tone-warn">대체 질문</span>
                         </span>

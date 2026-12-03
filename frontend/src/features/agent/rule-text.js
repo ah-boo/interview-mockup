@@ -29,7 +29,7 @@ export const FIELD_TYPE = { date: '날짜', num: '숫자', code: '코드', text:
 export function fieldType(name) {
   if (/년월|일자|일$|_시작|_종료/.test(name)) return 'date'
   if (/학점|점수|만점|학년|년도|등급점수/.test(name)) return 'num'
-  if (/여부|구분|유형|등급|학력$|국적|계열|병역|학기|최종학력|대표경력|석박사통합|성적/.test(name)) return 'code'
+  if (/여부|구분|유형|등급|학력$|계열|학기|최종학력|대표경력|석박사통합|성적/.test(name)) return 'code'
   return 'text'
 }
 

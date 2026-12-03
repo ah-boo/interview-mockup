@@ -24,7 +24,7 @@ const props = defineProps({ agent: { type: Object, default: null } })
 const emit = defineEmits(['changed'])
 
 const ui = useUi()
-const form = ref(null) // { items[{ name, description }], include{ good, bad, quote, unknown }, prompt, updatedAt, updatedBy }
+const form = ref(null) // { items[{ id(리포트 항목 id. 새로 더한 항목은 없음. 2026-12-04), name, description }], include{ good, bad, quote, unknown }, prompt, updatedAt, updatedBy }
 const saved = ref('')
 const busy = ref(false)
 const failed = ref(false) // 리포트 기준을 읽지 못했다
