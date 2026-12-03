@@ -436,7 +436,6 @@ const CONSTRAINTS = {
   common_code_group: {
     primaryKey: ['group_code'],
     unique: [{ name: 'group_name_unique', columns: ['group_name'] }],
-    check: [{ name: 'is_code_addable_check', check: "is_code_addable IN ('Y', 'N')" }],
   },
   common_code: {
     primaryKey: ['group_code', 'code'],

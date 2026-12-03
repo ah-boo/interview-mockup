@@ -1516,27 +1516,24 @@ CREATE TABLE common_code_group (
   group_code                   VARCHAR2(50 CHAR) NOT NULL,
   group_name                   VARCHAR2(100 CHAR) NOT NULL,
   description                  VARCHAR2(1000 CHAR),
-  is_code_addable              VARCHAR2(1 CHAR) NOT NULL,
   sort_order                   NUMBER(10) NOT NULL,
   created_at                   TIMESTAMP NOT NULL,
   created_by                   VARCHAR2(30 CHAR),
   CONSTRAINT common_code_group_primary_key PRIMARY KEY (group_code),
-  CONSTRAINT common_code_group_group_name_unique UNIQUE (group_name),
-  CONSTRAINT common_code_group_is_code_addable_check CHECK (is_code_addable IN ('Y', 'N'))
+  CONSTRAINT common_code_group_group_name_unique UNIQUE (group_name)
 );
 COMMENT ON TABLE common_code_group IS '코드 그룹';
-COMMENT ON COLUMN common_code_group.group_code IS '기본 키. 그룹 코드. 영문 대문자 · 숫자 · 밑줄(예: QUESTION_RESULT). 정한 뒤에는 바꾸지 않는다';
+COMMENT ON COLUMN common_code_group.group_code IS '기본 키. 그룹 코드. 영문 대문자로 시작하고 영문 대문자 · 숫자 · 밑줄만 쓴다(예: QUESTION_RESULT). 관리자가 그룹을 더할 때 적는다. 정한 뒤에는 바꾸지 않는다';
 COMMENT ON COLUMN common_code_group.group_name IS '그룹 이름(예: 질문 생성 결과). 겹치지 않는다';
 COMMENT ON COLUMN common_code_group.description IS '어디에 쓰는지. 추가 내용 칸을 쓰는 그룹은 칸마다 무엇을 적는지도 여기에 적는다';
-COMMENT ON COLUMN common_code_group.is_code_addable IS '코드를 더할 수 있나. Y = 관리자가 화면에서 코드를 더하고 사용을 끈다(고르는 목록). N = 고정(프로그램이 값을 보고 동작한다)';
-COMMENT ON COLUMN common_code_group.sort_order IS '목록에 보이는 순서';
+COMMENT ON COLUMN common_code_group.sort_order IS '목록에 보이는 순서. 화면에서 더한 그룹은 맨 아래';
 COMMENT ON COLUMN common_code_group.created_at IS '등록일';
-COMMENT ON COLUMN common_code_group.created_by IS '등록자. 설치 · 배포할 때 넣은 줄은 NULL';
+COMMENT ON COLUMN common_code_group.created_by IS '등록자. 화면에서 그룹을 더한 관리자의 사번. 설치 · 배포할 때 넣은 줄은 NULL';
 
 -- common_code: 코드
 CREATE TABLE common_code (
   group_code                   VARCHAR2(50 CHAR) NOT NULL,
-  code                         VARCHAR2(60 CHAR) NOT NULL,
+  code                         VARCHAR2(50 CHAR) NOT NULL,
   code_name                    VARCHAR2(100 CHAR) NOT NULL,
   description                  VARCHAR2(1000 CHAR),
   extra_value_1                VARCHAR2(1000 CHAR),
@@ -1556,7 +1553,7 @@ CREATE TABLE common_code (
 );
 COMMENT ON TABLE common_code IS '코드';
 COMMENT ON COLUMN common_code.group_code IS '어느 그룹인지. common_code_group 의 group_code';
-COMMENT ON COLUMN common_code.code IS '코드 값. 다른 표에 저장되는 값(예: FALLBACK). 정한 뒤에는 바꾸지 않는다';
+COMMENT ON COLUMN common_code.code IS '코드 값. 다른 표에 저장되는 값(예: FALLBACK). 관리자가 코드를 더할 때 적는다. 영문 대문자나 숫자로 시작하고 영문 대문자 · 숫자 · 밑줄만 쓴다. 정한 뒤에는 바꾸지 않는다';
 COMMENT ON COLUMN common_code.code_name IS '화면에 보이는 이름(예: 대체 질문). 그룹 안에서 겹치지 않는다';
 COMMENT ON COLUMN common_code.description IS '어떤 때 쓰는지';
 COMMENT ON COLUMN common_code.extra_value_1 IS '추가 내용 1. 코드마다 더 적어 두는 값. 무엇을 적는지는 그룹의 설명을 따른다. 쓰지 않으면 NULL';
@@ -1566,7 +1563,7 @@ COMMENT ON COLUMN common_code.badge_tone IS '배지의 점 색. brand · ok · w
 COMMENT ON COLUMN common_code.sort_order IS '그룹 안의 순서. 1부터';
 COMMENT ON COLUMN common_code.is_enabled IS '사용 여부. N 이면 새로 고를 수 없다. 이미 저장된 값의 이름은 그대로 보인다';
 COMMENT ON COLUMN common_code.created_at IS '등록일';
-COMMENT ON COLUMN common_code.created_by IS '등록자. 설치 · 배포할 때 넣은 줄은 NULL';
+COMMENT ON COLUMN common_code.created_by IS '등록자. 화면에서 코드를 더한 관리자의 사번. 설치 · 배포할 때 넣은 줄은 NULL';
 COMMENT ON COLUMN common_code.updated_at IS '마지막으로 고친 때';
 COMMENT ON COLUMN common_code.updated_by IS '마지막으로 고친 사람의 사번';
 

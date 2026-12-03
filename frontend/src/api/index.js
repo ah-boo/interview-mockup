@@ -147,11 +147,13 @@ export const adminApi = {
 }
 
 // 시스템 관리 > 코드 관리(명세에 없는 제안). ADMIN 전용. 그룹은 번호가 아니라 그룹 코드로 가리킨다(2026-12-03 사용자 결정).
-// 고치는 함수의 답은 모두 고친 코드 그룹 하나다:
-//   { groupCode, name, description, addable, codes[{ code, name, description, extras[추가 내용 1 · 2 · 3], tone, sortOrder, enabled, updatedAt, updatedBy }] }
+// 관리자가 코드 그룹을 더하고, 어느 그룹에나 코드를 더한다(2026-12-03 사용자 결정. "추가 가능 · 고정" 구분은 없앴다).
+// 고치는 함수의 답은 모두 고친(더한) 코드 그룹 하나다:
+//   { groupCode, name, description, sortOrder, codes[{ code, name, description, extras[추가 내용 1 · 2 · 3], tone, sortOrder, enabled, updatedAt, updatedBy }] }
 export const codeApi = {
   groups: () => http.get('/admin/code-groups'), // { items[코드 그룹] }
-  addCode: (groupCode, body) => http.post(`/admin/code-groups/${groupCode}/codes`, body), // { name, description, extras[3] }. 코드 값은 서버가 붙인다
+  addGroup: (body) => http.post('/admin/code-groups', body), // { groupCode(영문 대문자 · 숫자 · 밑줄. 더한 뒤에는 못 바꾼다), name, description } → 더한 코드 그룹(codes 는 빈 목록)
+  addCode: (groupCode, body) => http.post(`/admin/code-groups/${groupCode}/codes`, body), // { code(영문 대문자 · 숫자 · 밑줄. 관리자가 적고, 더한 뒤에는 못 바꾼다), name, description, extras[3] }
   updateCode: (groupCode, code, body) => http.patch(`/admin/code-groups/${groupCode}/codes/${encodeURIComponent(code)}`, body), // { name?, description?, extras?, enabled? }
   orderCodes: (groupCode, codes) => http.put(`/admin/code-groups/${groupCode}/codes/order`, { codes }), // 코드 값을 새 순서대로
 }

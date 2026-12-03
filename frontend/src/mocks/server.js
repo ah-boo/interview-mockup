@@ -128,6 +128,10 @@ function codeName(g, raw, selfCode) {
   if (g.codes.some((c) => c.code !== selfCode && c.name === name)) throw new ApiError(409, 'CODE_NAME_TAKEN', '같은 이름의 코드가 이 그룹에 이미 있습니다.')
   return name
 }
+/** 그룹 코드의 모양: 영문 대문자로 시작하고 영문 대문자 · 숫자 · 밑줄만, 50자까지(DB의 group_code 칸) */
+const GROUP_CODE_RE = /^[A-Z][A-Z0-9_]{0,49}$/
+/** 코드 값의 모양: 영문 대문자나 숫자로 시작하고 영문 대문자 · 숫자 · 밑줄만, 50자까지(DB의 code 칸) */
+const CODE_RE = /^[A-Z0-9][A-Z0-9_]{0,49}$/
 /** 추가 내용 세 칸: 늘 세 칸으로 맞춘다(쓰지 않는 칸은 빈 글) */
 const codeExtras = (raw) => [0, 1, 2].map((i) => String(raw?.[i] ?? '').trim())
 
@@ -2267,10 +2271,24 @@ const routes = [
     return p
   }],
 
-  // ---- 시스템 관리 > 코드 관리(명세에 없는 제안). 코드 그룹은 화면에서 더하지 않는다(개발할 때 넣는다). 그룹은 그룹 코드로 가리킨다 ----
+  // ---- 시스템 관리 > 코드 관리(명세에 없는 제안). 관리자가 코드 그룹을 더하고, 어느 그룹에나 코드를 더한다(2026-12-03 사용자 결정). 그룹은 그룹 코드로 가리킨다 ----
   ['GET', '/admin/code-groups', () => {
     adminOnly()
     return { items: clone(db.codeGroups) }
+  }],
+  // 코드 그룹 더하기: { groupCode, name, description }. 그룹 코드는 관리자가 적고, 더한 뒤에는 바꾸지 못한다. 목록의 맨 아래에 들어간다. 답은 더한 코드 그룹(codes 는 빈 목록)
+  ['POST', '/admin/code-groups', (_, { body }) => {
+    adminOnly()
+    const groupCode = String(body.groupCode || '').trim()
+    const name = String(body.name || '').trim()
+    if (!groupCode) throw new ApiError(400, 'CODE_GROUP_CODE_REQUIRED', '그룹 코드를 적어 주세요.')
+    if (!GROUP_CODE_RE.test(groupCode)) throw new ApiError(400, 'CODE_GROUP_CODE_INVALID', '그룹 코드는 영문 대문자로 시작하고 영문 대문자 · 숫자 · 밑줄(_)만 쓸 수 있습니다.')
+    if (!name) throw new ApiError(400, 'CODE_GROUP_NAME_REQUIRED', '그룹 이름을 적어 주세요.')
+    if (db.codeGroups.some((g) => g.groupCode === groupCode)) throw new ApiError(409, 'CODE_GROUP_CODE_TAKEN', '이미 있는 그룹 코드입니다.')
+    if (db.codeGroups.some((g) => g.name === name)) throw new ApiError(409, 'CODE_GROUP_NAME_TAKEN', '같은 이름의 코드 그룹이 이미 있습니다.')
+    const g = { groupCode, name, description: String(body.description || '').trim(), sortOrder: db.codeGroups.length + 1, codes: [] }
+    db.codeGroups.push(g)
+    return clone(g)
   }],
   // 순서 바꾸기: { codes[코드 값, 새 순서대로] }
   ['PUT', '/admin/code-groups/:groupCode/codes/order', ([groupCode], { body }) => {
@@ -2281,25 +2299,24 @@ const routes = [
     g.codes.sort((a, b) => order.indexOf(a.code) - order.indexOf(b.code)).forEach((c, i) => (c.sortOrder = i + 1))
     return clone(g)
   }],
-  // 코드 더하기: { name, description, extras[추가 내용 1 · 2 · 3] }. 코드 값은 서버가 "그룹 코드_번호"로 붙인다. 코드를 더할 수 있는 그룹에서만
+  // 코드 더하기: { code, name, description, extras[추가 내용 1 · 2 · 3] }. 코드 값은 관리자가 적는다(2026-12-03 사용자 결정. 그 전에는 서버가 붙였다). 어느 그룹에나 더한다
   ['POST', '/admin/code-groups/:groupCode/codes', ([groupCode], { body }) => {
     adminOnly()
     const g = codeGroupOf(groupCode)
-    if (!g.addable) throw new ApiError(409, 'CODE_GROUP_FIXED', '프로그램이 값을 보고 동작하는 그룹이라 코드를 더할 수 없습니다.')
+    const code = String(body.code || '').trim()
+    if (!code) throw new ApiError(400, 'CODE_REQUIRED', '코드 값을 적어 주세요.')
+    if (!CODE_RE.test(code)) throw new ApiError(400, 'CODE_INVALID', '코드 값은 영문 대문자나 숫자로 시작하고 영문 대문자 · 숫자 · 밑줄(_)만 쓸 수 있습니다.')
+    if (g.codes.some((c) => c.code === code)) throw new ApiError(409, 'CODE_TAKEN', '같은 코드 값이 이 그룹에 이미 있습니다.')
     const name = codeName(g, body.name, null)
-    let n = g.codes.length + 1
-    const next = () => `${g.groupCode}_${String(n).padStart(2, '0')}`
-    while (g.codes.some((c) => c.code === next())) n += 1
-    g.codes.push({ code: next(), name, description: (body.description || '').trim(), extras: codeExtras(body.extras), tone: null, sortOrder: g.codes.length + 1, enabled: true, updatedAt: new Date().toISOString(), updatedBy: me().name })
+    g.codes.push({ code, name, description: (body.description || '').trim(), extras: codeExtras(body.extras), tone: null, sortOrder: g.codes.length + 1, enabled: true, updatedAt: new Date().toISOString(), updatedBy: me().name })
     return clone(g)
   }],
-  // 코드 고치기: { name?, description?, extras?, enabled? }. 코드 값은 바꾸지 못한다. 사용 끄기는 코드를 더할 수 있는 그룹에서만
+  // 코드 고치기: { name?, description?, extras?, enabled? }. 코드 값은 바꾸지 못한다
   ['PATCH', '/admin/code-groups/:groupCode/codes/:code', ([groupCode, code], { body }) => {
     adminOnly()
     const g = codeGroupOf(groupCode)
     const c = g.codes.find((x) => x.code === decodeURIComponent(code))
     if (!c) throw new ApiError(404, 'CODE_NOT_FOUND', '코드를 찾을 수 없습니다.')
-    if (body.enabled === false && !g.addable) throw new ApiError(409, 'CODE_GROUP_FIXED', '프로그램이 쓰는 값이라 사용을 끌 수 없습니다.')
     if (body.name !== undefined) c.name = codeName(g, body.name, c.code)
     if (body.description !== undefined) c.description = (body.description || '').trim()
     if (body.extras !== undefined) c.extras = codeExtras(body.extras)
