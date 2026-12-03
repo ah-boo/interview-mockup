@@ -104,38 +104,51 @@ export const experiencedApi = {
 }
 
 // 신입: 지원자 파일 8개(테이블마다 하나)와 면접 일정 파일 2개(지원자 · 면접위원). API 명세에 아직 없는 제안이다(docs/dev-reference-v2.md 18절).
+// 신입 채용 시즌(2026-12-03 사용자 결정): 신입의 지원자 · 면접 일정 · 질문은 모두 채용 시즌 아래에 있다. 주소는 /new-grad/seasons/{시즌 번호}/…
+// 시즌 화면(features/newgrad/NewGradPage.vue)이 주소의 시즌 번호를 setNewGradSeason 으로 알려 주면, 아래 newGradApi 는 그 시즌의 주소로 부른다
+let ngSeason = null
+export const setNewGradSeason = (id) => (ngSeason = id)
+const ng = (path) => `/new-grad/seasons/${ngSeason}${path}`
+export const seasonApi = {
+  list: () => http.get('/new-grad/seasons'), // { items[{ id, name, year, half, halfName, status(OPEN 진행 중 · CLOSED 마감), applicants, applicantTypes[], groups, interviewers, firstDate, lastDate, upcomingApplicants, closedAt, closedBy, createdAt, createdBy, updatedAt, updatedBy }] }(최근에 만든 것부터)
+  create: (body) => http.post('/new-grad/seasons', body), // { name(60자까지), year, half(H1 · H2) } → 시즌 하나. 이름이 겹치면 409 SEASON_NAME_TAKEN
+  get: (id) => http.get(`/new-grad/seasons/${id}`), // 시즌 하나(목록의 한 줄과 같은 모양). 지웠으면 404 SEASON_NOT_FOUND
+  close: (id) => http.post(`/new-grad/seasons/${id}/close`), // 마감: 그 시즌은 보기만 된다(올리기 · 고치기 · 다시 만들기는 409 SEASON_CLOSED). 면접위원 화면에서 빠진다
+  reopen: (id) => http.post(`/new-grad/seasons/${id}/reopen`), // 다시 열기
+  remove: (id) => http.del(`/new-grad/seasons/${id}`), // 지우기(삭제 표시. 그 아래 지원자 · 일정 · 질문도 함께) → { id }
+}
 export const newGradApi = {
-  applicantFiles: () => http.get('/new-grad/applicant-files'),
+  applicantFiles: () => http.get(ng('/applicant-files')),
   // 올릴 범위는 보내지 않는다(2026-12-03 사용자 결정). 서버가 파일의 유형 값을 읽어 파일에 든 유형의 지원자 줄만 바꾸고, 파일에 없는 유형의 줄은 그대로 둔다.
   // 답에 applicantTypes(파일에 들어 있던 유형) · keptOtherRows(파일에 없는 유형이라 그대로 둔 앞 줄 수). 유형이 빈 줄은 400 APPLICANT_TYPE_REQUIRED, 알 수 없는 값은 400 APPLICANT_TYPE_INVALID
-  uploadApplicantFile: (table, file) => http.upload('/new-grad/applicant-files', fileForm({ table }, file)),
-  applicants: (params) => http.get('/new-grad/applicants', params), // { q, applicantType, applyDivision(지원부문. 같은 값만), questionState(CHECK 면 확인이 필요한 지원자만), page, size } → 줄마다 questions[] · questionState, 응답에 questionSummary · applyDivisions[지원부문 셀렉트 박스에 넣을 값. 지원자 전체에서 모은 것]
-  applicant: (applicantNo) => http.get(`/new-grad/applicants/${applicantNo}`), // 지원자 팝업: { applicant, brief, interviews[면접 종류마다 생성 결과와 질문], questionState }
+  uploadApplicantFile: (table, file) => http.upload(ng('/applicant-files'), fileForm({ table }, file)),
+  applicants: (params) => http.get(ng('/applicants'), params), // { q, applicantType, applyDivision(지원부문. 같은 값만), questionState(CHECK 면 확인이 필요한 지원자만), page, size } → 줄마다 questions[] · questionState, 응답에 questionSummary · applyDivisions[지원부문 셀렉트 박스에 넣을 값. 지원자 전체에서 모은 것]
+  applicant: (applicantNo) => http.get(ng(`/applicants/${applicantNo}`)), // 지원자 팝업: { applicant, brief, interviews[면접 종류마다 생성 결과와 질문], questionState }
   // 그 지원자의 질문을 다시 만든다. interviewType 을 주면 그 면접 종류(정상이어도), 안 주면 확인이 필요한 면접 종류 모두. 답은 applicant 와 같은 모양
   // questionIds 를 주면 고른 질문 · 예상 꼬리 질문만 다시 만든다(사전 리포트는 그대로. 2026-12-03 사용자 지시)
-  regenerateQuestions: (applicantNo, interviewType, questionIds) => http.post(`/new-grad/applicants/${applicantNo}/questions/regenerate`, interviewType ? { interviewType, ...(questionIds?.length ? { questionIds } : {}) } : {}),
-  regenerateCheckQuestions: (startAt) => http.post('/new-grad/questions/regenerate-check', startAt ? { startAt } : undefined), // 확인이 필요한 지원자 모두 → { applicants, sets, startAt }. startAt("HH:mm")을 주면 그 시각으로 예약한다
-  regeneratePlan: () => http.get('/new-grad/questions/regenerate-plan'), // 예약한 "모두 다시 만들기" → { startAt, requestedAt, requestedBy }(없으면 모두 null)
-  cancelRegeneratePlan: () => http.del('/new-grad/questions/regenerate-plan'),
+  regenerateQuestions: (applicantNo, interviewType, questionIds) => http.post(ng(`/applicants/${applicantNo}/questions/regenerate`), interviewType ? { interviewType, ...(questionIds?.length ? { questionIds } : {}) } : {}),
+  regenerateCheckQuestions: (startAt) => http.post(ng('/questions/regenerate-check'), startAt ? { startAt } : undefined), // 확인이 필요한 지원자 모두 → { applicants, sets, startAt }. startAt("HH:mm")을 주면 그 시각으로 예약한다
+  regeneratePlan: () => http.get(ng('/questions/regenerate-plan')), // 예약한 "모두 다시 만들기" → { startAt, requestedAt, requestedBy }(없으면 모두 null)
+  cancelRegeneratePlan: () => http.del(ng('/questions/regenerate-plan')),
   // 면접 질문 엑셀 내려받기(정상으로 만들어진 질문만, 한 줄에 질문 하나). { date(없으면 전체), interviewTypes('PERSONALITY,JOB'), followUps('Y'|'N'), countOnly('Y' 면 줄 없이 수만) }
   // → { date, days[{ date, applicants }], applicants, questions, excluded{ check, running, other }, fileName, sheetName, columns, rows, widths }. 목업은 줄을 받아 화면에서 엑셀 파일로 만든다(실제로는 서버가 파일을 준다)
-  questionExport: (params) => http.get('/new-grad/questions/export', params),
-  // 신규 채용(2026-12-03): 지금 있는 신입 지원자를 모두 지우고 새 채용의 지원자를 받는다. 실제로 지우지 않고 삭제 유무(Y) · 삭제일(YYYYMMDD)을 적는다. 목록에는 삭제 유무가 N인 지원자만 나온다
-  newRecruitmentInfo: () => http.get('/new-grad/new-recruitment'), // 안내 창에 보일 것 → { applicants, byType[{ applicantType, count }], scheduled(조에 들어 있는 지원자 수), upcoming(면접일이 오늘이거나 뒤인 지원자 수), lastInterviewDate, groups(함께 지워질 조의 수), interviewers(조에 든 면접위원 수) }
-  startNewRecruitment: () => http.post('/new-grad/new-recruitment'), // → { deleted, deletedDate('YYYYMMDD'), groups(지운 조의 수) }. 면접 일정(조 · 조의 지원자 · 조의 면접위원)도 모두 지운다(일정도 실제로 지우지 않고 삭제 유무 · 삭제일을 적는다). 지울 지원자가 없으면 409 NO_APPLICANTS
+  questionExport: (params) => http.get(ng('/questions/export'), params),
+  // [주석 처리 2026-12-03 사용자 지시: 채용 시즌으로 바꿈. 나중에 필요하면 지운다] 신규 채용(2026-12-03): 지금 있는 신입 지원자를 모두 지우고 새 채용의 지원자를 받는다. 실제로 지우지 않고 삭제 유무(Y) · 삭제일(YYYYMMDD)을 적는다. 목록에는 삭제 유무가 N인 지원자만 나온다
+  // newRecruitmentInfo: () => http.get(ng('/new-recruitment')), // 안내 창에 보일 것 → { applicants, byType[{ applicantType, count }], scheduled(조에 들어 있는 지원자 수), upcoming(면접일이 오늘이거나 뒤인 지원자 수), lastInterviewDate, groups(함께 지워질 조의 수), interviewers(조에 든 면접위원 수) }
+  // startNewRecruitment: () => http.post(ng('/new-recruitment')), // → { deleted, deletedDate('YYYYMMDD'), groups(지운 조의 수) }. 면접 일정(조 · 조의 지원자 · 조의 면접위원)도 모두 지운다(일정도 실제로 지우지 않고 삭제 유무 · 삭제일을 적는다). 지울 지원자가 없으면 409 NO_APPLICANTS
   // 일정 파일은 칸 넷이다: 면접 종류(인성 PERSONALITY · 직무 JOB) × 파일(지원자 일정 APPLICANT · 면접위원 INTERVIEWER)(2026-12-03 사용자 결정)
-  scheduleFiles: () => http.get('/new-grad/schedule-files'), // { items[{ interviewType, interviewTypeName, kind, name, upload }] }(4개)
+  scheduleFiles: () => http.get(ng('/schedule-files')), // { items[{ interviewType, interviewTypeName, kind, name, upload }] }(4개)
   // 면접 종류는 파일을 넣은 칸이 정한다(파일 안의 열이 아니다). 올릴 범위는 보내지 않는다: 서버가 파일에 든 지원자의 유형으로 바꿀 줄을 정한다
-  uploadScheduleFile: (interviewType, kind, file) => http.upload('/new-grad/schedule-files', fileForm({ interviewType, kind }, file)),
+  uploadScheduleFile: (interviewType, kind, file) => http.upload(ng('/schedule-files'), fileForm({ interviewType, kind }, file)),
   // 면접 종류 하나의 조. { interviewType, kinds[{ interviewType, name, groups }], grantedInterviewers(두 면접 종류를 합친 권한 받은 사람), items[조: interviewType, groupCode, date, locked, applicants, interviewers], unassigned[그 면접 종류에서 조가 없는 지원자], summary }
-  schedule: (interviewType) => http.get('/new-grad/schedule', { interviewType }), // interviewType: PERSONALITY · JOB · ALL(두 면접 종류를 함께. 2026-12-03). unassigned[].missingKinds = 그 지원자가 조가 없는 면접 종류
+  schedule: (interviewType) => http.get(ng('/schedule'), { interviewType }), // interviewType: PERSONALITY · JOB · ALL(두 면접 종류를 함께. 2026-12-03). unassigned[].missingKinds = 그 지원자가 조가 없는 면접 종류
   // 면접 일정을 화면에서 고치기(면접일이 지난 조는 409 SCHEDULE_LOCKED). 조는 면접 종류 + 평가위원조로 가린다
-  scheduleMembers: (q, interviewType, groupCode) => http.get('/new-grad/schedule/members', { q, interviewType, groupCode }), // 넣을 면접위원 찾기 → { items[{ employeeNo, name, department, company, knoxId }] }. 한 면접위원이 여러 조에 들어가도 된다(2026-12-03 현업 요청)
-  scheduleApplicants: (q, interviewType, groupCode) => http.get('/new-grad/schedule/applicants', { q, interviewType, groupCode }), // 넣을 지원자 찾기 → { items[{ applicantNo, name, jobCategory, …, groupCode(그 면접 종류에서 지금 조 | null), order, locked }] }
-  saveScheduleGroup: (interviewType, groupCode, body) => http.put(`/new-grad/schedule/groups/${interviewType}/${encodeURIComponent(groupCode)}`, body), // { version(schedule 에서 읽은 값), interviewers[{ employeeNo }], applicants[접수번호] } → 고친 조. 그 사이에 다른 사람이 고쳤으면 409 SCHEDULE_CHANGED
+  scheduleMembers: (q, interviewType, groupCode) => http.get(ng('/schedule/members'), { q, interviewType, groupCode }), // 넣을 면접위원 찾기 → { items[{ employeeNo, name, department, company, knoxId }] }. 한 면접위원이 여러 조에 들어가도 된다(2026-12-03 현업 요청)
+  scheduleApplicants: (q, interviewType, groupCode) => http.get(ng('/schedule/applicants'), { q, interviewType, groupCode }), // 넣을 지원자 찾기 → { items[{ applicantNo, name, jobCategory, …, groupCode(그 면접 종류에서 지금 조 | null), order, locked }] }
+  saveScheduleGroup: (interviewType, groupCode, body) => http.put(ng(`/schedule/groups/${interviewType}/${encodeURIComponent(groupCode)}`), body), // { version(schedule 에서 읽은 값), interviewers[{ employeeNo }], applicants[접수번호] } → 고친 조. 그 사이에 다른 사람이 고쳤으면 409 SCHEDULE_CHANGED
   // 엑셀 내려받기: 그 면접 종류의 두 파일, 올리는 양식과 같은 열. date 가 없으면 전체. 목업은 줄({ files[{ kind, fileName, columns, rows }] })을 받아 화면에서 엑셀 파일로 만든다(실제로는 서버가 파일을 준다)
   // interviewType 이 ALL 이면 네 파일. files[]마다 interviewType 이 있다
-  scheduleExport: (interviewType, date) => http.get('/new-grad/schedule/export', date ? { interviewType, date } : { interviewType }),
+  scheduleExport: (interviewType, date) => http.get(ng('/schedule/export'), date ? { interviewType, date } : { interviewType }),
 }
 
 // 페르소나(API 명세 2.12). 고치기 · 더하기 · 지우기는 ADMIN 전용
@@ -183,14 +196,17 @@ export const miscApi = {
 // 면접위원 화면: 내가 들어가는 면접(명세에 없는 제안). 서버가 로그인한 사람으로 거른다
 export const myApi = {
   // 조는 면접 종류 + 평가위원조로 가린다(2026-12-03). 인성 조와 직무 조가 따로 온다
-  newGradGroups: () => http.get('/me/new-grad/groups'), // { items[{ interviewType, interviewTypeName, groupCode, date, interviewers, applicants }] }
-  newGradGroup: (type, code) => http.get(`/me/new-grad/groups/${type}/${encodeURIComponent(code)}`), // 조 하나(조 면접 화면)
-  newGradGroupApplicant: (type, code, applicantNo) => http.get(`/me/new-grad/groups/${type}/${encodeURIComponent(code)}/applicants/${applicantNo}`), // { applicant, brief, interviews[그 조의 면접 종류 하나: { interviewType, agent, questions }] }
+  // 진행 중인 채용 시즌의 조만 온다(2026-12-03). 조 하나를 부를 때는 그 조의 시즌 번호(seasonId)를 함께 준다
+  newGradGroups: () => http.get('/me/new-grad/groups'), // { items[{ seasonId, seasonName, interviewType, interviewTypeName, groupCode, date, interviewers, applicants }] }
+  newGradGroup: (season, type, code) => http.get(`/me/new-grad/seasons/${season}/groups/${type}/${encodeURIComponent(code)}`), // 조 하나(조 면접 화면)
+  newGradGroupApplicant: (season, type, code, applicantNo) => http.get(`/me/new-grad/seasons/${season}/groups/${type}/${encodeURIComponent(code)}/applicants/${applicantNo}`), // { applicant, brief, interviews[그 조의 면접 종류 하나: { interviewType, agent, questions }] }
   // 조 면접에서 그 지원자의 질문을 나만 다시 만든다. body: { interviewType, personaId(null 이면 페르소나 없이), reasons[이유 키], note(직접 쓴 글) }. 답은 위와 같은 모양
-  regenerateNewGradQuestions: (type, code, applicantNo, body) => http.post(`/me/new-grad/groups/${type}/${encodeURIComponent(code)}/applicants/${applicantNo}/questions/regenerate`, body),
-  resetNewGradQuestions: (type, code, applicantNo, interviewType) => http.post(`/me/new-grad/groups/${type}/${encodeURIComponent(code)}/applicants/${applicantNo}/questions/reset`, { interviewType }), // 처음 질문으로
+  regenerateNewGradQuestions: (season, type, code, applicantNo, body) => http.post(`/me/new-grad/seasons/${season}/groups/${type}/${encodeURIComponent(code)}/applicants/${applicantNo}/questions/regenerate`, body),
+  resetNewGradQuestions: (season, type, code, applicantNo, interviewType) => http.post(`/me/new-grad/seasons/${season}/groups/${type}/${encodeURIComponent(code)}/applicants/${applicantNo}/questions/reset`, { interviewType }), // 처음 질문으로
   experiencedInterviews: () => http.get('/me/experienced/interviews'), // { items[면접 + report(끝난 면접의 AI 리포트 작업 상태)] }
-  experiencedInterview: (id) => http.get(`/me/experienced/interviews/${id}`), // 면접 하나: { …면접, agent, brief, myPersona, defaultPersona, regen, regenLocked, questions, report, myMail }
+  experiencedInterview: (id) => http.get(`/me/experienced/interviews/${id}`), // 면접 하나: { …면접, agent, brief, myPersona, defaultPersona, regen, regenLocked, questions, report, transcript(대화 기록), myEvaluation(내 평가 { items[{ name, description, result }], savedAt }) }. 끝난 면접에만 report · transcript · myEvaluation 이 온다(2026-12-03. myMail 은 뺐다)
+  // 면접 후의 내 평가 저장(2026-12-03): { items: [{ name(리포트 항목 이름), result }] } → 면접 하나. 끝나지 않은 면접 409 EVAL_NOT_DONE, 1,000자 넘음 400 EVAL_TOO_LONG
+  saveExperiencedEvaluation: (id, items) => http.put(`/me/experienced/interviews/${id}/evaluation`, { items }),
   // 경력 면접 전: 그 면접의 질문을 나만 다시 만든다(신입 조 면접과 같다). { personaId(null 이면 페르소나 없이), reasons[REGEN_REASON], note } → 위와 같은 모양
   regenerateExperiencedQuestions: (id, body) => http.post(`/me/experienced/interviews/${id}/questions/regenerate`, body),
   resetExperiencedQuestions: (id) => http.post(`/me/experienced/interviews/${id}/questions/reset`), // 처음 질문으로. 위와 같은 모양

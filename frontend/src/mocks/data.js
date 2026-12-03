@@ -101,10 +101,19 @@ export const followUpDefault = (agent) => ({
   ban: agent.track === 'EXPERIENCED' ? '전 직장의 영업 비밀에 해당하는 내용은 묻지 않는다.' : '',
 })
 
-/** 리포트 작성의 기본값. 리포트 항목은 면접 종류와 구분에 따라 다르다 */
+/**
+ * 리포트 작성의 기본값. 리포트 항목은 면접 종류와 구분에 따라 다르다.
+ * 2026-12-03 사용자 결정: 리포트 항목에 글로벌인재포털의 평가 항목을 넣는다. 경력 면접위원은 면접 후 화면에서 이 항목마다 평가를 적는다.
+ * 견본은 경력 직무 면접만 사용자가 알려 준 항목(Job Description · 보유역량 FIT)이다. 경력 인성 면접의 글로벌인재포털 항목은 아직 받지 못해 예전 견본 그대로다.
+ */
 export function reportDefault(agent) {
   const exp = agent.track === 'EXPERIENCED'
-  const items = agent.interviewType === 'JOB'
+  const items = agent.interviewType === 'JOB' && exp
+    ? [
+        { name: 'Job Description', description: '공고의 직무 내용과 지원자의 경력 · 경험이 맞는가' },
+        { name: '보유역량 FIT', description: '업무 경험/성과, 전문지식' },
+      ]
+    : agent.interviewType === 'JOB'
     ? [
         { name: '직무 역량', description: '직무 지식과 경험을 구체적 사례로 설명하는가' },
         { name: '문제 해결', description: '문제의 원인을 파악하고 해결한 과정이 논리적인가' },

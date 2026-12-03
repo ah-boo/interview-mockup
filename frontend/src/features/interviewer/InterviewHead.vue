@@ -16,7 +16,7 @@ const router = useRouter()
 const STEPS = [
   { key: 'prep', no: 1, label: '면접 전', note: '사전 리포트 · 질문' },
   { key: 'room', no: 2, label: '면접 중', note: '면접 방' },
-  { key: 'review', no: 3, label: '면접 후', note: 'AI 리포트' },
+  { key: 'review', no: 3, label: '면접 후', note: 'AI 리포트 · 평가' }, // 2026-12-03: 면접 후에 평가 입력이 들어갔다,
 ]
 </script>
 

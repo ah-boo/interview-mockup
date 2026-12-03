@@ -20,6 +20,12 @@ export const APPLICANT_TYPE = {
 }
 
 // 견본 면접 종류의 처음 이름. 면접 종류는 유형마다 관리자가 더하고 이름을 고친다(2026-11-27 사용자 결정) — 화면은 서버가 준 이름(interviewTypeName · name)을 먼저 쓰고(kindName), 없을 때만 이 표를 쓴다
+// 신입 채용 시즌의 상태(2026-12-03 사용자 결정. 명세에 없는 제안 값). 마감하면 보기만 한다
+export const SEASON_STATUS = {
+  OPEN: { label: '진행 중', tone: 'brand' },
+  CLOSED: { label: '마감', tone: 'neutral' },
+}
+
 export const INTERVIEW_TYPE = {
   PERSONALITY: { label: '인성 면접' },
   JOB: { label: '직무 면접' },

@@ -35,7 +35,8 @@ import { md } from '@/lib/format.js'
 import { openFloatWindow } from '@/lib/floatWindow.js'
 import { APPLICANT_TYPE, agentLabel, kindName, labelOf } from '@/lib/labels.js'
 
-const props = defineProps({ kind: { type: String, required: true }, code: { type: String, required: true } })
+// season: 그 조의 채용 시즌 번호(2026-12-03. 주소 /interviewer/new-grad/groups/시즌/면접 종류/조). 진행 중인 시즌이 여럿일 수 있다
+const props = defineProps({ season: { type: String, required: true }, kind: { type: String, required: true }, code: { type: String, required: true } })
 const route = useRoute()
 const router = useRouter()
 const ui = useUi()
@@ -53,7 +54,7 @@ const interviewType = ref('PERSONALITY')
 // 이 브라우저 창에만 남긴다(sessionStorage. 2026-11-30 사용자 결정 "물었음이나 상태 체크가 필요해"): 새로 고치거나 목록에 다녀와도 남고, 창을 닫으면 사라진다.
 // 서버에는 저장하지 않는다(신입은 상태를 관리하지 않는다. 기록으로 남길지는 현업에 묻는다). 열쇠는 사번 · 조 · 면접일이다
 const asked = reactive({})
-const askedStore = () => `iv.asked.${auth.user?.employeeNo || ''}.${props.kind}.${props.code}.${group.value?.date || ''}`
+const askedStore = () => `iv.asked.${auth.user?.employeeNo || ''}.${props.season}.${props.kind}.${props.code}.${group.value?.date || ''}`
 function restoreAsked() {
   Object.keys(asked).forEach((k) => delete asked[k])
   try {
@@ -83,7 +84,7 @@ const index = computed(() => applicants.value.findIndex((a) => a.applicantNo ===
 const current = computed(() => applicants.value[index.value] || null)
 // 지금 지원자의 유형 이름(읽어 온 내용이 지금 지원자의 것일 때만)
 const typeBadge = computed(() => (detail.value?.applicant.applicantNo === currentNo.value ? labelOf(APPLICANT_TYPE, detail.value.applicant.applicantType) : ''))
-const pick = (no) => no !== currentNo.value && router.replace({ name: 'group-room', params: { kind: props.kind, code: props.code }, query: { applicant: no } })
+const pick = (no) => no !== currentNo.value && router.replace({ name: 'group-room', params: { season: props.season, kind: props.kind, code: props.code }, query: { applicant: no } })
 
 // 지원자를 빠르게 넘기면 응답이 뒤바뀌어 올 수 있다. 마지막에 부른 요청의 답만 쓰고, 넘길 때 앞 지원자의 내용을 먼저 비운다
 let detailSeq = 0
@@ -95,7 +96,7 @@ async function loadDetail() {
   detailError.value = false
   loadingDetail.value = true
   try {
-    const d = await myApi.newGradGroupApplicant(props.kind, props.code, no)
+    const d = await myApi.newGradGroupApplicant(props.season, props.kind, props.code, no)
     if (seq === detailSeq) detail.value = d
   } catch (e) {
     if (seq !== detailSeq) return
@@ -109,7 +110,7 @@ async function init() {
   group.value = null
   detail.value = null
   try {
-    group.value = await myApi.newGradGroup(props.kind, props.code)
+    group.value = await myApi.newGradGroup(props.season, props.kind, props.code)
     restoreAsked()
     await loadDetail()
     // 페르소나 목록은 다시 만들기 팝업에서만 쓴다. 못 읽어도 화면은 그대로 쓴다
@@ -122,7 +123,7 @@ async function init() {
 }
 onMounted(init)
 // 주소의 조가 바뀌면(같은 화면에서 다른 조로) 처음부터 다시 읽는다
-watch(() => `${props.kind}:${props.code}`, init)
+watch(() => `${props.season}:${props.kind}:${props.code}`, init)
 watch(currentNo, (no, old) => {
   if (group.value && no && no !== old) {
     // 질문 창이 떠 있으면 다른 지원자로 넘어갈 때 사전 리포트부터 보여 준다(리포트를 먼저 보고 질문을 본다. 2026-11-27 사용자 결정)
@@ -176,7 +177,7 @@ async function regenerate(payload) {
   const no = currentNo.value
   const oldKeys = askedKeys()
   try {
-    const d = await myApi.regenerateNewGradQuestions(props.kind, props.code, no, { interviewType: interviewType.value, ...payload })
+    const d = await myApi.regenerateNewGradQuestions(props.season, props.kind, props.code, no, { interviewType: interviewType.value, ...payload })
     regenOpen.value = false
     // 기다리는 동안 다른 지원자로 넘어갔으면 지금 화면을 덮지 않는다(그 지원자로 돌아가면 다시 만든 질문이 보인다)
     if (no !== currentNo.value) return
@@ -197,7 +198,7 @@ async function resetQuestions() {
   const no = currentNo.value
   const oldKeys = askedKeys()
   try {
-    const d = await myApi.resetNewGradQuestions(props.kind, props.code, no, interviewType.value)
+    const d = await myApi.resetNewGradQuestions(props.season, props.kind, props.code, no, interviewType.value)
     if (no !== currentNo.value) return
     detailSeq += 1
     detail.value = d

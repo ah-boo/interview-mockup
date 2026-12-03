@@ -5,6 +5,7 @@
 > - **PoC**: 개발팀 `interview-backend-v2` 커밋 `9426e52`(2026-11-30)의 `db/oracle/schema.sql`. 표 42개. JPA 엔티티에서 자동으로 만든 것이다.
 > - **새 설계**: 같은 폴더의 `db-design.md` · `db-schema-oracle.sql`. 표 48개.
 > - 이 문서는 다른 점만 적는다. 새 설계의 칸 하나하나의 뜻은 `db-design.md` 3절에 있다.
+> - 2026-12-03 고침: 신입 채용 시즌(`new_grad_recruitment`)을 더하고, 같은 날 만든 "신규 채용"의 삭제 표시를 뺐다(1절 16 · 17번, 2절의 `IV_RECRUITMENT`, `IV_CANDIDATE` · `IV_NG_GROUP` 의 짝, 4.9, 4.13). 표 수와 0절 · 4절의 셈은 위 기준(12/02) 그대로다.
 
 ## 0. 한눈에
 
@@ -44,8 +45,8 @@
 | 13 | JSON 칸 | 원본 · 프로필 · 사전 리포트 · 질문 · 평가 · 리포트 · 방 기록 등 10여 곳 | **사전 리포트 `content` · AI 리포트 `content` 두 곳만** |
 | 14 | 쉼표로 이은 목록 | `JOB_CODES`, `BLINDED_FIELDS`, `EXCLUDED_FIELDS`, `FIELD_KEYS`, `REASONS` | `regeneration_reasons`, `referenced_information` 둘만 |
 | 15 | 블라인드 칸 | 받은 뒤 버리고, 버린 칸 이름을 `BLINDED_FIELDS` 에 적는다 | 처음부터 읽지 않는다. 버린 칸 이름도 적지 않는다(정해진 칸이라서) |
-| 16 | 채용 시즌 | `IV_RECRUITMENT` 가 있고 지원자 · 면접이 `RECRUITMENT_ID` 를 가진다 | **나누지 않는다**(신입은 한 묶음) |
-| 17 | 지우기 | 규칙 없음 | 지난 것을 남기기로 정한 곳(사전 리포트 · 질문 묶음)만 남기고 나머지는 실제로 지운다. 권한은 만료되면 지운다(2026-12-02). 신입 기본사항과 신입 면접 일정 표 셋은 "신규 채용" 때 줄을 지우지 않고 삭제 유무 · 삭제일을 적는다(2026-12-03) |
+| 16 | 채용 시즌 | `IV_RECRUITMENT` 가 있고 지원자 · 면접이 `RECRUITMENT_ID` 를 가진다 | **신입만 채용 시즌(`new_grad_recruitment`)으로 나눈다**(2026-12-03 사용자 결정. 그 전에는 "나누지 않는다"). 신입 원본 · 일정 · 공통 지원자가 가리키고, 면접 · 질문은 공통 지원자를 거친다. 진행 중 · 마감(마지막 면접일 다음 날 자동 마감), 마감 30일 뒤 목록에서 숨김, 지우면 삭제 표시. 경력은 나누지 않는다 |
+| 17 | 지우기 | 규칙 없음 | 지난 것을 남기기로 정한 곳(사전 리포트 · 질문 묶음)만 남기고 나머지는 실제로 지운다. 권한은 만료되면 지운다(2026-12-02). 신입 채용 시즌만 지울 때 줄을 남기고 삭제 유무 · 삭제일을 적는다. 그 아래 줄은 그대로 두고 보이지 않는다(2026-12-03) |
 | 18 | 제약 이름 | `UK_IV_...`, `IX_IV_...`(30자 맞춤 약어) | `표_칸_unique`, `표_칸_index`(약어 없음. 19c는 128자) |
 | 19 | 스키마를 만드는 법 | 엔티티 → Hibernate가 `schema.sql` 생성, 앱은 `ddl-auto=validate` | 설계 문서 → `build-oracle-ddl.js` 가 스크립트 생성. **개발팀 엔티티를 이 스크립트에 맞춰 고쳐야 `validate` 가 통과한다** |
 | 20 | 시간대 | 업무 시간대(Asia/Seoul)의 값을 시간대 없이 저장(`database.md` 에 적힘) | 같은 방식으로 쓸 것이나 아직 설계 문서에 적지 않았다 |
@@ -55,7 +56,7 @@
 | PoC 표 | 새 표 | 판정 |
 |---|---|---|
 | `IV_USER_ACCOUNT` | `permission` · `permission_assignment` + 사내 `USER` | 나눠서 고침 |
-| `IV_RECRUITMENT` | - | 뺌 |
+| `IV_RECRUITMENT` | `new_grad_recruitment`(신입만) | 고침(2026-12-03. 그 전에는 뺌) |
 | `IV_JOB_POSTING` | - | 뺌 |
 | `IV_CANDIDATE` | `applicant` + 신입 원본 8표 + 경력 원본 6표 | 나눠서 고침 |
 | `IV_NG_FILE` | `new_grad_applicant_upload` + 신입 원본 8표 | 나눠서 고침 |
@@ -144,10 +145,11 @@ PoC에 근거가 전혀 없는 표는 `pre_interview_report_attachment`(사전 �
 | PoC | 새 설계 |
 |---|---|
 | 이름 · 직무 · 프로필 JSON · 블라인드 칸 목록을 가진다 | **원본 키만**(구분 + 접수번호/지원자ID + 유형). 이름 같은 정보는 원본 표에만 |
-| `RECRUITMENT_ID`(채용 시즌), `JOB_CODE` · `JOB_TITLE` | 없음 |
+| `RECRUITMENT_ID`(채용 시즌) | 신입만 `new_grad_recruitment_id`(경력은 NULL. 2026-12-03) |
+| `JOB_CODE` · `JOB_TITLE` | 없음 |
 | `APPLICANT_KIND`(유형, 모르면 NULL) | `applicant_type_id`(NOT NULL, 유형 표를 가리킨다). 경력유형을 모르면 줄을 만들지 않는다 |
 | `SOURCE_KIND` | 없음(`track` 으로 충분) |
-| 유니크 (`RECRUITMENT_ID`, `APPLICANT_NO`) | 유니크 (`track`, `applicant_number`) |
+| 유니크 (`RECRUITMENT_ID`, `APPLICANT_NO`) | 유니크 (`track`, `new_grad_recruitment_id`, `applicant_number`)(2026-12-03) |
 
 **올리기 오류 기록** `IV_UPLOAD_BATCH` · `IV_UPLOAD_ERROR`: 뺌. 파일 전체가 거절된 올리기는 아무것도 바뀌지 않으므로 남기지 않는다. 행마다의 오류도 저장하지 않는다.
 
@@ -238,8 +240,8 @@ PoC에 근거가 전혀 없는 표는 `pre_interview_report_attachment`(사전 �
 
 | PoC | 새 설계 |
 |---|---|
-| 조 코드 · 면접일(`DATE`)만 | 기본 키 `id`, 조 코드(지워지지 않은 조끼리 겹치지 않는다), `interview_at`(TIMESTAMP), `version`(함께 고치기 막기), 마지막으로 바꾼 올리기, 삭제 유무 · 삭제일(신규 채용. 2026-12-03) |
-| 지원자 · 면접위원의 조 배정은 `IV_NG_FILE` 의 일정 파일 JSON 안(`SCHEDULE_APPLICANT` · `SCHEDULE_INTERVIEWER`) | `new_grad_applicant_schedule`(지원자 → 조 · 순번 · 오전/오후), `new_grad_interviewer_schedule`(조 → 사번 · 녹스아이디). 둘 다 기본 키 `id`, 삭제 유무 · 삭제일을 가진다 |
+| 조 코드 · 면접일(`DATE`)만 | 기본 키 (채용 시즌, 면접 종류, 조 코드), `interview_at`(TIMESTAMP), `version`(함께 고치기 막기), 마지막으로 바꾼 올리기(2026-12-03에 채용 시즌 아래로 옮김) |
+| 지원자 · 면접위원의 조 배정은 `IV_NG_FILE` 의 일정 파일 JSON 안(`SCHEDULE_APPLICANT` · `SCHEDULE_INTERVIEWER`) | `new_grad_applicant_schedule`(지원자 → 조 · 순번 · 오전/오후), `new_grad_interviewer_schedule`(조 → 사번 · 녹스아이디). 둘 다 채용 시즌을 기본 키의 앞 칸으로 가진다(2026-12-03) |
 | 올린 기록 없음 | `new_grad_schedule_upload`(파일 올리기 · 조 고치기마다 한 줄. 올린 범위 칸은 두지 않는다 — 2026-12-03에 뺐다) |
 | 일정 파일 둘, 한 조가 모든 면접 종류를 맡음 | 면접 종류(인성 · 직무)마다 파일 둘, 모두 넷. 일정 표 넷에 `interview_kind_code`, 조는 (면접 종류, 조 코드)로 가린다(2026-12-03 사용자 결정) |
 
@@ -461,7 +463,7 @@ PoC는 모든 표가 번호 `ID` 를 기본 키로 쓰고, 진짜 키는 유니�
 | 받은 키(접수번호 · 지원자ID [+ 순번]) | 신입 원본 8표, 경력 원본 6표, 신입 지원자 일정 |
 | 부모의 번호(1 : 1) | 질문 준비 · 꼬리 질문 추천 · 리포트 작성(면접 종류), AI 리포트(면접) |
 | 이어 주는 두 키 | 면접 × 면접위원, 신입 면접위원 일정, 경력 일정 × 면접위원, 채택, 메모, 메일 |
-| 받은 코드 | 평가위원조(조 코드) |
+| 받은 코드 | 평가위원조(채용 시즌 + 면접 종류 + 조 코드) |
 
 ### 4.10 I. 지난 것을 다루는 방식
 
@@ -495,7 +497,7 @@ PoC는 모든 표가 번호 `ID` 를 기본 키로 쓰고, 진짜 키는 유니�
 
 | 축 | PoC | 새 설계 |
 |---|---|---|
-| 채용 시즌 | `IV_RECRUITMENT`, 지원자 · 면접 · 올리기가 `RECRUITMENT_ID` 로 나뉨 | 나누지 않는다 |
+| ~~채용 시즌~~ | `IV_RECRUITMENT`, 지원자 · 면접 · 올리기가 `RECRUITMENT_ID` 로 나뉨 | 2026-12-03부터 신입은 다시 채용 시즌으로 나눈다(1절 16번). 경력만 나누지 않는다 |
 | 직무 | `IV_JOB_POSTING`(JD), 지원자 · 사용자 · 질문 은행의 `JOB_CODE` | 없다 |
 | 면접 종류 고정 값 | `INTERVIEW_TYPE` JOB · PERSONALITY 둘 | 면접 종류 표(관리자가 더하고 뺀다) |
 | 평가 | 평가 항목 · 면접위원 평가 · AI 평가 | 없다(4차 미팅 D6) |

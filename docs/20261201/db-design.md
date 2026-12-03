@@ -21,7 +21,8 @@
 > - **(임시)** 라고 적은 것은 확인을 받기 전에 권장안으로 넣은 것이다. 확인되면 표시를 뗀다.
 > - **고친 일시 · 고친 사람**(`updated_at` · `updated_by`)은 화면에서 줄을 고치는 표에만 둔다. 지우고 다시 넣는 표(지원자 원본 등)와 고치지 않는 표에는 두지 않는다(2026-12-02 사용자가 권장안대로 정함).
 > - **코드 값**(상태 · 구분처럼 정해진 값)은 `VARCHAR2` 영문 코드로 저장한다. 한국어 이름 · 순서 · 배지 색은 **공통 코드 표 둘**(`common_code_group` · `common_code`, 3.59 · 3.60)에 둔다(2026-12-03 사용자 결정. 2026-12-02의 "공통 코드 표를 두지 않는다"를 바꿨다). 관리자가 화면에서 코드 그룹을 더하고, 어느 그룹에나 코드를 더한다(2026-12-03 사용자 결정). 프로그램이 값을 보고 동작하는 칸은 허용 값을 지금처럼 `CHECK (칸 IN (...))` 로도 막는다(2026-12-03 사용자가 권장안대로 정함. 그런 그룹에 화면에서 더한 코드는 프로그램과 제약을 함께 고쳐야 쓰인다 **(임시)**). 관리자가 늘리는 목록 가운데 딸린 설정이 있는 것(유형 · 면접 종류 · 페르소나)은 코드가 아니라 표다.
-> - **지우기**: 지난 것을 남기기로 정한 곳(사전 리포트 · 질문 묶음의 "지금 쓰는지", 권한의 만료일로 거두기, 공통 코드의 사용 여부)만 남기고, 나머지는 줄을 실제로 지운다. "지움 표시" 칸을 따로 두지 않는다(2026-12-02 사용자가 권장안대로 정함). **다만 신입 기본사항(`new_grad_applicant`)과 신입 면접 일정 표 셋(`new_grad_interviewer_group` · `new_grad_applicant_schedule` · `new_grad_interviewer_schedule`)에는 삭제 유무 · 삭제일 칸을 둔다**(2026-12-03 사용자 결정. 신입 화면의 "신규 채용". 3.4 · 3.5 · 3.32 ~ 3.34).
+> - **지우기**: 지난 것을 남기기로 정한 곳(사전 리포트 · 질문 묶음의 "지금 쓰는지", 권한의 만료일로 거두기, 공통 코드의 사용 여부)만 남기고, 나머지는 줄을 실제로 지운다. "지움 표시" 칸을 따로 두지 않는다(2026-12-02 사용자가 권장안대로 정함). **다만 신입 채용 시즌(`new_grad_recruitment`)에는 삭제 유무 · 삭제일 칸을 둔다**(2026-12-03 사용자 결정). 시즌을 지우면 시즌 한 줄에만 표시하고, 그 아래 신입 지원자 · 일정 · 질문의 줄은 그대로 두되 어디에도 보이지 않는다(3.2a).
+> - **신입은 채용 시즌 아래에 있다**(2026-12-03 사용자 결정): 신입 지원자 정보 여덟 표 · 지원자 파일을 올린 기록 · 신입 면접 일정 표 넷은 `recruitment_id` 로 채용 시즌(3.2a)을 가리키고, 공통 지원자(3.24)는 신입이면 `new_grad_recruitment_id` 를 가진다. 같은 접수번호가 다른 채용 시즌에 있을 수 있다. 경력은 채용 시즌이 없다.
 > - **설계 순서**: 다른 표가 많이 가리키는 표부터 한다. 에이전트 설정 → 페르소나 → 지원자와 면접 → 사전 리포트 · 질문 → 신입 일정 → 경력 지원자 · 첨부파일 → 경력 일정(2026-12-02 사용자가 권장안대로 정함).
 
 ## 1. ERD
@@ -73,10 +74,19 @@ erDiagram
 
 ### 1.2 신입 지원자 정보 등록
 
-관리자가 올린 엑셀 파일 8개(정보 하나 = 파일 하나)를 받은 구조대로 줄 단위로 저장한다. 줄마다 어느 파일에서 왔는지(`upload_id`)를 남긴다. 기본사항과 나머지 일곱 표는 접수번호(`applicant_number`) 글자로 이어지고, 외래 키는 걸지 않는다(점선). 나머지 일곱 표는 기본사항보다 먼저 올라올 수 있어 기본사항이 없을 수도 있다. 그림에는 키 칸만 보이고, 칸 전체는 3절에 있다.
+관리자가 올린 엑셀 파일 8개(정보 하나 = 파일 하나)를 받은 구조대로 줄 단위로 저장한다. 모든 줄은 채용 시즌 하나에 속하고(`recruitment_id`, 2026-12-03), 줄마다 어느 파일에서 왔는지(`upload_id`)를 남긴다. 기본사항과 나머지 일곱 표는 (채용 시즌, 접수번호(`applicant_number`))로 이어지고, 외래 키는 걸지 않는다(점선). 나머지 일곱 표는 기본사항보다 먼저 올라올 수 있어 기본사항이 없을 수도 있다. 그림에는 키 칸만 보이고, 칸 전체는 3절에 있다.
 
 ```mermaid
 erDiagram
+    new_grad_recruitment ||--o{ new_grad_applicant_upload : "recruitment_id"
+    new_grad_recruitment ||--o{ new_grad_applicant : "recruitment_id"
+    new_grad_recruitment ||--o{ new_grad_applicant_education : "recruitment_id"
+    new_grad_recruitment ||--o{ new_grad_applicant_course : "recruitment_id"
+    new_grad_recruitment ||--o{ new_grad_applicant_certificate : "recruitment_id"
+    new_grad_recruitment ||--o{ new_grad_applicant_award : "recruitment_id"
+    new_grad_recruitment ||--o{ new_grad_applicant_activity : "recruitment_id"
+    new_grad_recruitment ||--o{ new_grad_applicant_career : "recruitment_id"
+    new_grad_recruitment ||--o{ new_grad_applicant_essay : "recruitment_id"
     new_grad_applicant_upload ||--o{ new_grad_applicant : "upload_id"
     new_grad_applicant_upload ||--o{ new_grad_applicant_education : "upload_id"
     new_grad_applicant_upload ||--o{ new_grad_applicant_course : "upload_id"
@@ -85,60 +95,76 @@ erDiagram
     new_grad_applicant_upload ||--o{ new_grad_applicant_activity : "upload_id"
     new_grad_applicant_upload ||--o{ new_grad_applicant_career : "upload_id"
     new_grad_applicant_upload ||--o{ new_grad_applicant_essay : "upload_id"
-    new_grad_applicant |o..o{ new_grad_applicant_education : "applicant_number"
-    new_grad_applicant |o..o{ new_grad_applicant_course : "applicant_number"
-    new_grad_applicant |o..o{ new_grad_applicant_certificate : "applicant_number"
-    new_grad_applicant |o..o{ new_grad_applicant_award : "applicant_number"
-    new_grad_applicant |o..o{ new_grad_applicant_activity : "applicant_number"
-    new_grad_applicant |o..o{ new_grad_applicant_career : "applicant_number"
-    new_grad_applicant |o..o| new_grad_applicant_essay : "applicant_number"
+    new_grad_applicant |o..o{ new_grad_applicant_education : "recruitment_id + applicant_number"
+    new_grad_applicant |o..o{ new_grad_applicant_course : "recruitment_id + applicant_number"
+    new_grad_applicant |o..o{ new_grad_applicant_certificate : "recruitment_id + applicant_number"
+    new_grad_applicant |o..o{ new_grad_applicant_award : "recruitment_id + applicant_number"
+    new_grad_applicant |o..o{ new_grad_applicant_activity : "recruitment_id + applicant_number"
+    new_grad_applicant |o..o{ new_grad_applicant_career : "recruitment_id + applicant_number"
+    new_grad_applicant |o..o| new_grad_applicant_essay : "recruitment_id + applicant_number"
 
+    new_grad_recruitment {
+        NUMBER id PK
+        VARCHAR2 recruitment_name
+        NUMBER recruitment_year
+        VARCHAR2 recruitment_half
+        VARCHAR2 status
+        VARCHAR2 is_deleted
+        VARCHAR2 deleted_date
+    }
     new_grad_applicant_upload {
         NUMBER id PK
+        NUMBER recruitment_id FK
         VARCHAR2 information_kind
         VARCHAR2 file_name
         TIMESTAMP created_at
         VARCHAR2 created_by
     }
     new_grad_applicant {
+        NUMBER recruitment_id PK, FK
         VARCHAR2 applicant_number PK
         NUMBER upload_id FK
         VARCHAR2 name
         VARCHAR2 applicant_type
-        VARCHAR2 is_deleted
-        VARCHAR2 deleted_date
     }
     new_grad_applicant_education {
+        NUMBER recruitment_id PK, FK
         VARCHAR2 applicant_number PK
         NUMBER sequence_number PK
         NUMBER upload_id FK
     }
     new_grad_applicant_course {
+        NUMBER recruitment_id PK, FK
         VARCHAR2 applicant_number PK
         NUMBER sequence_number PK
         NUMBER upload_id FK
     }
     new_grad_applicant_certificate {
+        NUMBER recruitment_id PK, FK
         VARCHAR2 applicant_number PK
         NUMBER sequence_number PK
         NUMBER upload_id FK
     }
     new_grad_applicant_award {
+        NUMBER recruitment_id PK, FK
         VARCHAR2 applicant_number PK
         NUMBER sequence_number PK
         NUMBER upload_id FK
     }
     new_grad_applicant_activity {
+        NUMBER recruitment_id PK, FK
         VARCHAR2 applicant_number PK
         NUMBER sequence_number PK
         NUMBER upload_id FK
     }
     new_grad_applicant_career {
+        NUMBER recruitment_id PK, FK
         VARCHAR2 applicant_number PK
         NUMBER sequence_number PK
         NUMBER upload_id FK
     }
     new_grad_applicant_essay {
+        NUMBER recruitment_id PK, FK
         VARCHAR2 applicant_number PK
         NUMBER upload_id FK
     }
@@ -207,12 +233,13 @@ erDiagram
 
 ### 1.4 지원자와 면접 · 사전 리포트 · 질문
 
-지원자를 올리거나 가져오면 공통 지원자 한 줄과 그 유형의 면접 종류마다 면접 한 줄을 만든다. 사전 리포트는 지원자마다, 질문 묶음은 면접 × 만든 쪽(기본 / 면접위원)마다 만들고, 다시 만들면 지난 것을 남긴다. 기본 묶음을 만들 때 질문 유형마다 대상 조건에 해당하는지 판단한 결과를 남긴다. 신입 · 경력 원본과는 (구분, 원본 키) 글자로 잇는다(점선). 신입은 기본사항을 올리면 늘 공통 지원자를 만들고(1 : 1), 경력은 경력유형을 모르면 만들지 않는다(1 : 0..1).
+지원자를 올리거나 가져오면 공통 지원자 한 줄과 그 유형의 면접 종류마다 면접 한 줄을 만든다. 사전 리포트는 지원자마다, 질문 묶음은 면접 × 만든 쪽(기본 / 면접위원)마다 만들고, 다시 만들면 지난 것을 남긴다. 기본 묶음을 만들 때 질문 유형마다 대상 조건에 해당하는지 판단한 결과를 남긴다. 신입 · 경력 원본과는 (구분, 원본 키) 글자로 잇는다(점선). 신입은 채용 시즌도 함께 본다: 공통 지원자의 (`new_grad_recruitment_id`, `applicant_number`) = 신입 기본사항의 (`recruitment_id`, `applicant_number`)(2026-12-03). 신입은 기본사항을 올리면 늘 공통 지원자를 만들고(1 : 1), 경력은 경력유형을 모르면 만들지 않는다(1 : 0..1).
 
 ```mermaid
 erDiagram
     applicant_type ||--o{ applicant : "applicant_type_id"
-    new_grad_applicant ||..|| applicant : "applicant_number"
+    new_grad_recruitment |o--o{ applicant : "new_grad_recruitment_id"
+    new_grad_applicant ||..|| applicant : "new_grad_recruitment_id + applicant_number"
     experienced_applicant ||..o| applicant : "applicant_number"
     applicant ||--o{ interview : "applicant_id"
     interview_kind ||--o{ interview : "interview_kind_id"
@@ -230,6 +257,7 @@ erDiagram
     applicant {
         NUMBER id PK
         VARCHAR2 track
+        NUMBER new_grad_recruitment_id FK
         VARCHAR2 applicant_number
         NUMBER applicant_type_id FK
     }
@@ -276,55 +304,59 @@ erDiagram
 
 ### 1.5 신입 면접 일정
 
-일정 파일 두 개(지원자 일정 · 면접위원 일정)와 화면의 조 고치기가 지금 일정만 저장하고, 할 때마다 기록을 한 줄 남긴다. 일정이 바뀌면 면접의 면접일과 면접 × 면접위원(신입 · 경력 공통)을 맞춘다.
+일정 파일 두 개(지원자 일정 · 면접위원 일정)와 화면의 조 고치기가 지금 일정만 저장하고, 할 때마다 기록을 한 줄 남긴다. 일정이 바뀌면 면접의 면접일과 면접 × 면접위원(신입 · 경력 공통)을 맞춘다. 일정 표 넷은 채용 시즌(`recruitment_id`) 아래에 있고, 조는 (채용 시즌, 면접 종류, 조 코드)로 가린다(2026-12-03). 다른 채용 시즌은 같은 조 코드를 다시 쓴다.
 
 ```mermaid
 erDiagram
+    new_grad_recruitment ||--o{ new_grad_schedule_upload : "recruitment_id"
+    new_grad_recruitment ||--o{ new_grad_interviewer_group : "recruitment_id"
+    new_grad_recruitment ||--o{ new_grad_applicant_schedule : "recruitment_id"
+    new_grad_recruitment ||--o{ new_grad_interviewer_schedule : "recruitment_id"
     new_grad_schedule_upload ||--o{ new_grad_interviewer_group : "upload_id"
     new_grad_schedule_upload ||--o{ new_grad_applicant_schedule : "upload_id"
     new_grad_schedule_upload ||--o{ new_grad_interviewer_schedule : "upload_id"
-    new_grad_interviewer_group ||..o{ new_grad_applicant_schedule : "interview_kind_code + group_code"
-    new_grad_interviewer_group ||..o{ new_grad_interviewer_schedule : "interview_kind_code + group_code"
-    new_grad_applicant |o..o| new_grad_applicant_schedule : "applicant_number"
+    new_grad_interviewer_group ||..o{ new_grad_applicant_schedule : "recruitment_id + interview_kind_code + group_code"
+    new_grad_interviewer_group ||..o{ new_grad_interviewer_schedule : "recruitment_id + interview_kind_code + group_code"
+    new_grad_applicant |o..o| new_grad_applicant_schedule : "recruitment_id + applicant_number"
     USER ||..o{ new_grad_interviewer_schedule : "employee_number"
     interview ||--o{ interview_interviewer : "interview_id"
     USER ||..o{ interview_interviewer : "employee_number"
 
+    new_grad_recruitment {
+        NUMBER id PK
+        VARCHAR2 status
+        VARCHAR2 is_deleted
+    }
     new_grad_schedule_upload {
         NUMBER id PK
+        NUMBER recruitment_id FK
         VARCHAR2 interview_kind_code
         VARCHAR2 change_kind
         VARCHAR2 file_name
         VARCHAR2 group_code
     }
     new_grad_interviewer_group {
-        NUMBER id PK
+        NUMBER recruitment_id PK, FK
+        VARCHAR2 interview_kind_code PK
+        VARCHAR2 group_code PK
         NUMBER upload_id FK
-        VARCHAR2 interview_kind_code
-        VARCHAR2 group_code
         TIMESTAMP interview_at
         NUMBER version
-        VARCHAR2 is_deleted
-        VARCHAR2 deleted_date
     }
     new_grad_applicant_schedule {
-        NUMBER id PK
+        NUMBER recruitment_id PK, FK
+        VARCHAR2 interview_kind_code PK
+        VARCHAR2 applicant_number PK
         NUMBER upload_id FK
-        VARCHAR2 interview_kind_code
-        VARCHAR2 applicant_number
         VARCHAR2 group_code
         NUMBER interview_order
-        VARCHAR2 is_deleted
-        VARCHAR2 deleted_date
     }
     new_grad_interviewer_schedule {
-        NUMBER id PK
+        NUMBER recruitment_id PK, FK
+        VARCHAR2 interview_kind_code PK
+        VARCHAR2 group_code PK
+        VARCHAR2 employee_number PK
         NUMBER upload_id FK
-        VARCHAR2 interview_kind_code
-        VARCHAR2 group_code
-        VARCHAR2 employee_number
-        VARCHAR2 is_deleted
-        VARCHAR2 deleted_date
     }
     interview_interviewer {
         NUMBER interview_id PK, FK
@@ -527,15 +559,16 @@ erDiagram
 |---|---|---|
 | `permission` | 권한의 종류(관리자 · 면접위원) | - |
 | `permission_assignment` | 권한을 개인 또는 부서에 연결한 것. 받은 곳 · 기간을 함께 둔다 | `permission`, 사내 유저 표, 사내 부서 표 |
-| `new_grad_applicant_upload` | 신입 지원자 파일을 올린 기록(올릴 때마다 한 줄) | - |
-| `new_grad_applicant` | 신입 기본사항(지원자당 1줄) | `new_grad_applicant_upload` |
-| `new_grad_applicant_education` | 신입 학력사항 | `new_grad_applicant_upload`, `new_grad_applicant`(접수번호) |
-| `new_grad_applicant_course` | 신입 입력과목(수강과목) | `new_grad_applicant_upload`, `new_grad_applicant`(접수번호) |
-| `new_grad_applicant_certificate` | 신입 어학및자격사항 | `new_grad_applicant_upload`, `new_grad_applicant`(접수번호) |
-| `new_grad_applicant_award` | 신입 수상경력 | `new_grad_applicant_upload`, `new_grad_applicant`(접수번호) |
-| `new_grad_applicant_activity` | 신입 대내외활동 | `new_grad_applicant_upload`, `new_grad_applicant`(접수번호) |
-| `new_grad_applicant_career` | 신입 경력사항 | `new_grad_applicant_upload`, `new_grad_applicant`(접수번호) |
-| `new_grad_applicant_essay` | 신입 에세이(지원자당 1줄) | `new_grad_applicant_upload`, `new_grad_applicant`(접수번호) |
+| `new_grad_recruitment` | 신입 채용 시즌(채용 한 번. 진행 중 · 마감, 지우면 삭제 표시) | - |
+| `new_grad_applicant_upload` | 신입 지원자 파일을 올린 기록(올릴 때마다 한 줄) | `new_grad_recruitment` |
+| `new_grad_applicant` | 신입 기본사항(채용 시즌마다 지원자당 1줄) | `new_grad_recruitment`, `new_grad_applicant_upload` |
+| `new_grad_applicant_education` | 신입 학력사항 | `new_grad_recruitment`, `new_grad_applicant_upload`, `new_grad_applicant`(접수번호) |
+| `new_grad_applicant_course` | 신입 입력과목(수강과목) | `new_grad_recruitment`, `new_grad_applicant_upload`, `new_grad_applicant`(접수번호) |
+| `new_grad_applicant_certificate` | 신입 어학및자격사항 | `new_grad_recruitment`, `new_grad_applicant_upload`, `new_grad_applicant`(접수번호) |
+| `new_grad_applicant_award` | 신입 수상경력 | `new_grad_recruitment`, `new_grad_applicant_upload`, `new_grad_applicant`(접수번호) |
+| `new_grad_applicant_activity` | 신입 대내외활동 | `new_grad_recruitment`, `new_grad_applicant_upload`, `new_grad_applicant`(접수번호) |
+| `new_grad_applicant_career` | 신입 경력사항 | `new_grad_recruitment`, `new_grad_applicant_upload`, `new_grad_applicant`(접수번호) |
+| `new_grad_applicant_essay` | 신입 에세이(지원자당 1줄) | `new_grad_recruitment`, `new_grad_applicant_upload`, `new_grad_applicant`(접수번호) |
 | `applicant_type` | 유형(구분별. 신입 공채 · 경력 신입박사 등) | - |
 | `interview_kind` | 면접 종류(유형마다, 하나 = 에이전트 하나) | `applicant_type` |
 | `question_generation_setting` | 질문 준비(면접 종류마다 1줄) | `interview_kind`, `persona` |
@@ -544,16 +577,16 @@ erDiagram
 | `report_setting` | 리포트 작성(면접 종류마다 1줄) | `interview_kind` |
 | `report_item` | 리포트 항목(리포트 작성마다 여러 개) | `report_setting` |
 | `persona` | 페르소나(모든 면접 종류가 같이 쓴다) | - |
-| `applicant` | 공통 지원자(신입 · 경력, 지원자당 1줄) | `applicant_type`, 신입 · 경력 원본(원본 키) |
+| `applicant` | 공통 지원자(신입 · 경력, 지원자당 1줄. 신입은 채용 시즌마다) | `applicant_type`, `new_grad_recruitment`(신입만), 신입 · 경력 원본(원본 키) |
 | `interview` | 면접(지원자 × 면접 종류) | `applicant`, `interview_kind` |
 | `pre_interview_report` | 사전 리포트(지원자마다, 다시 만들면 한 줄 더) | `applicant` |
 | `interview_question_set` | 질문 묶음(기본 / 면접위원, 다시 만들면 한 줄 더) | `interview`, `persona`, `pre_interview_report`, 사내 유저 표 |
 | `interview_question` | 면접 질문(예상 꼬리 질문 포함) | `interview_question_set`, `interview_question`, `question_type` |
 | `question_type_judgment` | 질문 유형 판단 결과(기본 묶음 × 질문 유형) | `interview_question_set`, `question_type` |
-| `new_grad_schedule_upload` | 신입 일정을 올리거나 고친 기록 | - |
-| `new_grad_interviewer_group` | 평가위원조(면접 종류 · 조 코드 · 면접일. 면접 종류마다 조가 따로) | `new_grad_schedule_upload` |
-| `new_grad_applicant_schedule` | 신입 지원자 일정(조 · 순번) | `new_grad_schedule_upload`, 평가위원조(조 코드), 신입 기본사항(접수번호) |
-| `new_grad_interviewer_schedule` | 신입 면접위원 일정(조 · 사번) | `new_grad_schedule_upload`, 평가위원조(조 코드), 사내 유저 표 |
+| `new_grad_schedule_upload` | 신입 일정을 올리거나 고친 기록 | `new_grad_recruitment` |
+| `new_grad_interviewer_group` | 평가위원조(면접 종류 · 조 코드 · 면접일. 면접 종류마다 조가 따로) | `new_grad_recruitment`, `new_grad_schedule_upload` |
+| `new_grad_applicant_schedule` | 신입 지원자 일정(조 · 순번) | `new_grad_recruitment`, `new_grad_schedule_upload`, 평가위원조(조 코드), 신입 기본사항(접수번호) |
+| `new_grad_interviewer_schedule` | 신입 면접위원 일정(조 · 사번) | `new_grad_recruitment`, `new_grad_schedule_upload`, 평가위원조(조 코드), 사내 유저 표 |
 | `interview_interviewer` | 면접 × 면접위원(신입 · 경력 공통) | `interview`, 사내 유저 표 |
 | `experienced_applicant_import` | 경력 지원자 정보를 가져온 기록 | - |
 | `experienced_applicant` | 경력 기본사항(지원자당 1줄, 지문) | - |
@@ -653,6 +686,7 @@ erDiagram
    - 일정을 받을 때마다 일정에 든 사람의 줄을 받은 곳별로 만들거나 `end_at` 을 다시 계산한다.
    - 신입 줄과 경력 줄이 따로 있으므로, 둘 가운데 늦은 만료일까지 쓸 수 있다.
    - 일정에서 빠진 사람의 줄은 그대로 둔다.
+   - 신입 일정은 진행 중이고 지우지 않은 채용 시즌의 것만 센다. 마감하거나 지운 시즌의 일정으로 이미 받은 권한은 거두지 않는다(2026-12-03. 3.2a의 11번).
    - "+3일"은 설정 값으로 둔다(PoC `app.grant.days`).
 4. **권한 상태는 저장하지 않는다.** 사용 중 · 곧 만료(3일 안) · 회수됨 · 없음은 지금 시각과 `end_at` 으로 계산한다(PoC와 같음).
 5. **로그인**: 관리자 권한이 없고 면접위원 줄이 모두 만료됐으면 `GRANT_EXPIRED`, 면접위원 줄이 하나도 없으면 `GRANT_NONE` 으로 막는다(PoC와 같음).
@@ -671,13 +705,62 @@ PoC와 다른 점:
 - PoC의 담당 직무 코드(`JOB_CODES`)는 가져오지 않았다.
 - PoC는 예 · 아니오 값을 숫자 1 · 0(`NUMBER(1)`)으로 저장한다. 여기서는 `Y` · `N` 글자로 저장한다.
 
+### 3.2a `new_grad_recruitment` — 채용 시즌
+
+신입 채용 한 번이다(사용자는 "채용 마스터"라고 불렀다). 신입의 지원자 · 면접 일정은 모두 채용 시즌 아래에 있다(2026-12-03 사용자 결정 "삭제 관리를 위해 채용 마스터를 만들고 하위에 지원자 면접위원을 매칭하는 방식"). 관리자 화면에서 신입 메뉴를 누르면 채용 시즌 목록이 보이고, 한 줄을 누르면 그 시즌의 지원자 · 질문 · 면접 일정 화면으로 간다. 경력은 채용 시즌이 없다(채용 시스템에서 가져온다. 2026-12-03 사용자가 권장안대로 정함).
+
+절 번호: 신입 표들이 이 표를 가리키므로 신입 표보다 앞에 둔다. 다른 문서(`docs/dev-reference-v2.md` 등)가 3.3 뒤의 절 번호를 가리키고 있어, 번호를 밀지 않고 "3.2a"로 붙였다 **(임시)**.
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다. 신입 표들이 `recruitment_id` 로 가리킨다 |
+| `recruitment_name` | VARCHAR2(60 CHAR) | N | 채용 시즌 이름(예 "2026년 하반기 신입 채용"). 화면이 연도 · 반기로 이름을 제안하고 관리자가 고칠 수 있다. 지우지 않은 시즌끼리 겹치지 않는다 |
+| `recruitment_year` | NUMBER(4) | N | 연도(2000 ~ 2100) |
+| `recruitment_half` | VARCHAR2(2 CHAR) | N | 반기. `H1`(상반기) · `H2`(하반기) |
+| `status` | VARCHAR2(20 CHAR) | N | 상태. `OPEN`(진행 중) · `CLOSED`(마감). 만들 때 `OPEN` |
+| `closed_at` | TIMESTAMP | Y | 마감한 때. 자동 마감은 마지막 면접일의 다음 날 00:00, 관리자가 마감하면 누른 때. 진행 중이면 NULL |
+| `closed_by` | VARCHAR2(30 CHAR) | Y | 마감한 관리자의 사번. 자동 마감이면 NULL. 진행 중이면 NULL |
+| `is_deleted` | VARCHAR2(1 CHAR) | N | 삭제 유무. `Y` = 지운 시즌, `N` = 지금 시즌. 만들 때 `N` 으로 넣는다 |
+| `deleted_date` | VARCHAR2(8 CHAR) | Y | 삭제일. `'YYYYMMDD'` 여덟 자리(예 `'20261203'`). 삭제 유무가 `N` 이면 NULL |
+| `deleted_by` | VARCHAR2(30 CHAR) | Y | 지운 관리자의 사번. 삭제 유무가 `N` 이면 NULL **(임시)** |
+| `created_at` | TIMESTAMP | N | 등록일. 만든 때 |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 만든 관리자의 사번 |
+| `updated_at` | TIMESTAMP | Y | 마지막으로 고친 때. 아래 "고친 일시"의 일들 |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 마지막으로 고친 관리자의 사번 |
+
+- 제약: 기본 키 `id`, `CHECK (recruitment_year BETWEEN 2000 AND 2100)`, `CHECK (recruitment_half IN ('H1', 'H2'))`, `CHECK (status IN ('OPEN', 'CLOSED'))`, `CHECK (is_deleted IN ('Y', 'N'))`.
+  - **상태와 마감 칸**: `CHECK ((status = 'OPEN' AND closed_at IS NULL AND closed_by IS NULL) OR (status = 'CLOSED' AND closed_at IS NOT NULL))`. 마감한 사람은 자동 마감이면 NULL이라 막지 않는다.
+  - **삭제 유무와 삭제 칸**: `CHECK ((is_deleted = 'N' AND deleted_date IS NULL AND deleted_by IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$') AND deleted_by IS NOT NULL))`
+  - **지우지 않은 시즌끼리 이름이 겹치지 않는다**: 함수 유니크 인덱스 `new_grad_recruitment_recruitment_name_unique` `(CASE WHEN is_deleted = 'N' THEN recruitment_name END)`. 지운 시즌과는 같은 이름을 다시 쓸 수 있다.
+- 찾기용 인덱스: (`status`, `closed_at`). 자동 마감 작업이 진행 중인 시즌을 고르고, 목록이 마감한 지 30일이 지난 시즌을 거를 때 쓴다 **(임시. 줄이 한 해에 몇 줄뿐이라 없어도 된다)**.
+- 코드 값: 반기와 상태는 공통 코드(3.59 · 3.60)의 그룹 `RECRUITMENT_HALF`(상반기 · 하반기) · `RECRUITMENT_STATUS`(진행 중 · 마감)에 이름을 둔다 **(임시: 그룹 코드)**. 프로그램이 값을 보고 동작하는 칸이라 `CHECK` 로도 막는다(머리의 규칙).
+- **삭제 유무 · 삭제일**: 같은 날 앞서 만든 "신규 채용"(3.4)의 형식(`'YYYYMMDD'` 글자)을 그대로 쓴다(2026-12-03 사용자 결정). "날짜만 필요한 값도 `TIMESTAMP`"라는 규칙(`db-rules.md` 0절 4번)의 예외다. 지운 사람(`deleted_by`)은 "신규 채용"에 없던 칸으로, 지운 시즌을 나중에 찾을 때를 위해 더했다 **(임시)**.
+- **고친 일시 · 고친 사람**: 관리자의 마감 · 다시 열기 · 지우기 때 고친다. **자동 마감 때도 고친다**: 고친 일시 = 마감 일시(마지막 면접일 다음 날 0시), 고친 사람 = NULL(화면의 "수정" 열에 "자동 마감"으로 보인다. 2026-12-03 목업과 맞춤). 그리고 **그 시즌의 데이터가 바뀔 때도 고친다**: 지원자 파일 · 일정 파일 올리기, 조 고치기, 질문 다시 만들기(전체 · 고른 질문). 시즌 목록의 "수정" 열(마지막으로 고친 때 · 사람)이 이 두 칸이기 때문이다 **(임시)**. 만들 때는 NULL이고, 목록은 NULL이면 등록일 · 등록자를 보인다 **(임시)**. 자동 마감 · 저녁 자동 생성처럼 사람이 하지 않은 일은 고치지 않는다 **(임시)**(`db-rules.md` 13절 40번).
+- 목록에 보이는 수(지원자 수 · 유형 · 조 수 · 면접위원 수 · 첫 면접일 · 마지막 면접일 · 면접이 남은 지원자 수)는 저장하지 않고 읽을 때 그 시즌의 표에서 센다. **마지막 면접일**은 그 시즌의 평가위원조(3.32, 인성 · 직무를 합쳐서)의 `interview_at` 가운데 가장 늦은 날이다. 조가 없으면 마지막 면접일도 없다.
+
+규칙(2026-12-03. 2 · 3 · 6 · 7 · 8 · 10번의 진행 중 여럿 · 시즌 아래 · 마감 · 지우기 · 면접위원 화면 · 경력은 사용자가 권장안대로 정했다. 5번의 자동 마감과 9번의 30일 숨김은 같은 날 사용자 결정 "마지막 면접일 기준 다음날 마감으로 상태값이 변하고 마감 후 30일이 지나면 목록에서 보이지 않도록"):
+
+1. **만들기**: 관리자가 이름 · 연도 · 반기를 적는다. 화면은 연도 · 반기로 "2026년 하반기 신입 채용" 같은 이름을 제안하고, 관리자가 고칠 수 있다. 상태는 `OPEN` 으로 들어간다. 이름이 비면 400 `SEASON_NAME_REQUIRED`, 60자를 넘으면 400 `SEASON_NAME_TOO_LONG`, 연도가 2000 ~ 2100 밖이면 400 `SEASON_YEAR_INVALID`, 반기가 `H1` · `H2` 가 아니면 400 `SEASON_HALF_INVALID`, 지우지 않은 시즌과 이름이 겹치면 409 `SEASON_NAME_TAKEN`. 만든 뒤에 이름 · 연도 · 반기를 고치는 기능은 없다.
+2. **진행 중인 시즌은 여럿일 수 있다.** 예: 하반기 공채와 인턴 채용을 함께 진행한다. 같은 연도 · 반기의 시즌도 여럿일 수 있다(이름만 달라야 한다).
+3. **신입 데이터는 모두 시즌 아래에 있다.** 신입 지원자 정보 여덟 표 · 지원자 파일을 올린 기록 · 면접 일정 표 넷은 `recruitment_id` 로 이 표를 가리키고(외래 키), 공통 지원자는 신입이면 `new_grad_recruitment_id` 로 가리킨다(3.24). 면접 · 사전 리포트 · 질문 · 판단 결과 · 면접 × 면접위원은 공통 지원자 · 면접을 거쳐 시즌을 안다(칸을 두지 않는다). 화면의 주소는 `/new-grad/seasons/{시즌 번호}/…` 이고, 서버는 그 시즌 안의 줄만 읽고 바꾼다. 같은 접수번호가 다른 시즌에 있으면 다른 지원자다.
+4. **읽기는 늘 지우지 않은 시즌을 거친다.** 지운 시즌(`is_deleted = 'Y'`)의 번호로 부르면 404 `SEASON_NOT_FOUND`.
+5. **자동 마감**: 매일 00:00에 도는 작업이, 진행 중인 시즌 가운데 마지막 면접일이 오늘보다 앞인 시즌을 `CLOSED` 로 바꾼다. `closed_at` = 마지막 면접일의 다음 날 00:00, `closed_by` = NULL(NULL이 자동 마감이라는 뜻이다). 예: 마지막 면접일이 12/03이면 12/04 00:00에 마감된다. 조가 없어 마지막 면접일이 없는 시즌은 마감되지 않고 진행 중으로 남는다. 작업이 하루 걸렀으면 다음 작업이 같은 값으로 마감한다(마감한 때는 작업이 돈 때가 아니라 마지막 면접일로 정한다).
+6. **마감**(`CLOSED`): 관리자도 언제든 마감할 수 있다(`closed_at` = 누른 때, `closed_by` = 그 사번). 마감한 시즌은 보기만 된다. 서버는 지원자 파일 올리기 · 일정 파일 올리기 · 조 고치기 · 질문 다시 만들기(전체 · 고른 질문)를 409 `SEASON_CLOSED` 로 막는다. 저녁 자동 생성은 그 시즌의 지원자를 고르지 않고, 예약해 둔 "모두 다시 만들기"는 없앤다. 이미 돌고 있던 질문 작업은 끝까지 하고 결과를 남긴다 **(임시)**. 마감한 시즌을 다시 마감하면 409 `SEASON_ALREADY_CLOSED`.
+7. **다시 열기**: 마감한 시즌만 `OPEN` 으로 되돌리고 `closed_at` · `closed_by` 를 NULL로 비운다. **마지막 면접일이 없거나 오늘이거나 뒤일 때만** 다시 열 수 있다. 마지막 면접일이 지났으면 면접이 모두 끝나 지원자가 모두 잠겼고, 열어도 다음 자동 마감이 다시 닫으므로 409 `SEASON_REOPEN_ENDED` 로 막는다 **(임시: 코드)**. 진행 중인 시즌이면 409 `SEASON_ALREADY_OPEN`. 지운 시즌은 다시 열 수 없다(404 `SEASON_NOT_FOUND`).
+8. **지우기**: 시즌 한 줄에만 `is_deleted = 'Y'`, `deleted_date = 오늘('YYYYMMDD')`, `deleted_by` 를 적는다. 진행 중 · 마감 어느 쪽이든 지울 수 있다. **그 아래 줄(지원자 · 올린 기록 · 일정 · 공통 지원자 · 면접 · 사전 리포트 · 질문)은 지우지도, 표시하지도 않는다.** 모두 시즌을 거쳐 읽으므로 어디에도 보이지 않는다: 시즌 목록, 지원자 · 질문 탭, 면접 일정 탭, 면접위원 화면, 권한 계산, 저녁 자동 생성, 자동 마감. 지운 시즌을 보거나 되살리는 화면은 없다(`db-rules.md` 13절 32번). 지운 줄을 언제 실제로 지울지는 정하지 않았다(13절 33번).
+9. **마감한 지 30일이 지나면 목록에서 숨긴다**: 시즌 목록은 마감한 시즌 가운데 오늘이 (`closed_at` 의 날짜 + 30일)보다 뒤인 시즌을 보이지 않는다. 예: 12/04에 마감하면 01/03까지 보이고 01/04부터 숨는다. 저장하는 칸이 없고 읽을 때 정한다. 지우기(8번)와 다르다: 줄과 그 아래 데이터는 그대로이고 상태도 `CLOSED` 그대로다. 숨은 시즌도 주소(`/new-grad/seasons/{시즌 번호}`)로 열면 보기만 할 수 있다 **(임시)**. 다시 열면(7번) 진행 중이 되어 다시 보인다. 숨은 시즌을 모아 보는 화면과 30일을 바꿀 수 있게 할지는 정하지 않았다(`db-rules.md` 13절 38 · 39번).
+10. **면접위원 화면**: 진행 중이고 지우지 않은 시즌의 조만 보인다. 마감 · 지운 시즌의 조를 부르면 404 `SEASON_NOT_OPEN`.
+11. **면접위원 권한**(3.2): 신입 일정으로 받는 권한(`NEW_GRAD_SCHEDULE`)의 만료일은 진행 중이고 지우지 않은 시즌의 일정만으로 계산한다. 이미 받은 권한은 거두지 않는다. 마감하거나 지운 시즌에만 든 면접위원의 줄은 고치지 않아 앞서 정한 만료일까지 쓴다(일정에서 빠진 사람의 줄을 그대로 두는 것과 같은 기준). 다른 진행 중 시즌에도 든 면접위원은 다시 계산하므로 만료일이 앞당겨질 수 있다 **(임시. `db-rules.md` 13절 37번)**. 다시 열면 그 시즌의 일정을 다시 센다. 자동 마감은 마지막 면접일 뒤에 일어나므로 권한을 앞당기지 않는다.
+12. **경력은 바뀌지 않는다.** 경력 지원자 · 일정은 채용 시즌 없이 채용 시스템에서 가져온다(`db-rules.md` 13절 34번).
+
 ### 3.3 `new_grad_applicant_upload` — 신입 지원자 파일을 올린 기록
 
-관리자가 신입 지원자 파일 하나를 올릴 때마다 한 줄. 파일 내용 대신 무엇을 언제 누가 올렸는지 남긴다. 화면(신입 > 지원자 · 질문 > "지원자 파일" 카드)에는 정보마다 가장 최근 줄을 보인다.
+관리자가 신입 지원자 파일 하나를 올릴 때마다 한 줄. 파일 내용 대신 무엇을 언제 누가 올렸는지 남긴다. 화면(신입 > 채용 시즌 > 지원자 · 질문 > "지원자 파일" 카드)에는 그 시즌의 정보마다 가장 최근 줄을 보인다.
 
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
 | `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 |
+| `recruitment_id` | NUMBER(19) | N | 어느 채용 시즌에 올렸나 → `new_grad_recruitment.id`(2026-12-03) |
 | `information_kind` | VARCHAR2(30 CHAR) | N | 어느 정보의 파일인가(아래 값) |
 | `file_name` | VARCHAR2(300 CHAR) | N | 올린 파일 이름 |
 | `row_count` | NUMBER(10) | N | 파일에서 읽은 줄 수 |
@@ -698,10 +781,10 @@ PoC와 다른 점:
 | `CAREER` | 경력사항 | `new_grad_applicant_career` |
 | `ESSAY` | 에세이 | `new_grad_applicant_essay` |
 
-- 제약: 기본 키 `id`, `CHECK (information_kind IN (위 여덟 값))`.
+- 제약: 기본 키 `id`, `CHECK (information_kind IN (위 여덟 값))`, 외래 키 `recruitment_id` → `new_grad_recruitment.id`.
 - **올린 범위의 유형 칸(`applicant_type_scope`)은 뺐다**(2026-12-03 사용자 결정). 지원자 파일을 올릴 때 범위를 고르지 않고, 파일의 유형 값으로 바꿀 줄을 정한다(3.4의 올리기 규칙 2). 파일에 어떤 유형이 들어 있었는지는 따로 저장하지 않는다.
-- 찾기용 인덱스: (`information_kind`, `created_at`).
-- 파일 전체가 거절된 올리기(엑셀이 아님 · 알 수 없는 유형 · 유형이 빈 줄)는 아무것도 바뀌지 않으므로 이 표에도 남기지 않는다.
+- 찾기용 인덱스: (`recruitment_id`, `information_kind`, `created_at`)(그 시즌의 정보마다 가장 최근 줄).
+- 파일 전체가 거절된 올리기(엑셀이 아님 · 알 수 없는 유형 · 유형이 빈 줄 · 마감한 시즌의 409 `SEASON_CLOSED`)는 아무것도 바뀌지 않으므로 이 표에도 남기지 않는다.
 - 기본사항에 없는 접수번호의 줄 수(화면의 주황 안내)는 저장하지 않고 읽을 때 센다.
 
 ### 3.4 신입 지원자 정보 여덟 표의 공통 규칙
@@ -710,54 +793,40 @@ PoC와 다른 점:
 
 1. **표 이름**: 경력과 나누기 위해 `new_grad_` 로 시작한다.
 2. **칸 이름**: 약어 없이 우리가 정했다. 엑셀 항목이 어떤 이름 · 모양으로 들어오는지 아직 모르므로, 원본 항목과 칸의 짝은 양식을 받은 뒤 개발할 때 정한다. 그래서 표에 원본 이름을 적지 않는다(2026-12-02 사용자 결정).
-3. **더한 칸**: 모든 표에 `upload_id`(그 줄을 넣은 올리기 → `new_grad_applicant_upload.id`, 외래 키), `created_at` · `created_by`(등록일 · 등록자 = 그 줄을 넣은 올리기의 때와 사람). **번호 칸 `id` 는 두지 않는다**(2026-12-02 사용자 결정). 기본 키는 기본사항 · 에세이는 접수번호, 나머지는 (접수번호, 순번)이다. 순번이 없는 입력과목 · 어학및자격은 올릴 때 파일의 줄 순서대로 순번을 매긴다.
+3. **더한 칸**: 모든 표에 `recruitment_id`(채용 시즌 → `new_grad_recruitment.id`, 외래 키. 2026-12-03), `upload_id`(그 줄을 넣은 올리기 → `new_grad_applicant_upload.id`, 외래 키), `created_at` · `created_by`(등록일 · 등록자 = 그 줄을 넣은 올리기의 때와 사람). **번호 칸 `id` 는 두지 않는다**(2026-12-02 사용자 결정). 기본 키는 기본사항 · 에세이는 (채용 시즌, 접수번호), 나머지는 (채용 시즌, 접수번호, 순번)이다. 같은 접수번호가 다른 채용 시즌에 있을 수 있다(2026-12-03). 순번이 없는 입력과목 · 어학및자격은 올릴 때 파일의 줄 순서대로 순번을 매긴다.
 4. **뺀 칸(블라인드)**: 생년월일, 국적, 병역 8칸(병역사항 · 비대상면제구분 · 면제세부사유 · 군별 · 전역구분 · 전역계급 · 입대일 · 전역일), 학교지역. 엑셀에 있어도 읽지 않고 저장하지 않는다. 사전 리포트에서도 빼는 칸이다(PoC와 같음).
 5. **형식**: 날짜 → `TIMESTAMP`, 긴 글(`TEXT`) → `CLOB`, 년월 → `VARCHAR2(7 CHAR)`('YYYY-MM'), 여부 → `VARCHAR2(1 CHAR)` `Y` · `N`, 소수 → `NUMBER(전체 자리, 소수 자리)`, 글자 길이는 받은 구조 그대로 `VARCHAR2(n CHAR)`.
-6. **채용 시즌**: 나누지 않는다. 신입 지원자는 한 묶음이다(목업과 같음). 회차가 필요해지면 그때 칸을 더한다.
+6. **채용 시즌**: 채용 시즌(`new_grad_recruitment`, 3.2a)으로 나눈다(2026-12-03 사용자 결정. 그 전에는 "나누지 않는다. 신입 지원자는 한 묶음"이었다). 여덟 표의 줄은 모두 한 시즌에 속한다.
 
 올리기 규칙:
 
-1. 파일 하나 = 정보 하나. 올리면 `new_grad_applicant_upload` 에 한 줄을 넣고, 그 정보의 표에서 바꿀 줄을 지운 뒤 새 줄을 넣는다(한 트랜잭션).
+1. 파일 하나 = 정보 하나. 지원자 파일은 채용 시즌 하나(주소의 시즌)에 올린다. 올리면 `new_grad_applicant_upload` 에 한 줄을 넣고, 그 시즌의 그 정보의 표에서 바꿀 줄을 지운 뒤 새 줄을 넣는다(한 트랜잭션). 다른 시즌의 줄은 건드리지 않는다. 마감한 시즌에는 올릴 수 없다(409 `SEASON_CLOSED`, 3.2a의 6번).
 2. 바꿀 줄(2026-12-03 사용자 결정. 올릴 범위를 고르지 않는다): 서버가 **파일의 유형 값**을 읽어 **파일에 든 유형의 지원자 줄만** 바꾼다. 파일에 없는 유형의 줄은 그대로 둔다. 예: 인턴만 든 파일을 올리면 인턴 지원자의 줄만 바뀌고 공채 · 장학생의 줄은 그대로다. 세 유형이 모두 든 파일이면 그 표 전체가 바뀐다.
    - 기본사항: 앞 줄 가운데 유형이 파일에 든 유형인 줄을 지우고 새 줄을 넣는다. 새 줄과 접수번호가 같은 앞 줄은 유형이 달라도 새 줄로 바뀐다(유형이 바뀐 지원자).
    - 나머지 일곱 표: 기본사항에서 유형이 파일에 든 유형인 지원자의 줄을 지우고 새 줄을 넣는다. 기본사항에 없는 접수번호의 앞 줄은 그대로 두되, 같은 접수번호가 새 파일에 있으면 새 줄로 바뀐다 **(임시)**. 이 파일들의 유형 값은 바꿀 줄을 정하는 데만 쓰고 저장하지 않는다(지원자의 유형은 기본사항의 것이다).
    - 나머지 일곱 파일에도 유형 값이 있다는 것은 사용자의 설명이다(2026-12-03 "올리는 파일에 유형값 키가 존재"). 받은 DB 구조(11/26)에는 기본사항에만 유형이 있었으므로 양식을 받으면 확인한다(`db-rules.md` 13절 35번).
-   - **신규 채용으로 지워진 지원자(`is_deleted = 'Y'`)의 줄은 바꿀 줄에 넣지 않는다**(아래 "신규 채용 규칙" 6 · 7).
 3. **면접일이 지난 지원자의 줄은 지우지 않고 그대로 둔다.** 그 줄의 `upload_id` · `created_at` · `created_by` 도 앞의 것 그대로다. 면접일은 면접 표(`interview.interview_at`, 3.25)에서 읽는다.
 4. 유형 값은 엑셀의 한글(공채 · 인턴 · 인턴 전환 · 장학생)을 코드로 바꿔 저장한다. 알 수 없는 값이면 파일 전체를 거절하고(400 `APPLICANT_TYPE_INVALID`), 유형이 빈 줄이 있어도 거절한다(400 `APPLICANT_TYPE_REQUIRED` **(임시)**. 유형으로 바꿀 줄을 정하므로 비워 둘 수 없다). "고른 유형과 다른 줄"의 거절(`APPLICANT_TYPE_MISMATCH`)은 범위를 고르지 않게 되어 없앴다(2026-12-03).
 5. 나머지 일곱 표는 기본사항에 없는 접수번호의 줄도 받는다(기본사항보다 먼저 올라올 수 있다). 그래서 접수번호에 외래 키를 걸지 않는다.
-6. 지원자 목록에는 기본사항에 있고 삭제 유무가 `N` 인 사람만 나온다.
+6. 지원자 목록에는 그 채용 시즌의 기본사항에 있는 사람만 나온다.
 7. 신입 · 경력 공통의 지원자 표(`applicant`, 3.24)와 면접 표(`interview`, 3.25)는 기본사항을 올릴 때 함께 맞춘다.
 
-신규 채용 규칙(2026-12-03 사용자 결정. 신입 > 지원자 · 질문의 "신규 채용" 단추):
+채용 시즌 규칙(2026-12-03 사용자 결정. 시즌 자체의 규칙은 3.2a):
 
-1. **지우는 일**: 관리자가 안내 창에서 확인하면, 그때 삭제 유무가 `N` 인 기본사항 줄 **전부**를 `is_deleted = 'Y'`, `deleted_date = 오늘('YYYYMMDD')` 로 고친다(한 트랜잭션). 화면에서 유형 · 지원부문 · 지원자명으로 걸러 놓았어도 전부다. **줄은 지우지 않는다.** 지울 지원자가 없으면 409 `NO_APPLICANTS`.
-2. **읽기**: 신입 지원자를 읽는 모든 곳은 `is_deleted = 'N'` 인 지원자만 본다. 지원자 목록 · 지원부문 목록 · 유형별 인원 · 지원자 팝업 · 질문 엑셀 · 면접 일정의 조와 "조가 없는 지원자" · 면접위원의 조 면접 화면 · 저녁 자동 생성 · 질문 다시 만들기가 모두 그렇다. 지워진 접수번호로 지원자 한 명을 읽으면 404다.
-3. **나머지 일곱 표**: 칸을 더하지 않는다. 지워진 지원자의 줄은 그대로 남고, 늘 기본사항을 거쳐 읽으므로 보이지 않는다. 기본사항에 없는 접수번호의 줄(붙을 지원자가 없는 줄)은 신규 채용 때 실제로 지운다 **(임시)**. 남길 지원자가 없고, 남겨 두면 화면의 주황 안내에 계속 세어지기 때문이다.
-4. **공통 지원자 · 면접 · 사전 리포트 · 질문 · 판단 결과**: 지우지 않고 칸도 더하지 않는다. 신입은 늘 기본사항을 거쳐 읽으므로 함께 보이지 않는다. 예약해 둔 "모두 다시 만들기"는 취소하고, 만들고 있던 질문 작업은 끝나도 화면에 나오지 않는다.
-5. **지원자 파일 카드**: 신규 채용 뒤에는 여덟 정보가 모두 "올리지 않음"으로 보인다. 서버는 정보마다 "지워지지 않은 줄을 넣은 올리기 가운데 가장 최근 것"을 보인다. 지워지지 않은 줄은 기본사항에서는 `is_deleted = 'N'` 인 줄, 나머지 일곱 표에서는 그런 지원자의 줄과 기본사항에 없는 접수번호의 줄이다. 그런 줄이 없으면 올리지 않은 것이다. 올린 기록(`new_grad_applicant_upload`)의 줄은 지우지 않는다.
-6. **다시 올릴 때**: 지워진 지원자의 줄(기본사항과 나머지 일곱 표)은 바꿀 줄에 넣지 않는다. 유형별 인원과 "그대로 둔 지원자 수"에도 세지 않는다.
-7. **지워진 지원자와 같은 접수번호가 다시 올라오면 (임시)**: 접수번호가 기본 키라 한 줄만 있을 수 있다. 새 지원자로 본다. 지워진 기본사항 줄, 그 접수번호의 나머지 일곱 표 줄, 그 접수번호의 지워진 지원자 일정 줄(3.33), 공통 지원자 · 면접 · 사전 리포트 · 질문(3.24의 "지울 때")을 실제로 지우고 새 줄을 `is_deleted = 'N'` 으로 넣는다. 앞 채용의 질문과 면접일이 새 지원자에게 따라오지 않게 하기 위해서다.
-8. **면접 일정도 모두 지운다. 일정도 실제로 지우지 않고 삭제 표시로 남긴다**(2026-12-03 사용자 결정 "신규 채용을 하면 면접 위원 조 정보도 다 삭제", 같은 날 "표시일로 남기자"):
-   - 평가위원조(3.32) · 지원자 일정(3.33) · 면접위원 일정(3.34)에서 삭제 유무가 `N` 인 줄 **전부**를 `is_deleted = 'Y'`, `deleted_date = 오늘('YYYYMMDD')` 로 고친다. 지원자를 지우는 것과 한 트랜잭션이고 삭제일도 같은 값이다. **줄은 지우지 않는다.** 면접일이 지나 잠긴 조와, 일정에만 있던 접수번호의 줄도 같다.
-   - 일정을 읽는 모든 곳은 `is_deleted = 'N'` 인 줄만 본다: 면접 일정 화면의 조, "조가 없는 지원자", 면접위원의 조 면접, 일정 엑셀 내려받기, 면접의 면접일과 면접 × 면접위원 맞추기. 그래서 신규 채용 뒤에는 일정이 하나도 없는 것으로 보인다.
-   - **같은 조 코드를 다시 쓴다**: 새 채용의 일정 파일은 앞 채용과 같은 조 코드(A1 · B1 …)를 쓴다. 그래서 세 표는 번호 칸 `id` 를 기본 키로 쓰고, 조 코드 · 접수번호 · (조, 순번) · (조, 사번)이 겹치지 않는 것은 **지워지지 않은 줄끼리만** 지킨다(함수 유니크 인덱스). 지워진 줄은 같은 키로 여럿 남을 수 있다.
-   - 지워진 줄은 그 뒤로 고치지 않는다. 일정 파일을 다시 올리거나 조를 고칠 때 "지우고 새로 넣는" 줄은 지워지지 않은 줄뿐이다(그 지우기는 앞과 같이 실제로 지운다. 삭제 표시는 신규 채용에만 쓴다).
-   - 지워진 일정끼리는 조 코드와 삭제일이 같은 줄로 잇는다 **(임시**. 같은 날 신규 채용을 두 번 하면 삭제일이 같아 등록일로 갈라야 한다. `db-rules.md` 13절 30번**)**.
-   - 지워진 일정을 화면에서 보거나 되살리는 기능은 없다. 일정을 올리거나 고친 기록(`new_grad_schedule_upload`)의 줄은 그대로 남고, 신규 채용 자체는 이 기록에 남기지 않는다(누가 언제 지웠는지는 `db-rules.md` 13절 32번).
-   - **면접위원 권한**: 건드리지 않는다. 일정으로 받은 권한은 앞서 정해진 만료일(마지막 면접일 + 3일)에 거둔다. 일정에서 빠진 사람의 만료일을 그대로 두는 것과 같은 기준이다.
-   - **면접(`interview`)의 면접일과 면접 × 면접위원(`interview_interviewer`)**: 지워진 지원자의 것이라 그대로 둔다(보이지 않는다). 지난 채용에서 누가 언제 면접했는지는 여기에 남는다.
-   - 신규 채용 뒤 면접 일정 탭은 "등록된 면접 일정이 없습니다"이고, 면접위원의 조 면접 목록도 빈다.
-9. 누가 눌렀는지의 기록, 되살리기, 지운 줄을 언제까지 둘지는 정하지 않았다(`db-rules.md` 13절 30 ~ 33번).
+1. 여덟 표와 올린 기록의 줄은 모두 한 채용 시즌에 속한다. 올리기 · 읽기는 그 시즌 안에서만 하고, 다른 시즌의 줄은 건드리지 않는다. 올리기 규칙 5번의 "기본사항에 없는 접수번호"도 그 시즌의 기본사항에 없는 것을 말한다.
+2. 같은 접수번호가 다른 채용 시즌에 올라오면 다른 지원자다. 기본사항 · 공통 지원자 · 면접 · 질문이 시즌마다 따로 생기고, 앞 시즌의 질문과 면접일은 따라오지 않는다.
+3. 마감한 시즌은 보기만 된다. 지운 시즌의 줄은 그대로 남고 어디에도 보이지 않는다(3.2a의 6 · 8번).
+4. **"신규 채용"은 채용 시즌으로 바꿨다**(2026-12-03 사용자 결정): 같은 날 만든 "신규 채용"(지금 신입 지원자와 면접 일정을 모두 지우는 단추)은 화면에서 주석 처리했고(필요 없으면 나중에 지운다), 신입 기본사항 · 평가위원조 · 지원자 일정 · 면접위원 일정에 두었던 삭제 유무 · 삭제일 칸은 뺐다. 그 설계는 이 문서의 커밋 `cb5014d` 판에 있다.
 
 ### 3.5 `new_grad_applicant` — 신입 기본사항
 
-지원자당 1줄.
+채용 시즌마다 지원자당 1줄.
 
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
+| `recruitment_id` | NUMBER(19) | N | 채용 시즌 → `new_grad_recruitment.id` |
 | `upload_id` | NUMBER(19) | N | 넣은 올리기 |
-| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호. 기본 키 |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호. 채용 시즌과 함께 기본 키 |
 | `name` | VARCHAR2(50 CHAR) | N | 이름 |
 | `applicant_type` | VARCHAR2(20 CHAR) | N | 유형 코드 `OPEN`(공채) · `INTERN`(인턴) · `SCHOLARSHIP`(장학생) |
 | `apply_division` | VARCHAR2(50 CHAR) | Y | 지원부문 |
@@ -773,12 +842,8 @@ PoC와 다른 점:
 | `main_activities` | CLOB | Y | 주요활동사항 |
 | `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) |
 | `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 |
-| `is_deleted` | VARCHAR2(1 CHAR) | N | 삭제 유무. `Y` = 신규 채용으로 지운 지원자, `N` = 지금 지원자. 올릴 때 `N` 으로 넣는다 |
-| `deleted_date` | VARCHAR2(8 CHAR) | Y | 삭제일. `'YYYYMMDD'` 여덟 자리(예 `'20261203'`). 삭제 유무가 `N` 이면 NULL |
 
-- 제약: 기본 키 `applicant_number`, `CHECK (applicant_type IN ('OPEN', 'INTERN', 'SCHOLARSHIP'))`, `CHECK (is_deleted IN ('Y', 'N'))`, `CHECK ((is_deleted = 'N' AND deleted_date IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$')))`.
-- 찾기용 인덱스: (`is_deleted`). 목록은 늘 `is_deleted = 'N'` 으로 읽고, 지운 줄은 채용을 거듭할수록 쌓인다.
-- **삭제 유무 · 삭제일**(2026-12-03 사용자 결정): "신규 채용"을 하면 줄을 지우지 않고 이 두 칸만 고친다(3.4의 "신규 채용 규칙"). 삭제일은 사용자가 정한 대로 날짜 글자(`'YYYYMMDD'`)로 둔다. "날짜만 필요한 값도 `TIMESTAMP`"라는 규칙(`db-rules.md` 0절 4번)의 예외다. 이 표는 올리기로 지우고 다시 넣는 표라 고친 일시 · 고친 사람은 두지 않는다. 누가 지웠는지는 지금 남기지 않는다(`db-rules.md` 13절 32번).
+- 제약: 기본 키 (`recruitment_id`, `applicant_number`), `CHECK (applicant_type IN ('OPEN', 'INTERN', 'SCHOLARSHIP'))`.
 - 유형 코드는 유형 표(`applicant_type.applicant_type_code`, 3.15)의 코드와 같다.
 - 뺀 칸: 생년월일, 국적, 병역 8칸(3.4의 4).
 
@@ -788,6 +853,7 @@ PoC와 다른 점:
 
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
+| `recruitment_id` | NUMBER(19) | N | 채용 시즌 → `new_grad_recruitment.id` |
 | `upload_id` | NUMBER(19) | N | 넣은 올리기 |
 | `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 |
 | `sequence_number` | NUMBER(10) | N | 순서 |
@@ -810,7 +876,7 @@ PoC와 다른 점:
 | `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) |
 | `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 |
 
-- 제약: 기본 키 (`applicant_number`, `sequence_number`), `CHECK (is_apply_education IS NULL OR is_apply_education IN ('Y', 'N'))`.
+- 제약: 기본 키 (`recruitment_id`, `applicant_number`, `sequence_number`), `CHECK (is_apply_education IS NULL OR is_apply_education IN ('Y', 'N'))`.
 - 뺀 칸: 학교지역(3.4의 4).
 
 ### 3.7 `new_grad_applicant_course` — 신입 입력과목(수강과목)
@@ -819,6 +885,7 @@ PoC와 다른 점:
 
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
+| `recruitment_id` | NUMBER(19) | N | 채용 시즌 → `new_grad_recruitment.id` |
 | `upload_id` | NUMBER(19) | N | 넣은 올리기 |
 | `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 |
 | `sequence_number` | NUMBER(10) | N | 순번. 받은 구조에 없어 올린 파일의 줄 순서대로 1부터 매긴다 |
@@ -836,7 +903,7 @@ PoC와 다른 점:
 | `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) |
 | `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 |
 
-- 제약: 기본 키 (`applicant_number`, `sequence_number`). 접수번호로 찾을 때 이 기본 키 인덱스를 쓴다.
+- 제약: 기본 키 (`recruitment_id`, `applicant_number`, `sequence_number`). 접수번호로 찾을 때 이 기본 키 인덱스를 쓴다.
 
 ### 3.8 `new_grad_applicant_certificate` — 신입 어학및자격사항
 
@@ -844,6 +911,7 @@ PoC와 다른 점:
 
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
+| `recruitment_id` | NUMBER(19) | N | 채용 시즌 → `new_grad_recruitment.id` |
 | `upload_id` | NUMBER(19) | N | 넣은 올리기 |
 | `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 |
 | `sequence_number` | NUMBER(10) | N | 순번. 받은 구조에 없어 올린 파일의 줄 순서대로 1부터 매긴다 |
@@ -858,7 +926,7 @@ PoC와 다른 점:
 | `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) |
 | `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 |
 
-- 제약: 기본 키 (`applicant_number`, `sequence_number`). 접수번호로 찾을 때 이 기본 키 인덱스를 쓴다.
+- 제약: 기본 키 (`recruitment_id`, `applicant_number`, `sequence_number`). 접수번호로 찾을 때 이 기본 키 인덱스를 쓴다.
 
 ### 3.9 `new_grad_applicant_award` — 신입 수상경력
 
@@ -866,6 +934,7 @@ PoC와 다른 점:
 
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
+| `recruitment_id` | NUMBER(19) | N | 채용 시즌 → `new_grad_recruitment.id` |
 | `upload_id` | NUMBER(19) | N | 넣은 올리기 |
 | `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 |
 | `sequence_number` | NUMBER(10) | N | 입력순서 |
@@ -877,7 +946,7 @@ PoC와 다른 점:
 | `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) |
 | `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 |
 
-- 제약: 기본 키 (`applicant_number`, `sequence_number`).
+- 제약: 기본 키 (`recruitment_id`, `applicant_number`, `sequence_number`).
 
 ### 3.10 `new_grad_applicant_activity` — 신입 대내외활동
 
@@ -885,6 +954,7 @@ PoC와 다른 점:
 
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
+| `recruitment_id` | NUMBER(19) | N | 채용 시즌 → `new_grad_recruitment.id` |
 | `upload_id` | NUMBER(19) | N | 넣은 올리기 |
 | `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 |
 | `sequence_number` | NUMBER(10) | N | 입력순서 |
@@ -897,7 +967,7 @@ PoC와 다른 점:
 | `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) |
 | `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 |
 
-- 제약: 기본 키 (`applicant_number`, `sequence_number`).
+- 제약: 기본 키 (`recruitment_id`, `applicant_number`, `sequence_number`).
 
 ### 3.11 `new_grad_applicant_career` — 신입 경력사항
 
@@ -905,6 +975,7 @@ PoC와 다른 점:
 
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
+| `recruitment_id` | NUMBER(19) | N | 채용 시즌 → `new_grad_recruitment.id` |
 | `upload_id` | NUMBER(19) | N | 넣은 올리기 |
 | `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 |
 | `sequence_number` | NUMBER(10) | N | 경력입력순서 |
@@ -918,7 +989,7 @@ PoC와 다른 점:
 | `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) |
 | `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 |
 
-- 제약: 기본 키 (`applicant_number`, `sequence_number`), `CHECK (is_intern IS NULL OR is_intern IN ('Y', 'N'))`.
+- 제약: 기본 키 (`recruitment_id`, `applicant_number`, `sequence_number`), `CHECK (is_intern IS NULL OR is_intern IN ('Y', 'N'))`.
 
 ### 3.12 `new_grad_applicant_essay` — 신입 에세이
 
@@ -926,8 +997,9 @@ PoC와 다른 점:
 
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
+| `recruitment_id` | NUMBER(19) | N | 채용 시즌 → `new_grad_recruitment.id` |
 | `upload_id` | NUMBER(19) | N | 넣은 올리기 |
-| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호. 기본 키 |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호. 채용 시즌과 함께 기본 키 |
 | `essay_topic_1` | VARCHAR2(500 CHAR) | Y | 에세이주제1 |
 | `essay_1` | CLOB | Y | 에세이1 |
 | `essay_topic_2` | VARCHAR2(500 CHAR) | Y | 에세이주제2 |
@@ -939,14 +1011,14 @@ PoC와 다른 점:
 | `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) |
 | `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 |
 
-- 제약: 기본 키 `applicant_number`.
+- 제약: 기본 키 (`recruitment_id`, `applicant_number`).
 
 ### 3.13 신입 지원자 정보 등록에서 PoC와 다른 점
 
 - PoC는 파일 하나를 JSON 덩어리 한 칸에 통째로 넣고(`IV_NG_FILE.ROWS_JSON`), 정보 종류마다 시스템 전체에 한 줄만 둔다. 여기서는 받은 구조대로 줄 단위 표로 둔다. 지원자 한 명을 찾거나 고칠 때 파일 전체를 다시 쓰지 않는다.
 - PoC는 같은 정보를 요약한 사본(`IV_CANDIDATE.PROFILE_JSON`)도 저장한다. 여기서는 원본 표만 두고, 요약이 필요하면 원본에서 만든다. 공통 지원자 표(3.24)에도 이름 같은 지원자 정보를 복사하지 않는다(2026-12-02 사용자가 권장안대로 정함).
 - PoC는 마지막 올리기만 남긴다(`UPLOADED_AT` · `UPLOADED_BY` 는 이름 글자). 여기서는 올릴 때마다 한 줄씩, 사람은 사번으로 남긴다.
-- PoC에는 지원자를 한꺼번에 치우는 기능이 없다. 여기서는 "신규 채용"으로 삭제 유무 · 삭제일만 적어 목록을 비운다(2026-12-03 사용자 결정. 3.4).
+- PoC는 채용(`IV_RECRUITMENT`)을 두고 지원자가 채용 번호(`RECRUITMENT_ID`)를 가진다. 여기서도 신입은 채용 시즌(`new_grad_recruitment`, 3.2a) 아래에 두고 여덟 표 · 올린 기록이 가리킨다(2026-12-03 사용자 결정). PoC와 달리 진행 중 · 마감 상태, 자동 마감, 삭제 표시를 둔다. 경력은 시즌이 없다.
 - 블라인드 칸을 버리는 것은 PoC와 같다. PoC는 버린 칸의 이름을 따로 적어 두지만(`BLINDED_FIELDS`), 여기서는 버리는 칸이 정해져 있어 적지 않는다.
 
 ### 3.14 에이전트 설정 일곱 표의 공통 규칙
@@ -1206,17 +1278,20 @@ PoC와 다른 점:
 |---|---|---|---|
 | `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 |
 | `track` | VARCHAR2(20 CHAR) | N | 구분. `NEW_GRAD`(신입) · `EXPERIENCED`(경력) |
-| `applicant_number` | VARCHAR2(20 CHAR) | N | 원본 키. 신입은 접수번호, 경력은 지원자ID |
+| `new_grad_recruitment_id` | NUMBER(19) | Y | 신입의 채용 시즌 → `new_grad_recruitment.id`. 신입은 반드시 채우고 경력은 NULL(2026-12-03) |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 원본 키. 신입은 접수번호(채용 시즌 안에서 겹치지 않는다), 경력은 지원자ID |
 | `applicant_type_id` | NUMBER(19) | N | 지금 유형 → `applicant_type.id` |
 | `created_at` | TIMESTAMP | N | 등록일. 처음 올리거나 가져온 때 |
 | `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 올리거나 가져온 관리자의 사번 |
 
-- 제약: 기본 키 `id`, 유니크 (`track`, `applicant_number`)(`db-rules.md` 5절 5번), `CHECK (track IN ('NEW_GRAD', 'EXPERIENCED'))`.
-- 연결: `applicant_type_id` → `applicant_type.id`(외래 키). 원본 표와는 (`track`, `applicant_number`) 글자로 잇는다(외래 키 없음).
+- 제약: 기본 키 `id`, 유니크 (`track`, `new_grad_recruitment_id`, `applicant_number`)(`db-rules.md` 5절 5번), `CHECK (track IN ('NEW_GRAD', 'EXPERIENCED'))`.
+  - **신입만 채용 시즌**: `CHECK ((track = 'NEW_GRAD' AND new_grad_recruitment_id IS NOT NULL) OR (track = 'EXPERIENCED' AND new_grad_recruitment_id IS NULL))`
+  - 유니크는 신입이면 (구분, 채용 시즌, 접수번호), 경력이면 (구분, NULL, 지원자ID)가 겹치지 않게 막는다. Oracle은 일부 칸만 NULL인 유니크 키도 나머지 칸이 같으면 겹침으로 보므로, 경력 지원자ID도 한 줄만 있을 수 있다(2026-12-03. 그 전에는 (`track`, `applicant_number`)).
+- 연결: `applicant_type_id` → `applicant_type.id`, `new_grad_recruitment_id` → `new_grad_recruitment.id`(외래 키). 원본 표와는 글자로 잇는다(외래 키 없음): 신입은 (`new_grad_recruitment_id`, `applicant_number`) = 신입 기본사항의 (`recruitment_id`, `applicant_number`), 경력은 `applicant_number` = 경력 기본사항의 지원자ID.
 - 구분과 유형의 구분이 같아야 한다(`applicant.track` = `applicant_type.track`). 표가 달라 제약으로 막지 못하므로 서버가 맞춘다.
 - 이 표는 화면에서 고치지 않는다. 다시 올리거나 가져왔더니 유형이 바뀌면 `applicant_type_id` 만 바꾼다(`db-rules.md` 5절 6번). 화면에서 고치는 표가 아니므로 고친 일시 · 고친 사람은 두지 않는다(`db-rules.md` 0절 9번). 언제 누가 올리거나 가져왔는지는 올린 기록(`new_grad_applicant_upload`) · 가져온 기록(`experienced_applicant_import`)에 남는다.
-- **신입의 "신규 채용"으로 지워진 지원자**(2026-12-03): 이 표와 면접 · 사전 리포트 · 질문의 줄은 지우지 않고, 삭제 표시 칸도 두지 않는다. 신입 화면과 자동 작업은 신입 기본사항(`new_grad_applicant.is_deleted = 'N'`)을 거쳐 읽으므로 보이지 않는다. 같은 접수번호가 다시 올라오면 아래 "지울 때"대로 지우고 새로 만든다(3.4의 "신규 채용 규칙" 7 **(임시)**).
-- 지울 때(다시 올리거나 가져왔더니 빠진 지원자, 면접일 전): 그 지원자의 면접 줄을 모두 지우고(3.25의 "면접 줄을 지울 때"), 사전 리포트 × 첨부파일 → 사전 리포트를 지운 뒤 이 줄을 지운다(`db-rules.md` 5절 3번).
+- **신입 채용 시즌**(2026-12-03 사용자 결정): 신입 줄은 채용 시즌을 가진다. 같은 접수번호라도 시즌이 다르면 다른 줄이다. 면접 · 사전 리포트 · 질문 · 판단 결과는 이 표를 거쳐 시즌을 알므로 칸을 두지 않는다. 시즌을 지우면 이 표와 그 아래 줄은 그대로 남고, 신입 화면과 자동 작업은 지우지 않은 시즌을 거쳐 읽으므로 보이지 않는다(3.2a의 8번).
+- 지울 때(신입은 같은 채용 시즌에 다시 올렸더니, 경력은 다시 가져왔더니 빠진 지원자, 면접일 전): 그 지원자의 면접 줄을 모두 지우고(3.25의 "면접 줄을 지울 때"), 사전 리포트 × 첨부파일 → 사전 리포트를 지운 뒤 이 줄을 지운다(`db-rules.md` 5절 3번).
 
 ### 3.25 `interview` — 면접
 
@@ -1256,7 +1331,10 @@ PoC와 다른 점:
    - 바탕 묶음의 판단 결과(3.30)는 새 묶음으로 옮겨 적는다. 대상을 다시 판단하지 않는다.
    - `generation_result` 는 새 묶음의 질문으로 다시 정한다: 대체 질문이 남아 있으면 `FALLBACK`, 준비된 질문 수가 목표보다 적으면 `SHORT`(고른 것만 다시 만들어서는 모자란 질문을 채우지 않는다. 전체 다시 만들기로 채운다), 아니면 `OK`. AI가 고른 질문을 못 만들면 그 자리에 질문 유형의 대체 질문을 넣는다. 묶음 전체가 실패하면 5번처럼 바탕 묶음을 그대로 쓴다.
    - 서버는 고른 줄이 지금 쓰는 묶음의 줄인지 본다. 아니면 409 `QUESTION_CHANGED`(화면이 낡았다). 잠김 · 만드는 중은 전체 다시 만들기와 같은 409다.
+   - 마감한 신입 채용 시즌의 지원자는 고른 질문만 다시 만들기도 막는다(409 `SEASON_CLOSED`, 3.2a의 6번).
    - 화면의 "다시 만듦"은 지금 쓰는 묶음이 `SELECTED` 이고 그 줄의 `copied_from_question_id` 가 NULL인 질문이다(마지막으로 고른 것만 표시한다). 결과 줄의 "n개 다시 만듦"은 그런 줄 가운데, 위 질문과 함께 새로 만든 꼬리 질문을 뺀 수다.
+
+7. **신입 채용 시즌**(2026-12-03): 마감하거나 지운 시즌의 신입 지원자는 저녁 자동 생성이 고르지 않고, 사람이 다시 만들 수도 없다(3.2a의 6 · 8번). 이미 만든 사전 리포트 · 질문은 마감한 시즌에서는 그대로 보이고, 지운 시즌에서는 보이지 않는다.
 
 ### 3.27 `pre_interview_report` — 사전 리포트
 
@@ -1398,9 +1476,12 @@ PoC와 다른 점:
 
 **면접 종류마다 일정이 따로다**(2026-12-03 사용자 결정 "1번으로 수정하자"). 면접 종류는 인성 면접(`PERSONALITY`) · 직무 면접(`JOB`) 둘로 고정하고, 면접 종류마다 지원자 일정 · 면접위원 파일 두 개라서 일정 파일은 모두 네 개다. 면접 종류는 파일 안의 열이 아니라 **파일을 넣은 칸이 정한다**(같은 날 사용자 확인). 인성 면접과 직무 면접은 조를 따로 짜서, 같은 조 코드(A1)라도 인성 A1과 직무 A1은 다른 조다. 그래서 3.31 ~ 3.34의 표 넷에 `interview_kind_code` 를 두고, 조는 (`interview_kind_code`, `group_code`)로 가린다(`db-rules.md` 7절 2 · 8번).
 
+**표 넷은 채용 시즌 아래에 있다**(2026-12-03 사용자 결정). 모두 `recruitment_id`(→ `new_grad_recruitment.id`, 3.2a)를 가지고, 조는 (채용 시즌, 면접 종류, 조 코드)로 가린다. 다른 시즌은 같은 조 코드(A1 · B1 …)를 다시 쓴다. 일정 파일 올리기 · 조 고치기는 주소의 시즌 안에서만 줄을 바꾸고, 마감한 시즌에서는 409 `SEASON_CLOSED` 로 막는다.
+
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
 | `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 |
+| `recruitment_id` | NUMBER(19) | N | 어느 채용 시즌의 일정인가 → `new_grad_recruitment.id`(2026-12-03) |
 | `interview_kind_code` | VARCHAR2(30 CHAR) | N | 면접 종류 코드. `PERSONALITY`(인성 면접) · `JOB`(직무 면접). 올린 파일의 칸, 또는 고친 조의 면접 종류(파일 안의 열이 아니다. 2026-12-03 사용자 결정) |
 | `change_kind` | VARCHAR2(30 CHAR) | N | 무엇을 했나. `APPLICANT_SCHEDULE_FILE`(지원자 일정 파일) · `INTERVIEWER_SCHEDULE_FILE`(면접위원 일정 파일) · `GROUP_EDIT`(화면에서 조 고치기) |
 | `file_name` | VARCHAR2(300 CHAR) | Y | 올린 파일 이름. 조 고치기는 NULL |
@@ -1410,11 +1491,11 @@ PoC와 다른 점:
 | `created_at` | TIMESTAMP | N | 등록일. 올리거나 고친 때 |
 | `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 올리거나 고친 관리자의 사번 |
 
-- 제약: 기본 키 `id`, `change_kind IN (위 세 값)`, `CHECK (interview_kind_code IN ('PERSONALITY', 'JOB'))`.
+- 제약: 기본 키 `id`, `change_kind IN (위 세 값)`, `CHECK (interview_kind_code IN ('PERSONALITY', 'JOB'))`, 외래 키 `recruitment_id` → `new_grad_recruitment.id`.
 - **올린 범위의 유형 칸(`applicant_type_scope`)은 뺐다**(2026-12-03 사용자 지시 "신입의 면접일정 파일 올리기 화면에서도 올릴 범위를 삭제해줘"). 범위를 고르지 않고 파일에 든 지원자의 유형으로 바꿀 줄을 정한다(3.33의 "바꾸는 방법").
   - **파일과 조**: `CHECK ((change_kind = 'GROUP_EDIT' AND group_code IS NOT NULL AND file_name IS NULL) OR (change_kind <> 'GROUP_EDIT' AND file_name IS NOT NULL AND group_code IS NULL))`
-- 찾기용 인덱스: (`change_kind`, `created_at`).
-- 파일 전체가 거절된 올리기는 아무것도 바뀌지 않으므로 남기지 않는다(신입 지원자 파일과 같다).
+- 찾기용 인덱스: (`recruitment_id`, `change_kind`, `created_at`).
+- 파일 전체가 거절된 올리기(마감한 시즌의 409 `SEASON_CLOSED` 포함)는 아무것도 바뀌지 않으므로 남기지 않는다(신입 지원자 파일과 같다).
 
 ### 3.32 `new_grad_interviewer_group` — 평가위원조
 
@@ -1422,27 +1503,24 @@ PoC와 다른 점:
 
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
-| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다. 지워진 조를 남기므로 같은 조 코드의 줄이 여럿일 수 있다(2026-12-03) |
+| `recruitment_id` | NUMBER(19) | N | 채용 시즌 → `new_grad_recruitment.id`. 기본 키 |
 | `upload_id` | NUMBER(19) | N | 이 조를 마지막으로 바꾼 올리기 · 고치기 → `new_grad_schedule_upload.id` |
-| `interview_kind_code` | VARCHAR2(30 CHAR) | N | 면접 종류 코드. `PERSONALITY`(인성 면접) · `JOB`(직무 면접). 일정 파일을 넣은 칸이 정한다(파일 안의 열이 아니다. 2026-12-03 사용자 결정) |
-| `group_code` | VARCHAR2(30 CHAR) | N | 평가위원조 코드. 지워지지 않은 줄 가운데서는 같은 면접 종류 안에서 겹치지 않는다(인성 A1과 직무 A1은 따로 있다) |
+| `interview_kind_code` | VARCHAR2(30 CHAR) | N | 면접 종류 코드. `PERSONALITY`(인성 면접) · `JOB`(직무 면접). 일정 파일을 넣은 칸이 정한다(파일 안의 열이 아니다. 2026-12-03 사용자 결정). 기본 키 |
+| `group_code` | VARCHAR2(30 CHAR) | N | 평가위원조 코드. 기본 키. 같은 채용 시즌 · 같은 면접 종류 안에서 겹치지 않는다(인성 A1과 직무 A1은 따로 있다. 다른 시즌은 같은 조 코드를 다시 쓴다) |
 | `interview_at` | TIMESTAMP | N | 면접일. 날짜만 쓰고 시각은 00:00이다 |
 | `version` | NUMBER(10) | N | 고칠 때마다 1씩 늘린다. 두 사람이 같은 조를 함께 고치는 것을 막는다(409 `SCHEDULE_CHANGED`) |
 | `created_at` | TIMESTAMP | N | 등록일. 처음 들어온 때 |
 | `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 처음 올린 관리자의 사번 |
 | `updated_at` | TIMESTAMP | Y | 마지막으로 고친 때 |
 | `updated_by` | VARCHAR2(30 CHAR) | Y | 마지막으로 고친 관리자의 사번 |
-| `is_deleted` | VARCHAR2(1 CHAR) | N | 삭제 유무. `Y` = 신규 채용으로 지운 조, `N` = 지금 조. 넣을 때 `N` 으로 넣는다 |
-| `deleted_date` | VARCHAR2(8 CHAR) | Y | 삭제일. `'YYYYMMDD'` 여덟 자리(예 `'20261203'`). 삭제 유무가 `N` 이면 NULL |
 
-- 제약: 기본 키 `id`, `CHECK (interview_kind_code IN ('PERSONALITY', 'JOB'))`, `CHECK (is_deleted IN ('Y', 'N'))`, `CHECK ((is_deleted = 'N' AND deleted_date IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$')))`.
-  - **지금 조는 (면접 종류, 조 코드)마다 하나**: 함수 유니크 인덱스 `(CASE WHEN is_deleted = 'N' THEN interview_kind_code END, CASE WHEN is_deleted = 'N' THEN group_code END)`. 지워진 조는 같은 조 코드로 여럿 남을 수 있다.
-- 찾기용 인덱스: (`interview_kind_code`, `group_code`).
-- 연결: `upload_id` → `new_grad_schedule_upload.id`(외래 키). 지원자 일정 · 면접위원 일정과는 (`interview_kind_code`, `group_code`) 글자로 잇는다. 지금 일정은 `is_deleted = 'N'` 인 줄끼리 잇는다.
+- 제약: 기본 키 (`recruitment_id`, `interview_kind_code`, `group_code`), `CHECK (interview_kind_code IN ('PERSONALITY', 'JOB'))`.
+- 번호 칸 `id` 를 두지 않는다. 다른 표가 번호로 가리키지 않는다(0절의 번호 규칙). 2026-12-03에 "신규 채용"으로 지운 조를 남기려고 `id` 를 두었다가, 채용 시즌으로 바꾸며 받은 키(시즌 · 면접 종류 · 조 코드)로 되돌렸다.
+- 찾기용 인덱스는 따로 두지 않는다. 기본 키가 (시즌, 면접 종류, 조 코드)로 찾을 때 쓰인다. 시즌의 마지막 면접일(3.2a)도 기본 키의 앞 칸(`recruitment_id`)으로 그 시즌의 조를 읽어 구한다.
+- 연결: `recruitment_id` → `new_grad_recruitment.id`, `upload_id` → `new_grad_schedule_upload.id`(외래 키). 지원자 일정 · 면접위원 일정과는 (`recruitment_id`, `interview_kind_code`, `group_code`) 글자로 잇는다.
 - **잠김**: `interview_at` 이 오늘보다 앞이면 고칠 수 없다(409 `SCHEDULE_LOCKED`). 오늘의 조는 고칠 수 있다(2026-11-27 사용자 결정). 잠김은 저장하지 않고 읽을 때 정한다.
 - 조의 면접일은 지원자 일정 파일의 면접일자에서 정한다. 한 조에 다른 면접일이 섞이면 파일을 거절한다.
-- **신규 채용**(2026-12-03 사용자 결정)을 하면 지금 조를 **모두** `is_deleted = 'Y'`, `deleted_date = 오늘` 로 고친다. **줄은 지우지 않는다**(같은 날 사용자 결정 "표시일로 남기자"). 면접일이 지나 잠긴 조도 같다. 읽는 곳은 모두 `is_deleted = 'N'` 인 조만 본다(3.4의 "신규 채용 규칙" 8).
-- 잠김 · `version` · 일정 파일 올리기 · 조 고치기는 지워지지 않은 조에만 쓴다. 지워진 조는 고치지 않는다.
+- 마감한 시즌의 조는 고칠 수 없다(409 `SEASON_CLOSED`, 3.2a의 6번). 시즌의 조 가운데 가장 늦은 면접일이 그 시즌의 마지막 면접일이고, 그다음 날 시즌이 자동 마감된다(3.2a의 5번).
 
 ### 3.33 `new_grad_applicant_schedule` — 신입 지원자 일정
 
@@ -1450,28 +1528,24 @@ PoC와 다른 점:
 
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
-| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다. 지워진 일정을 남기므로 같은 접수번호 · 같은 (조, 순번)의 줄이 여럿일 수 있다(2026-12-03) |
+| `recruitment_id` | NUMBER(19) | N | 채용 시즌 → `new_grad_recruitment.id`. 기본 키 |
 | `upload_id` | NUMBER(19) | N | 이 줄을 넣은 올리기 · 고치기 → `new_grad_schedule_upload.id` |
-| `interview_kind_code` | VARCHAR2(30 CHAR) | N | 면접 종류 코드. `PERSONALITY`(인성 면접) · `JOB`(직무 면접). 일정 파일을 넣은 칸이 정한다(파일 안의 열이 아니다. 2026-12-03 사용자 결정) |
-| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호. 지워지지 않은 줄 가운데서는 같은 면접 종류 안에서 겹치지 않는다(지원자마다 면접 종류별로 한 조. 인성 조와 직무 조가 다를 수 있다) |
+| `interview_kind_code` | VARCHAR2(30 CHAR) | N | 면접 종류 코드. `PERSONALITY`(인성 면접) · `JOB`(직무 면접). 일정 파일을 넣은 칸이 정한다(파일 안의 열이 아니다. 2026-12-03 사용자 결정). 기본 키 |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호. 기본 키. 같은 채용 시즌 · 같은 면접 종류 안에서 겹치지 않는다(지원자마다 면접 종류별로 한 조. 인성 조와 직무 조가 다를 수 있다) |
 | `group_code` | VARCHAR2(30 CHAR) | N | 평가위원조 코드 |
 | `interview_order` | NUMBER(5) | N | 평가조. 조 안의 순번(1부터) |
 | `time_slot` | VARCHAR2(10 CHAR) | Y | 시간. `AM`(오전) · `PM`(오후). 저장하고 엑셀로 돌려주기만 하고 화면에는 내지 않는다(2026-11-27 사용자 지시) |
 | `created_at` | TIMESTAMP | N | 등록일. 넣은 때 |
 | `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 올리거나 고친 관리자의 사번 |
-| `is_deleted` | VARCHAR2(1 CHAR) | N | 삭제 유무. `Y` = 신규 채용으로 지운 일정, `N` = 지금 일정. 넣을 때 `N` 으로 넣는다 |
-| `deleted_date` | VARCHAR2(8 CHAR) | Y | 삭제일. `'YYYYMMDD'` 여덟 자리(예 `'20261203'`). 삭제 유무가 `N` 이면 NULL |
 
-- 제약: 기본 키 `id`, `CHECK (interview_kind_code IN ('PERSONALITY', 'JOB'))`, `CHECK (time_slot IS NULL OR time_slot IN ('AM', 'PM'))`, `CHECK (is_deleted IN ('Y', 'N'))`, `CHECK ((is_deleted = 'N' AND deleted_date IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$')))`.
-  - **지금 일정은 지원자마다 면접 종류별로 한 조**: 함수 유니크 인덱스 `(CASE WHEN is_deleted = 'N' THEN interview_kind_code END, CASE WHEN is_deleted = 'N' THEN applicant_number END)`.
-  - **지금 일정은 조 안에서 순번이 겹치지 않는다**: 함수 유니크 인덱스 `(CASE WHEN is_deleted = 'N' THEN interview_kind_code END, CASE WHEN is_deleted = 'N' THEN group_code END, CASE WHEN is_deleted = 'N' THEN interview_order END)`.
-- 찾기용 인덱스: `applicant_number`, (`interview_kind_code`, `group_code`).
-- 연결: `upload_id` → `new_grad_schedule_upload.id`(외래 키). 신입 기본사항과는 접수번호로, 평가위원조와는 (면접 종류, 조 코드)로 글자로 잇는다.
-- **면접 줄과 잇기**: 이 줄의 면접 종류 코드와 같은 면접 종류(그 지원자의 유형에 매달린 `interview_kind` 의 `interview_kind_code`)의 면접 줄에 조의 면접일을 넣는다. 유형에 그 면접 종류가 없으면 면접 줄과 잇지 않고 화면에 알린다 **(임시)**.
+- 제약: 기본 키 (`recruitment_id`, `interview_kind_code`, `applicant_number`), 유니크 (`recruitment_id`, `interview_kind_code`, `group_code`, `interview_order`)(조 안에서 순번이 겹치지 않는다), `CHECK (interview_kind_code IN ('PERSONALITY', 'JOB'))`, `CHECK (time_slot IS NULL OR time_slot IN ('AM', 'PM'))`.
+- 번호 칸 `id` 를 두지 않는다(3.32와 같은 까닭으로 받은 키로 되돌렸다. 2026-12-03).
+- 찾기용 인덱스는 따로 두지 않는다. 지원자로 찾을 때는 기본 키, 조로 찾을 때는 위 유니크 인덱스가 쓰인다.
+- 연결: `recruitment_id` → `new_grad_recruitment.id`, `upload_id` → `new_grad_schedule_upload.id`(외래 키). 신입 기본사항과는 (채용 시즌, 접수번호)로, 평가위원조와는 (채용 시즌, 면접 종류, 조 코드)로 글자로 잇는다.
+- **면접 줄과 잇기**: 같은 채용 시즌의 그 지원자(공통 지원자의 `new_grad_recruitment_id` 가 같은 줄)의, 이 줄의 면접 종류 코드와 같은 면접 종류(그 지원자의 유형에 매달린 `interview_kind` 의 `interview_kind_code`)의 면접 줄에 조의 면접일을 넣는다. 유형에 그 면접 종류가 없으면 면접 줄과 잇지 않고 화면에 알린다 **(임시)**.
 - 파일의 번호 · 이름 · 부문 · 직군 · 전공계열 · 면접일자는 저장하지 않는다. 이름 · 부문 · 직군 · 전공계열은 신입 기본사항에 있고, 면접일자는 조(`new_grad_interviewer_group`)에 둔다.
-- **바꾸는 방법**: 파일을 올리면 **그 면접 종류의 줄 가운데 파일에 든 유형의 줄**을 지우고 새로 넣는다(2026-12-03. 올릴 범위를 고르지 않는다. 다른 면접 종류의 줄은 건드리지 않는다). 일정 파일에는 유형 칸이 없어 유형은 신입 기본사항에서 읽는다: 지원자 일정 파일은 줄의 접수번호로, 면접위원 파일은 그 조에 든 지원자(지금 지원자 일정)로. 파일에 없는 유형의 줄은 그대로 둔다(세 유형이 모두 들었으면 표 전체). 기본사항에 없는 접수번호는 유형을 정하지 않고, 그 줄은 파일에 있으면 새로 넣고 없으면 세 유형이 모두 든 파일일 때만 지운다 **(임시)**. 조의 유형을 알 수 없으면(지원자 일정이 아직 없다) 면접위원 파일은 표 전체를 바꾼다 **(임시)**. 조를 고치면 그 조의 줄을 지우고 새로 넣는다. 면접일이 지난 조의 줄은 그대로 둔다. 그래서 고친 일시 · 고친 사람이 없다. 이때 지우는 줄은 지워지지 않은 줄(`is_deleted = 'N'`)뿐이고, 실제로 지운다(삭제 표시는 신규 채용에만 쓴다).
-- 기본사항에 없는 접수번호도 받는다(`db-rules.md` 7절 9번).
-- **신규 채용**(2026-12-03 사용자 결정)을 하면 이 표의 지금 줄을 **모두** `is_deleted = 'Y'`, `deleted_date = 오늘` 로 고친다. **줄은 지우지 않는다**(같은 날 사용자 결정 "표시일로 남기자"). 평가위원조(3.32) · 면접위원 일정(3.34)도 함께다(3.4의 "신규 채용 규칙" 8). 지워진 지원자와 같은 접수번호가 다시 올라오면 그 접수번호의 지워진 줄은 실제로 지운다(3.4의 "신규 채용 규칙" 7).
+- **바꾸는 방법**: 파일을 올리면 **그 면접 종류의 줄 가운데 파일에 든 유형의 줄**을 지우고 새로 넣는다(2026-12-03. 올릴 범위를 고르지 않는다. 다른 면접 종류의 줄은 건드리지 않는다). 일정 파일에는 유형 칸이 없어 유형은 신입 기본사항에서 읽는다: 지원자 일정 파일은 줄의 접수번호로, 면접위원 파일은 그 조에 든 지원자(지금 지원자 일정)로. 파일에 없는 유형의 줄은 그대로 둔다(세 유형이 모두 들었으면 표 전체). 기본사항에 없는 접수번호는 유형을 정하지 않고, 그 줄은 파일에 있으면 새로 넣고 없으면 세 유형이 모두 든 파일일 때만 지운다 **(임시)**. 조의 유형을 알 수 없으면(지원자 일정이 아직 없다) 면접위원 파일은 표 전체를 바꾼다 **(임시)**. 조를 고치면 그 조의 줄을 지우고 새로 넣는다. 면접일이 지난 조의 줄은 그대로 둔다. 그래서 고친 일시 · 고친 사람이 없다. 지우고 새로 넣는 줄은 모두 그 채용 시즌의 줄이다.
+- 기본사항에 없는 접수번호(그 채용 시즌의 기본사항에 없는 것)도 받는다(`db-rules.md` 7절 9번).
 
 ### 3.34 `new_grad_interviewer_schedule` — 신입 면접위원 일정
 
@@ -1479,25 +1553,22 @@ PoC와 다른 점:
 
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
-| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다. 지워진 일정을 남기므로 같은 (조, 사번)의 줄이 여럿일 수 있다(2026-12-03) |
+| `recruitment_id` | NUMBER(19) | N | 채용 시즌 → `new_grad_recruitment.id`. 기본 키 |
 | `upload_id` | NUMBER(19) | N | 이 줄을 넣은 올리기 · 고치기 → `new_grad_schedule_upload.id` |
-| `interview_kind_code` | VARCHAR2(30 CHAR) | N | 면접 종류 코드. `PERSONALITY`(인성 면접) · `JOB`(직무 면접). 일정 파일을 넣은 칸이 정한다(파일 안의 열이 아니다. 2026-12-03 사용자 결정) |
-| `group_code` | VARCHAR2(30 CHAR) | N | 평가위원조 코드 |
-| `employee_number` | VARCHAR2(30 CHAR) | N | 사번 → 사내 유저 표 |
+| `interview_kind_code` | VARCHAR2(30 CHAR) | N | 면접 종류 코드. `PERSONALITY`(인성 면접) · `JOB`(직무 면접). 일정 파일을 넣은 칸이 정한다(파일 안의 열이 아니다. 2026-12-03 사용자 결정). 기본 키 |
+| `group_code` | VARCHAR2(30 CHAR) | N | 평가위원조 코드. 기본 키 |
+| `employee_number` | VARCHAR2(30 CHAR) | N | 사번 → 사내 유저 표. 기본 키 |
 | `knox_id` | VARCHAR2(50 CHAR) | Y | 녹스아이디 |
 | `created_at` | TIMESTAMP | N | 등록일. 넣은 때 |
 | `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 올리거나 고친 관리자의 사번 |
-| `is_deleted` | VARCHAR2(1 CHAR) | N | 삭제 유무. `Y` = 신규 채용으로 지운 일정, `N` = 지금 일정. 넣을 때 `N` 으로 넣는다 |
-| `deleted_date` | VARCHAR2(8 CHAR) | Y | 삭제일. `'YYYYMMDD'` 여덟 자리(예 `'20261203'`). 삭제 유무가 `N` 이면 NULL |
 
-- 제약: 기본 키 `id`, `CHECK (interview_kind_code IN ('PERSONALITY', 'JOB'))`, `CHECK (is_deleted IN ('Y', 'N'))`, `CHECK ((is_deleted = 'N' AND deleted_date IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$')))`.
-  - **지금 일정은 조 안에서 사번이 겹치지 않는다**: 함수 유니크 인덱스 `(CASE WHEN is_deleted = 'N' THEN interview_kind_code END, CASE WHEN is_deleted = 'N' THEN group_code END, CASE WHEN is_deleted = 'N' THEN employee_number END)`.
-- 연결: `upload_id` → `new_grad_schedule_upload.id`(외래 키). 조 · 사내 유저 표와는 글자로 잇는다.
-- 찾기용 인덱스: `employee_number`(내가 맡은 조 찾기. `is_deleted = 'N'` 과 함께 읽는다), (`interview_kind_code`, `group_code`).
+- 제약: 기본 키 (`recruitment_id`, `interview_kind_code`, `group_code`, `employee_number`), `CHECK (interview_kind_code IN ('PERSONALITY', 'JOB'))`.
+- 번호 칸 `id` 를 두지 않는다(3.32와 같은 까닭으로 받은 키로 되돌렸다. 2026-12-03).
+- 연결: `recruitment_id` → `new_grad_recruitment.id`, `upload_id` → `new_grad_schedule_upload.id`(외래 키). 조 · 사내 유저 표와는 글자로 잇는다.
+- 찾기용 인덱스: `employee_number`(내가 맡은 조 찾기. 진행 중이고 지우지 않은 채용 시즌의 줄만 쓴다, 3.2a의 10번). 조로 찾을 때는 기본 키가 쓰인다.
 - 파일의 다른 칸(번호 · 평가위원번호 · 평가위원아이디 · 구분 · 이름 · 생년월일 · 회사명 · 부서명 · 직급명 · 최종로그아웃 · 마감여부)은 저장하지 않는다. 이름 · 부서는 사내 유저 표에서 읽는다. 직급명은 읽지도 않는다(2026-11-27 사용자 지시).
-- 한 면접위원이 여러 조에 들 수 있다(같은 날이어도 된다. 2026-12-03 현업 요청). 화면은 알리지 않고 막지도 않는다. 같은 조 안에서 사번이 겹치는 것만 막는다(위 유니크 인덱스).
-- 바꾸는 방법은 지원자 일정과 같다(지워지지 않은 줄을 지우고 새로 넣는다).
-- **신규 채용**(2026-12-03 사용자 결정)을 하면 이 표의 지금 줄을 **모두** `is_deleted = 'Y'`, `deleted_date = 오늘` 로 고친다. **줄은 지우지 않는다**(같은 날 사용자 결정 "표시일로 남기자". 3.4의 "신규 채용 규칙" 8). 면접위원이 이미 받은 권한은 건드리지 않는다.
+- 한 면접위원이 여러 조에 들 수 있다(같은 날이어도 된다. 2026-12-03 현업 요청). 진행 중인 시즌이 여럿이면 여러 시즌의 조에도 들 수 있다. 화면은 알리지 않고 막지도 않는다. 같은 조 안에서 사번이 겹치는 것만 막는다(기본 키).
+- 바꾸는 방법은 지원자 일정과 같다(그 채용 시즌의 줄을 지우고 새로 넣는다).
 
 ### 3.35 `interview_interviewer` — 면접 × 면접위원
 
@@ -1515,10 +1586,10 @@ PoC와 다른 점:
 - 연결: `interview_id` → `interview.id`(외래 키). 사내 유저 표로는 걸지 않는다.
 - 찾기용 인덱스: `employee_number`(내가 맡은 면접 목록).
 - **채우는 방법**
-  - 신입: 지원자 일정 · 면접위원 일정 · 조 고치기가 바뀌면, 그 조 지원자의 **그 조와 같은 면접 종류의 면접 줄**에 그 조의 면접위원을 넣는다(`db-rules.md` 7절 8번. 2026-12-03부터 면접 종류마다 조가 따로다). 앞의 줄은 지우고 새로 넣는다.
+  - 신입: 지원자 일정 · 면접위원 일정 · 조 고치기가 바뀌면, 같은 채용 시즌에서 그 조 지원자의 **그 조와 같은 면접 종류의 면접 줄**에 그 조의 면접위원을 넣는다(`db-rules.md` 7절 8번. 2026-12-03부터 면접 종류마다 조가 따로다). 앞의 줄은 지우고 새로 넣는다.
   - 경력: 경력 면접 일정이 맞춰진 면접 줄에 그 일정의 면접위원을 넣는다(3.46, `db-rules.md` 10절 4번).
   - 면접일이 지났거나 면접 방을 시작한 면접의 줄은 바꾸지 않는다.
-- 이 표가 바뀌면 면접위원 권한(`permission_assignment`, 3.2)의 만료일을 다시 계산한다.
+- 이 표가 바뀌면 면접위원 권한(`permission_assignment`, 3.2)의 만료일을 다시 계산한다. 신입은 진행 중이고 지우지 않은 채용 시즌의 면접만 센다(3.2a의 11번).
 - 이 표에서 빠진 면접위원이 다시 만든 질문 묶음은 지우지 않는다(`db-rules.md` 10절 6번).
 
 ### 3.36 경력 지원자 정보 일곱 표의 공통 규칙
@@ -1799,7 +1870,8 @@ PoC와 다른 점:
 - **사전 리포트**: PoC `IV_BRIEFING` 은 면접마다 하나다. 여기서는 지원자마다이고, 다시 만들면 지난 것을 남긴다.
 - **질문 묶음**: PoC는 신입 묶음(`IV_NG_QSET`) · 경력 묶음(`IV_EX_QSET`) · 내 묶음(`IV_MY_QSET`, 질문을 JSON 한 칸에 넣음)이 따로다. 여기서는 `interview_question_set` 하나에 만든 쪽으로 나누고, 질문은 줄 단위(`interview_question`)로 둔다.
 - **면접 × 면접위원**: PoC `IV_INTERVIEW_ASSIGNEE` 는 경력만 넣어 신입 면접위원이 권한 확인에서 막혔다. 여기서는 신입 · 경력 모두 넣는다.
-- **신입 일정**: PoC `IV_NG_GROUP` 은 조 코드와 면접일만 둔다. 여기서는 일정 올린 기록 · 지원자 일정 · 면접위원 일정을 줄 단위 표로 따로 둔다.
+- **신입 일정**: PoC `IV_NG_GROUP` 은 조 코드와 면접일만 둔다. 여기서는 일정 올린 기록 · 지원자 일정 · 면접위원 일정을 줄 단위 표로 따로 두고, 넷 모두 채용 시즌 아래에 둔다(2026-12-03. 3.2a).
+- **채용 시즌**: PoC는 채용(`IV_RECRUITMENT`)을 지원자 · 면접이 함께 가리킨다(`RECRUITMENT_ID`). 여기서는 신입만 채용 시즌(`new_grad_recruitment`)을 두고 신입 원본 · 일정 · 공통 지원자가 가리킨다. 면접 · 질문 표는 공통 지원자를 거쳐 시즌을 알고, 경력은 시즌이 없다(2026-12-03).
 - **경력 원본**: PoC `IV_EX_TABLE` 은 표마다 JSON 한 칸에 통째로 넣고 매번 전부 다시 쓴다. 여기서는 줄 단위 표에 두고, 지문으로 견주어 바뀐 지원자만 바꾼다.
 - **첨부파일**: PoC `IV_EX_ATTACH` 는 가져올 때마다 모두 다시 추출한다. 여기서는 파일 지문이 바뀐 파일만 추출하고, 원본 위치 · 회차를 둔다.
 - **가져온 기록**: PoC `IV_EX_SYNC` 의 수(지원자 · 더함 · 면접 · 그대로 둠)를 늘려 새로 옴 · 바뀜 · 그대로 · 빠짐 · 잠김 · 첨부파일 · 일정 알림을 센다.

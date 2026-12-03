@@ -42,7 +42,10 @@ const today = todayYmd()
 const dayLabel = (d) => (d ? md(`${d}T00:00:00`) : '날짜 없음')
 const isPast = (d) => !!d && d < today
 const isToday = (d) => d === today
-const keyOf = (x) => `${x.interviewType}:${x.groupCode}`
+// 조의 열쇠: 채용 시즌 + 면접 종류 + 조(2026-12-03. 진행 중인 시즌이 여럿이면 조 이름이 겹칠 수 있다)
+const keyOf = (x) => `${x.seasonId}:${x.interviewType}:${x.groupCode}`
+// 내 조가 둘 이상의 채용 시즌에 걸쳐 있으면 위 박스의 한 줄에 시즌 이름을 붙인다
+const manySeasons = computed(() => new Set(groups.value.map((x) => x.seasonId)).size > 1)
 const short = (x) => x.interviewTypeName.replace(/ 면접$/, '') // 인성 · 직무
 // 지원자 수는 접수번호로 한 번만 센다(한 지원자가 내 인성 조와 직무 조에 함께 들 수 있다)
 const count = (list) => new Set(list.flatMap((x) => x.applicants.map((a) => a.applicantNo))).size
@@ -126,7 +129,7 @@ function away(d) {
   const n = Math.round((new Date(`${d}T00:00:00`) - new Date(`${today}T00:00:00`)) / 86400000)
   return n === 1 ? '내일' : n > 0 ? `${n}일 뒤` : n === -1 ? '어제' : `${-n}일 전`
 }
-const open = (x, applicantNo) => router.push({ name: 'group-room', params: { kind: x.interviewType, code: x.groupCode }, query: applicantNo ? { applicant: applicantNo } : {} })
+const open = (x, applicantNo) => router.push({ name: 'group-room', params: { season: String(x.seasonId), kind: x.interviewType, code: x.groupCode }, query: applicantNo ? { applicant: applicantNo } : {} })
 </script>
 
 <template>
@@ -170,7 +173,7 @@ const open = (x, applicantNo) => router.push({ name: 'group-room', params: { kin
               </button>
             </span>
             <p class="mt-2 flex min-w-0 items-center gap-1.5 text-[0.9rem] text-sub">
-              <span class="shrink-0 tabular-nums">{{ g.interviewTypeName }} {{ g.groupCode }} 조 · 지원자 {{ g.applicants.length }}명 ·</span>
+              <span class="shrink-0 tabular-nums"><template v-if="manySeasons">{{ g.seasonName }} · </template>{{ g.interviewTypeName }} {{ g.groupCode }} 조 · 지원자 {{ g.applicants.length }}명 ·</span>
               <Users :size="15" class="shrink-0 text-faint" /><span class="truncate">면접위원 {{ g.interviewers.map((m) => m.name).join(', ') }}</span>
             </p>
           </div>

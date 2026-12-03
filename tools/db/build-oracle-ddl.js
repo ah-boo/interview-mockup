@@ -16,6 +16,8 @@ const list = (values) => values.map((v) => `'${v}'`).join(', ')
 const quoteText = (s) => s.split('\n').map((line) => `'${line.replace(/'/g, "''")}'`).join(' || CHR(10) || ')
 const yesNo = (column) => ({ name: `${column}_check`, check: `${column} IS NULL OR ${column} IN ('Y', 'N')` })
 const uploadKey = { name: 'upload_id_foreign_key', columns: ['upload_id'], references: 'new_grad_applicant_upload(id)' }
+// 신입 표는 모두 채용 시즌 아래에 있다(2026-12-03 사용자 결정. 문서 3.2a)
+const recruitmentKey = { name: 'recruitment_id_foreign_key', columns: ['recruitment_id'], references: 'new_grad_recruitment(id)' }
 // 사전 리포트 · 질문 묶음을 만든 까닭 · 다시 만들 까닭(문서 3.26의 4번)
 const CAUSES = ['FIRST', 'APPLICANT_INFO_CHANGED', 'ATTACHMENT_CHANGED', 'MANUAL']
 // AI 리포트 · 메일 같은 자동 작업의 상태(문서 3.49의 4번)
@@ -23,16 +25,14 @@ const JOB_STATES = ['PENDING', 'RUNNING', 'RETRY', 'SUCCEEDED', 'FAILED', 'SKIPP
 // 신입 일정의 면접 종류: 인성 · 직무 둘로 고정(2026-12-03 사용자 결정)
 const kindCheck = { name: 'interview_kind_check', check: "interview_kind_code IN ('PERSONALITY', 'JOB')" }
 const scheduleKey = { name: 'upload_id_foreign_key', columns: ['upload_id'], references: 'new_grad_schedule_upload(id)' }
-// 삭제 유무 · 삭제일: 신입 화면의 "신규 채용"(2026-12-03). 줄을 지우지 않고 삭제 유무 Y · 삭제일 'YYYYMMDD' 를 적는다(신입 기본사항 · 신입 면접 일정 표 셋)
-const deletedMark = [
-  { name: 'is_deleted_check', check: "is_deleted IN ('Y', 'N')" },
-  { name: 'deleted_date_check', check: "(is_deleted = 'N' AND deleted_date IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$'))" },
-]
-// 지워지지 않은 줄끼리만 겹치지 않게 하는 함수 유니크 인덱스(지워진 줄은 같은 키로 여럿 남는다)
+// 지워지지 않은 줄끼리만 겹치지 않게 하는 함수 유니크 인덱스(지워진 줄은 같은 키로 여럿 남는다). 지금은 채용 시즌 이름에만 쓴다
+// (2026-12-03에 "신규 채용"으로 신입 기본사항 · 일정 표 셋에 두었던 삭제 유무 · 삭제일은 채용 시즌으로 바꾸며 뺐다)
 const liveUnique = (table, name, columns) =>
   `CREATE UNIQUE INDEX ${table}_${name} ON ${table} (${columns.map((c) => `CASE WHEN is_deleted = 'N' THEN ${c} END`).join(', ')});`
-// id 가 없는 원본 표의 기본 키(지원자 번호 + 순번)
+// id 가 없는 경력 원본 표의 기본 키(지원자 번호 + 순번)
 const sequenceKey = ['applicant_number', 'sequence_number']
+// id 가 없는 신입 원본 표의 기본 키(채용 시즌 + 접수번호 + 순번). 같은 접수번호가 다른 시즌에 있을 수 있다
+const newGradSequenceKey = ['recruitment_id', 'applicant_number', 'sequence_number']
 
 // 표마다: unique(유니크), check(검사), foreignKeys(우리 표끼리의 외래 키), indexes(찾기용), seed(처음 값)
 const CONSTRAINTS = {
@@ -55,36 +55,46 @@ const CONSTRAINTS = {
     foreignKeys: [{ name: 'permission_id_foreign_key', columns: ['permission_id'], references: 'permission(id)' }],
     indexes: [{ name: 'employee_number_index', columns: ['employee_number'] }, { name: 'department_code_index', columns: ['department_code'] }],
   },
+  // 채용 시즌(2026-12-03 사용자 결정, 문서 3.2a). 마감은 자동(closed_by NULL) 또는 관리자. 지우면 이 줄에만 삭제 표시
+  new_grad_recruitment: {
+    check: [
+      { name: 'recruitment_year_check', check: 'recruitment_year BETWEEN 2000 AND 2100' },
+      { name: 'recruitment_half_check', check: "recruitment_half IN ('H1', 'H2')" },
+      { name: 'status_check', check: "status IN ('OPEN', 'CLOSED')" },
+      { name: 'closed_check', check: "(status = 'OPEN' AND closed_at IS NULL AND closed_by IS NULL) OR (status = 'CLOSED' AND closed_at IS NOT NULL)" },
+      { name: 'is_deleted_check', check: "is_deleted IN ('Y', 'N')" },
+      { name: 'deleted_check', check: "(is_deleted = 'N' AND deleted_date IS NULL AND deleted_by IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$') AND deleted_by IS NOT NULL)" },
+    ],
+    // 자동 마감 작업과 목록의 30일 숨김이 쓴다
+    indexes: [{ name: 'status_closed_at_index', columns: ['status', 'closed_at'] }],
+    extra: [liveUnique('new_grad_recruitment', 'recruitment_name_unique', ['recruitment_name'])],
+  },
   new_grad_applicant_upload: {
     // 올린 범위의 유형(applicant_type_scope)은 2026-12-03에 뺐다: 범위를 고르지 않고 파일의 유형 값으로 바꿀 줄을 정한다
     check: [{ name: 'information_kind_check', check: `information_kind IN (${list(NEW_GRAD_KINDS)})` }],
-    indexes: [{ name: 'information_kind_index', columns: ['information_kind', 'created_at'] }],
+    foreignKeys: [recruitmentKey],
+    indexes: [{ name: 'recruitment_information_kind_index', columns: ['recruitment_id', 'information_kind', 'created_at'] }],
   },
   new_grad_applicant: {
-    primaryKey: ['applicant_number'],
-    // is_deleted · deleted_date: 신입 화면의 "신규 채용"(2026-12-03). 줄을 지우지 않고 삭제 유무 Y · 삭제일 'YYYYMMDD' 를 적는다
-    check: [
-      { name: 'applicant_type_check', check: `applicant_type IN (${list(['OPEN', 'INTERN', 'SCHOLARSHIP'])})` },
-      ...deletedMark,
-    ],
-    foreignKeys: [uploadKey],
-    indexes: [{ name: 'is_deleted_index', columns: ['is_deleted'] }],
+    primaryKey: ['recruitment_id', 'applicant_number'],
+    check: [{ name: 'applicant_type_check', check: `applicant_type IN (${list(['OPEN', 'INTERN', 'SCHOLARSHIP'])})` }],
+    foreignKeys: [recruitmentKey, uploadKey],
   },
   new_grad_applicant_education: {
-    primaryKey: sequenceKey,
+    primaryKey: newGradSequenceKey,
     check: [yesNo('is_apply_education')],
-    foreignKeys: [uploadKey],
+    foreignKeys: [recruitmentKey, uploadKey],
   },
-  new_grad_applicant_course: { primaryKey: sequenceKey, foreignKeys: [uploadKey] },
-  new_grad_applicant_certificate: { primaryKey: sequenceKey, foreignKeys: [uploadKey] },
-  new_grad_applicant_award: { primaryKey: sequenceKey, foreignKeys: [uploadKey] },
-  new_grad_applicant_activity: { primaryKey: sequenceKey, foreignKeys: [uploadKey] },
+  new_grad_applicant_course: { primaryKey: newGradSequenceKey, foreignKeys: [recruitmentKey, uploadKey] },
+  new_grad_applicant_certificate: { primaryKey: newGradSequenceKey, foreignKeys: [recruitmentKey, uploadKey] },
+  new_grad_applicant_award: { primaryKey: newGradSequenceKey, foreignKeys: [recruitmentKey, uploadKey] },
+  new_grad_applicant_activity: { primaryKey: newGradSequenceKey, foreignKeys: [recruitmentKey, uploadKey] },
   new_grad_applicant_career: {
-    primaryKey: sequenceKey,
+    primaryKey: newGradSequenceKey,
     check: [yesNo('is_intern')],
-    foreignKeys: [uploadKey],
+    foreignKeys: [recruitmentKey, uploadKey],
   },
-  new_grad_applicant_essay: { primaryKey: ['applicant_number'], foreignKeys: [uploadKey] },
+  new_grad_applicant_essay: { primaryKey: ['recruitment_id', 'applicant_number'], foreignKeys: [recruitmentKey, uploadKey] },
 
   // ---- 에이전트 설정 · 페르소나 (문서 3.14 ~ 3.23) ----
   applicant_type: {
@@ -218,9 +228,16 @@ const CONSTRAINTS = {
 
   // ---- 지원자와 면접 · 사전 리포트 · 질문 · 판단 결과 (문서 3.24 ~ 3.30) ----
   applicant: {
-    unique: [{ name: 'track_applicant_number_unique', columns: ['track', 'applicant_number'] }],
-    check: [{ name: 'track_check', check: `track IN (${list(['NEW_GRAD', 'EXPERIENCED'])})` }],
-    foreignKeys: [{ name: 'applicant_type_id_foreign_key', columns: ['applicant_type_id'], references: 'applicant_type(id)' }],
+    // 신입은 (구분, 채용 시즌, 접수번호), 경력은 (구분, NULL, 지원자ID). Oracle은 일부만 NULL인 유니크 키도 나머지가 같으면 겹침으로 본다
+    unique: [{ name: 'track_recruitment_applicant_number_unique', columns: ['track', 'new_grad_recruitment_id', 'applicant_number'] }],
+    check: [
+      { name: 'track_check', check: `track IN (${list(['NEW_GRAD', 'EXPERIENCED'])})` },
+      { name: 'new_grad_recruitment_check', check: "(track = 'NEW_GRAD' AND new_grad_recruitment_id IS NOT NULL) OR (track = 'EXPERIENCED' AND new_grad_recruitment_id IS NULL)" },
+    ],
+    foreignKeys: [
+      { name: 'applicant_type_id_foreign_key', columns: ['applicant_type_id'], references: 'applicant_type(id)' },
+      { name: 'new_grad_recruitment_id_foreign_key', columns: ['new_grad_recruitment_id'], references: 'new_grad_recruitment(id)' },
+    ],
   },
   interview: {
     unique: [{ name: 'applicant_kind_unique', columns: ['applicant_id', 'interview_kind_id'] }],
@@ -300,37 +317,28 @@ const CONSTRAINTS = {
       // 올린 범위의 유형(applicant_type_scope)은 2026-12-03에 뺐다: 범위를 고르지 않고 파일에 든 지원자의 유형으로 바꿀 줄을 정한다
       { name: 'file_or_group_check', check: "(change_kind = 'GROUP_EDIT' AND group_code IS NOT NULL AND file_name IS NULL) OR (change_kind <> 'GROUP_EDIT' AND file_name IS NOT NULL AND group_code IS NULL)" },
     ],
-    indexes: [{ name: 'change_kind_index', columns: ['change_kind', 'created_at'] }],
+    foreignKeys: [recruitmentKey],
+    indexes: [{ name: 'recruitment_change_kind_index', columns: ['recruitment_id', 'change_kind', 'created_at'] }],
   },
   // 면접 종류마다 일정이 따로다(2026-12-03 사용자 결정): 표 넷에 interview_kind_code, 조는 (면접 종류, 조 코드)로 가린다
-  // 세 표는 신규 채용으로 지워진 줄을 남긴다(2026-12-03 "표시일로 남기자"). 새 채용이 같은 조 코드를 다시 쓰므로 기본 키는 id 이고,
-  // 조 코드 · 접수번호 · (조, 순번) · (조, 사번)은 지워지지 않은 줄끼리만 겹치지 않게 한다
+  // 표 넷은 채용 시즌 아래에 있다(2026-12-03): 기본 키 앞에 recruitment_id. 다른 시즌은 같은 조 코드를 다시 쓴다
+  // (같은 날 "신규 채용"으로 지운 줄을 남기려고 둔 id 와 함수 유니크 인덱스는 채용 시즌으로 바꾸며 받은 키로 되돌렸다)
   new_grad_interviewer_group: {
-    check: [kindCheck, ...deletedMark],
-    foreignKeys: [scheduleKey],
-    indexes: [{ name: 'group_code_index', columns: ['interview_kind_code', 'group_code'] }],
-    extra: [liveUnique('new_grad_interviewer_group', 'live_group_unique', ['interview_kind_code', 'group_code'])],
+    primaryKey: ['recruitment_id', 'interview_kind_code', 'group_code'],
+    check: [kindCheck],
+    foreignKeys: [recruitmentKey, scheduleKey],
   },
   new_grad_applicant_schedule: {
-    check: [kindCheck, { name: 'time_slot_check', check: "time_slot IS NULL OR time_slot IN ('AM', 'PM')" }, ...deletedMark],
-    foreignKeys: [scheduleKey],
-    indexes: [
-      { name: 'applicant_number_index', columns: ['applicant_number'] },
-      { name: 'group_code_index', columns: ['interview_kind_code', 'group_code'] },
-    ],
-    extra: [
-      liveUnique('new_grad_applicant_schedule', 'live_applicant_unique', ['interview_kind_code', 'applicant_number']),
-      liveUnique('new_grad_applicant_schedule', 'live_group_order_unique', ['interview_kind_code', 'group_code', 'interview_order']),
-    ],
+    primaryKey: ['recruitment_id', 'interview_kind_code', 'applicant_number'],
+    unique: [{ name: 'group_order_unique', columns: ['recruitment_id', 'interview_kind_code', 'group_code', 'interview_order'] }],
+    check: [kindCheck, { name: 'time_slot_check', check: "time_slot IS NULL OR time_slot IN ('AM', 'PM')" }],
+    foreignKeys: [recruitmentKey, scheduleKey],
   },
   new_grad_interviewer_schedule: {
-    check: [kindCheck, ...deletedMark],
-    foreignKeys: [scheduleKey],
-    indexes: [
-      { name: 'employee_number_index', columns: ['employee_number'] },
-      { name: 'group_code_index', columns: ['interview_kind_code', 'group_code'] },
-    ],
-    extra: [liveUnique('new_grad_interviewer_schedule', 'live_group_employee_unique', ['interview_kind_code', 'group_code', 'employee_number'])],
+    primaryKey: ['recruitment_id', 'interview_kind_code', 'group_code', 'employee_number'],
+    check: [kindCheck],
+    foreignKeys: [recruitmentKey, scheduleKey],
+    indexes: [{ name: 'employee_number_index', columns: ['employee_number'] }],
   },
   interview_interviewer: {
     primaryKey: ['interview_id', 'employee_number'],
@@ -496,7 +504,8 @@ const quote = (s) => `'${s.replace(/'/g, "''")}'`
 const tables = []
 const sections = doc.split(/\n(?=### )/)
 for (const sec of sections) {
-  const head = sec.match(/^### 3\.\d+ `([a-z_]+)` — (.+)$/m)
+  // 절 번호 뒤의 영문 한 자는 번호를 밀지 않고 끼워 넣은 절(예 3.2a 채용 시즌)
+  const head = sec.match(/^### 3\.\d+[a-z]? `([a-z_]+)` — (.+)$/m)
   if (!head) continue
   const columns = []
   for (const line of sec.split('\n')) {

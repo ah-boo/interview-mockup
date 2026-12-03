@@ -101,7 +101,8 @@
 |---|---|---|
 | `Candidate` | `applicant` | 원본 키 · 구분 · 유형만. 이름 등은 원본 표에서 읽는다(4 · 5단계 전까지는 임시로 PoC 원본 JSON에서 읽는다) |
 | `Interview` | `interview` | `interview_kind_id`, `interview_at`(날짜만), **상태 칸 없음**, 유니크 (지원자, 면접 종류) |
-| `Recruitment` · `JobPosting` | (뺌) | 채용 시즌 · 직무가 없다. `recruitmentId` 를 쓰는 곳 44개 파일 |
+| `Recruitment` | `new_grad_recruitment`(신입만, 4단계) | 2026-12-03부터 신입은 채용 시즌 아래에 있다(`db-design.md` 3.2a). 경력 쪽에서 `recruitmentId` 를 쓰는 곳은 뺀다. 쓰는 곳은 모두 44개 파일 |
+| `JobPosting` | (뺌) | 직무가 없다 |
 | `UploadBatch` · `UploadError` | (뺌) | 신입 올린 기록은 4단계의 `new_grad_applicant_upload` |
 | `matching` 패키지 | (뺌) | 직무 코드 기반 자동 배정이 없다. 면접위원은 일정으로만 들어온다 |
 
@@ -111,7 +112,8 @@
 
 ### 4단계 · 신입 지원자 원본 (`newgrad`)
 
-- `NewGradFile`(`IV_NG_FILE`, JSON) → `new_grad_applicant_upload` + 8표(`new_grad_applicant` …). 일정 파일 2종은 7단계에서 옮긴다. 옮기는 기본사항 줄은 삭제 유무(`is_deleted`)를 `N`, 삭제일(`deleted_date`)을 NULL로 넣는다(2026-12-03에 더한 칸. `db-design.md` 3.5).
+- `NewGradFile`(`IV_NG_FILE`, JSON) → `new_grad_applicant_upload` + 8표(`new_grad_applicant` …). 일정 파일 2종은 7단계에서 옮긴다.
+- **채용 시즌을 먼저 만든다**(2026-12-03. `db-design.md` 3.2a): 옮기는 신입 데이터는 진행 중(`OPEN`)인 채용 시즌 한 줄을 만들어 그 아래에 넣는다(올린 기록 · 8표 · 공통 지원자의 `new_grad_recruitment_id`, 7단계의 일정 표 넷) **(임의: 시즌 하나, 이름은 옮길 때 정한다)**. PoC `IV_RECRUITMENT` 의 신입 채용이 여럿이면 채용마다 시즌을 하나씩 만든다. 신입 기본 키는 (채용 시즌, 접수번호 [, 순번])이다.
 - `ExcelNewGradFileReader` 는 줄을 JSON 대신 8표의 엔티티로 만든다. 블라인드 칸은 읽지 않는다. 순번이 없는 입력과목 · 어학및자격은 파일의 줄 순서대로 순번을 매긴다.
 - **올리기 규칙**: 한 트랜잭션에서 올린 기록 한 줄 → 바꿀 줄 지우기 → 새 줄 넣기. 면접일이 지난 지원자의 줄은 남기고, **새 파일에 있는 그 지원자의 줄은 버린다**(그러지 않으면 기본 키가 부딪힌다). 유형을 골라 올리면 그 유형만.
 - 기본사항을 올리면 3단계의 `applicant` · `interview` 를 맞춘다(빠진 지원자 · 유형이 바뀐 지원자는 설계 문서의 지우는 순서대로).
@@ -150,7 +152,7 @@
 
 - 일정이 바뀌면 `interview.interview_at` 과 `interview_interviewer` 를 맞춘다. 면접일이 지났거나 면접 방을 시작한 면접은 바꾸지 않는다.
 - 조 고치기는 `version` 으로 함께 고치기를 막는다(409 `SCHEDULE_CHANGED`).
-- 신입 일정 표 셋(`new_grad_interviewer_group` · `new_grad_applicant_schedule` · `new_grad_interviewer_schedule`)은 기본 키가 번호 칸 `id` 이고 삭제 유무 · 삭제일 칸이 있다(2026-12-03. `db-design.md` 3.32 ~ 3.34). 옮기는 줄은 삭제 유무(`is_deleted`)를 `N`, 삭제일(`deleted_date`)을 NULL로 넣는다. 일정을 읽는 곳은 모두 `is_deleted = 'N'` 을 건다.
+- 신입 일정 표 넷은 채용 시즌(`recruitment_id`) 아래에 있다(2026-12-03. `db-design.md` 3.31 ~ 3.34). 세 일정 표의 기본 키는 (채용 시즌, 면접 종류, 조 코드 / 접수번호 / 조 코드 + 사번)이다. 옮기는 줄은 4단계에서 만든 시즌에 넣는다. 일정을 읽는 곳은 모두 시즌을 건다.
 - 일정 표 넷에는 면접 종류 코드(`interview_kind_code`, `PERSONALITY` · `JOB`)가 있다(2026-12-03). PoC 일정에는 면접 종류가 없고 한 조가 모든 면접 종류를 맡았으므로, 옮길 때 조 · 지원자 일정 · 면접위원 일정의 줄을 **인성 · 직무 두 벌로 넣는다** **(임의)**. 올린 기록은 PoC에 없으니 옮기지 않는다.
 - 일정을 떼어 낼 때는 `interview_id` NULL과 함께 `match_status` 를 `NO_APPLICANT` 로 바꾸고, 유형이 바뀐 지원자는 새 면접 줄을 만든 뒤 다시 맞춘다(점검 ①).
 

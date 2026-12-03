@@ -1,6 +1,6 @@
 # DSInterview 엔티티 정의와 ERD
 
-> 작성: 2026-12-01 · 고침: 2026-12-02(점검: 영역 사이 연결 맞춤) · 2026-12-03(새 목업 기준: 질문 유형의 대상 조건, 페르소나 칸, 판단 결과 표 / 공통 코드 영역 / 코드 그룹을 화면에서 더함 / 코드 값을 직접 적음)
+> 작성: 2026-12-01 · 고침: 2026-12-02(점검: 영역 사이 연결 맞춤) · 2026-12-03(새 목업 기준: 질문 유형의 대상 조건, 페르소나 칸, 판단 결과 표 / 공통 코드 영역 / 코드 그룹을 화면에서 더함 / 코드 값을 직접 적음 / 신입 채용 시즌)
 >
 > 사용자가 정한 엔티티(표)와 그 연결을 영역별로 적는다. 칸과 형식은 상세 설계 때 정한다. 개발 때 쓰는 규칙과 아직 정하지 않은 것은 같은 폴더의 `db-rules.md` 에, 표마다의 칸 · 형식 · 제약(상세 설계)은 `db-design.md` 에 적는다.
 
@@ -118,33 +118,40 @@ erDiagram
 
 관리자가 신입 지원자 엑셀 파일 8개(정보 하나 = 파일 하나)를 올려 저장한다.
 
+**신입은 채용 시즌 아래에 있다**(2026-12-03 사용자 결정 "삭제 관리를 위해 채용 마스터를 만들고 하위에 지원자 면접위원을 매칭하는 방식"). 관리자가 채용 시즌을 만들고 그 시즌에 파일을 올린다. 신입 지원자 표와 면접 일정 표(7절)는 모두 채용 시즌을 가리키고, 같은 접수번호가 다른 시즌에 있을 수 있다. 채용 시즌은 진행 중 · 마감 두 상태이고, 진행 중인 시즌은 여럿일 수 있다. 마지막 면접일의 다음 날 자동으로 마감되고, 마감한 지 30일이 지나면 목록에서 숨는다. 지우면 시즌 한 줄에만 삭제 표시를 하고, 그 아래 줄은 그대로 두되 보이지 않는다. 경력에는 채용 시즌이 없다. 규칙은 `db-rules.md` 4절.
+
 ### 4.1 엔티티
 
 | # | 엔티티 | 이름 | 무엇을 저장하나 | 연결 |
 |---|---|---|---|---|
-| 1 | 올린 기록 | `new_grad_applicant_upload` | 엑셀 파일을 올릴 때마다 한 줄. 어떤 정보 · 파일 이름 · 행 수 · 올린 사람 | - |
-| 2 | 기본사항 | `new_grad_applicant` | 신입 지원자 한 명. 삭제 유무 · 삭제일을 가진다("신규 채용"으로 지운 지원자는 줄을 남기고 표시만 한다. 2026-12-03) | 올린 기록 |
-| 3 | 학력사항 | `new_grad_applicant_education` | 학력 하나 | 올린 기록, 기본사항 |
-| 4 | 입력과목 | `new_grad_applicant_course` | 과목 하나 | 올린 기록, 기본사항 |
-| 5 | 어학및자격 | `new_grad_applicant_certificate` | 어학 · 자격 하나 | 올린 기록, 기본사항 |
-| 6 | 수상경력 | `new_grad_applicant_award` | 수상 하나 | 올린 기록, 기본사항 |
-| 7 | 대내외활동 | `new_grad_applicant_activity` | 활동 하나 | 올린 기록, 기본사항 |
-| 8 | 경력사항 | `new_grad_applicant_career` | 경력 하나 | 올린 기록, 기본사항 |
-| 9 | 에세이 | `new_grad_applicant_essay` | 지원자 한 명의 에세이 | 올린 기록, 기본사항 |
+| 1 | 채용 시즌 | `new_grad_recruitment` | 신입 채용 한 번(사용자는 "채용 마스터"라고 불렀다). 이름 · 연도 · 반기 · 상태(진행 중 · 마감) · 마감한 때와 사람(자동 마감은 사람 없음) · 삭제 유무 · 삭제일(2026-12-03) | - |
+| 2 | 올린 기록 | `new_grad_applicant_upload` | 엑셀 파일을 올릴 때마다 한 줄. 어떤 정보 · 파일 이름 · 행 수 · 올린 사람 | 채용 시즌 |
+| 3 | 기본사항 | `new_grad_applicant` | 신입 지원자 한 명(채용 시즌마다) | 채용 시즌, 올린 기록 |
+| 4 | 학력사항 | `new_grad_applicant_education` | 학력 하나 | 채용 시즌, 올린 기록, 기본사항 |
+| 5 | 입력과목 | `new_grad_applicant_course` | 과목 하나 | 채용 시즌, 올린 기록, 기본사항 |
+| 6 | 어학및자격 | `new_grad_applicant_certificate` | 어학 · 자격 하나 | 채용 시즌, 올린 기록, 기본사항 |
+| 7 | 수상경력 | `new_grad_applicant_award` | 수상 하나 | 채용 시즌, 올린 기록, 기본사항 |
+| 8 | 대내외활동 | `new_grad_applicant_activity` | 활동 하나 | 채용 시즌, 올린 기록, 기본사항 |
+| 9 | 경력사항 | `new_grad_applicant_career` | 경력 하나 | 채용 시즌, 올린 기록, 기본사항 |
+| 10 | 에세이 | `new_grad_applicant_essay` | 지원자 한 명의 에세이 | 채용 시즌, 올린 기록, 기본사항 |
 
 ### 4.2 ERD
 
 | 앞 | 뒤 | 관계 |
 |---|---|---|
+| 채용 시즌 | 올린 기록 · 기본사항 · 학력사항 · 입력과목 · 어학및자격 · 수상경력 · 대내외활동 · 경력사항 · 에세이 | 각각 1 : N (줄마다 어느 채용 시즌의 것인지) |
 | 올린 기록 | 기본사항 · 학력사항 · 입력과목 · 어학및자격 · 수상경력 · 대내외활동 · 경력사항 · 에세이 | 각각 1 : N (줄마다 어느 파일에서 왔는지) |
-| 기본사항 | 학력사항 · 입력과목 · 어학및자격 · 수상경력 · 대내외활동 · 경력사항 | 각각 0..1 : N (접수번호로 잇는다. 기본사항보다 먼저 올라온 줄은 기본사항이 없을 수 있다) |
-| 기본사항 | 에세이 | 0..1 : 0..1 (접수번호로 잇는다. 기본사항이 없을 수 있는 것은 위와 같다) |
+| 기본사항 | 학력사항 · 입력과목 · 어학및자격 · 수상경력 · 대내외활동 · 경력사항 | 각각 0..1 : N (채용 시즌 + 접수번호로 잇는다. 기본사항보다 먼저 올라온 줄은 기본사항이 없을 수 있다) |
+| 기본사항 | 에세이 | 0..1 : 0..1 (채용 시즌 + 접수번호로 잇는다. 기본사항이 없을 수 있는 것은 위와 같다) |
 
 ```
+채용 시즌 (진행 중 · 마감, 삭제 표시)
+ └ (올린 기록과 8표 모두) 어느 시즌의 것인지
+
 올린 기록
  └ (8표 모두) 어느 파일에서 왔는지
 
-기본사항 (접수번호)
+기본사항 (채용 시즌 + 접수번호)
  ├ 학력사항
  ├ 입력과목
  ├ 어학및자격
@@ -156,6 +163,15 @@ erDiagram
 
 ```mermaid
 erDiagram
+    new_grad_recruitment ||--o{ new_grad_applicant_upload : "1 : N"
+    new_grad_recruitment ||--o{ new_grad_applicant : "1 : N"
+    new_grad_recruitment ||--o{ new_grad_applicant_education : "1 : N"
+    new_grad_recruitment ||--o{ new_grad_applicant_course : "1 : N"
+    new_grad_recruitment ||--o{ new_grad_applicant_certificate : "1 : N"
+    new_grad_recruitment ||--o{ new_grad_applicant_award : "1 : N"
+    new_grad_recruitment ||--o{ new_grad_applicant_activity : "1 : N"
+    new_grad_recruitment ||--o{ new_grad_applicant_career : "1 : N"
+    new_grad_recruitment ||--o{ new_grad_applicant_essay : "1 : N"
     new_grad_applicant_upload ||--o{ new_grad_applicant : "1 : N"
     new_grad_applicant_upload ||--o{ new_grad_applicant_education : "1 : N"
     new_grad_applicant_upload ||--o{ new_grad_applicant_course : "1 : N"
@@ -164,13 +180,13 @@ erDiagram
     new_grad_applicant_upload ||--o{ new_grad_applicant_activity : "1 : N"
     new_grad_applicant_upload ||--o{ new_grad_applicant_career : "1 : N"
     new_grad_applicant_upload ||--o{ new_grad_applicant_essay : "1 : N"
-    new_grad_applicant |o..o{ new_grad_applicant_education : "접수번호 0..1 : N"
-    new_grad_applicant |o..o{ new_grad_applicant_course : "접수번호 0..1 : N"
-    new_grad_applicant |o..o{ new_grad_applicant_certificate : "접수번호 0..1 : N"
-    new_grad_applicant |o..o{ new_grad_applicant_award : "접수번호 0..1 : N"
-    new_grad_applicant |o..o{ new_grad_applicant_activity : "접수번호 0..1 : N"
-    new_grad_applicant |o..o{ new_grad_applicant_career : "접수번호 0..1 : N"
-    new_grad_applicant |o..o| new_grad_applicant_essay : "접수번호 0..1 : 0..1"
+    new_grad_applicant |o..o{ new_grad_applicant_education : "채용 시즌 + 접수번호 0..1 : N"
+    new_grad_applicant |o..o{ new_grad_applicant_course : "채용 시즌 + 접수번호 0..1 : N"
+    new_grad_applicant |o..o{ new_grad_applicant_certificate : "채용 시즌 + 접수번호 0..1 : N"
+    new_grad_applicant |o..o{ new_grad_applicant_award : "채용 시즌 + 접수번호 0..1 : N"
+    new_grad_applicant |o..o{ new_grad_applicant_activity : "채용 시즌 + 접수번호 0..1 : N"
+    new_grad_applicant |o..o{ new_grad_applicant_career : "채용 시즌 + 접수번호 0..1 : N"
+    new_grad_applicant |o..o| new_grad_applicant_essay : "채용 시즌 + 접수번호 0..1 : 0..1"
 ```
 
 ## 5. 지원자와 면접 연결
@@ -181,21 +197,22 @@ erDiagram
 
 | # | 엔티티 | 이름 | 무엇을 저장하나 | 연결 |
 |---|---|---|---|---|
-| 1 | 공통 지원자 | `applicant` | 지원자 한 명. 구분 · 유형 · 원본 키(신입은 접수번호, 경력은 지원자ID) | 유형(2절), 신입 기본사항(4절), 경력 기본사항(8절) |
+| 1 | 공통 지원자 | `applicant` | 지원자 한 명. 구분 · 유형 · 원본 키(신입은 접수번호, 경력은 지원자ID). 신입은 채용 시즌도 가진다(2026-12-03) | 유형(2절), 채용 시즌(4절, 신입만), 신입 기본사항(4절), 경력 기본사항(8절) |
 | 2 | 면접 | `interview` | 지원자 한 명의 면접 종류 하나. 면접일은 일정이 들어오면 채운다 | 공통 지원자, 면접 종류(2절) |
 
 ### 5.2 ERD
 
 | 앞 | 뒤 | 관계 |
 |---|---|---|
-| 신입 기본사항(4절) | 공통 지원자 | 1 : 1 (접수번호로 잇는다) |
+| 채용 시즌(4절) | 공통 지원자 | 0..1 : N (신입만 채용 시즌을 가리킨다. 경력은 없다) |
+| 신입 기본사항(4절) | 공통 지원자 | 1 : 1 (채용 시즌 + 접수번호로 잇는다) |
 | 경력 기본사항(8절) | 공통 지원자 | 1 : 0..1 (지원자ID로 잇는다. 경력유형을 모르면 공통 지원자를 만들지 않는다) |
 | 유형(2절) | 공통 지원자 | 1 : N |
 | 공통 지원자 | 면접 | 1 : N (그 유형의 면접 종류 수만큼) |
 | 면접 종류(2절) | 면접 | 1 : N |
 
 ```
-신입 기본사항 (접수번호) ─┐
+신입 기본사항 (채용 시즌 + 접수번호) ─┐
 경력 기본사항 (지원자ID) ─┴▶ 공통 지원자 ◀── 유형
                               └ 면접 ◀── 면접 종류
                                  예) 공채 지원자 한 명 → 면접 2줄 (인성 · 직무)
@@ -203,7 +220,8 @@ erDiagram
 
 ```mermaid
 erDiagram
-    new_grad_applicant ||..|| applicant : "접수번호 1 : 1"
+    new_grad_recruitment |o--o{ applicant : "신입만 0..1 : N"
+    new_grad_applicant ||..|| applicant : "채용 시즌 + 접수번호 1 : 1"
     experienced_applicant ||..o| applicant : "지원자ID 1 : 0..1"
     applicant_type ||--o{ applicant : "1 : N"
     applicant ||--o{ interview : "1 : N"
@@ -270,33 +288,37 @@ erDiagram
 
 ## 7. 면접 일정 (신입)
 
-관리자가 신입 면접 일정 엑셀 두 개(지원자 일정 · 면접위원 일정)를 올리고, 화면에서 조를 고친다. 일정이 들어오면 면접(5절)의 면접일을 채우고, 면접 × 면접위원과 면접위원 권한(1절)을 만든다. 면접 × 면접위원은 경력도 같이 쓴다(경력 일정은 10절). 규칙은 `db-rules.md` 7절.
+관리자가 신입 면접 일정 엑셀 두 개(지원자 일정 · 면접위원 일정)를 올리고, 화면에서 조를 고친다. 일정이 들어오면 면접(5절)의 면접일을 채우고, 면접 × 면접위원과 면접위원 권한(1절)을 만든다. 면접 × 면접위원은 경력도 같이 쓴다(경력 일정은 10절). 일정 표 넷은 채용 시즌(4절) 아래에 있어 조는 (채용 시즌, 면접 종류, 조 코드)로 가리고, 다른 시즌은 같은 조 코드를 다시 쓴다(2026-12-03). 규칙은 `db-rules.md` 7절.
 
 ### 7.1 엔티티
 
 | # | 엔티티 | 이름 | 무엇을 저장하나 | 연결 |
 |---|---|---|---|---|
-| 1 | 일정 올린 기록 | `new_grad_schedule_upload` | 일정 파일을 올리거나 조를 고칠 때마다 한 줄. 면접 종류(인성 / 직무) · 파일 종류(지원자 일정 / 면접위원 일정 / 조 고치기) · 파일 이름 · 한 사람 | - |
-| 2 | 평가위원조 | `new_grad_interviewer_group` | 조 하나. 면접 종류 · 조 코드 · 면접일. 인성 면접과 직무 면접은 조가 따로라 같은 조 코드가 면접 종류마다 있다(2026-12-03). 삭제 유무 · 삭제일을 가진다("신규 채용"으로 지운 조는 줄을 남기고 표시만 한다. 2026-12-03) | 일정 올린 기록 |
-| 3 | 지원자 일정 | `new_grad_applicant_schedule` | 지원자 한 명이 어느 조, 몇 번째(평가조), 오전/오후인지. 삭제 유무 · 삭제일을 가진다(평가위원조와 같다) | 평가위원조, 신입 기본사항(4절, 접수번호), 일정 올린 기록 |
-| 4 | 면접위원 일정 | `new_grad_interviewer_schedule` | 면접위원 한 명이 어느 조에 들었는지. 사번 · 녹스아이디. 삭제 유무 · 삭제일을 가진다(평가위원조와 같다) | 평가위원조, `USER`(1절, 사번), 일정 올린 기록 |
+| 1 | 일정 올린 기록 | `new_grad_schedule_upload` | 일정 파일을 올리거나 조를 고칠 때마다 한 줄. 면접 종류(인성 / 직무) · 파일 종류(지원자 일정 / 면접위원 일정 / 조 고치기) · 파일 이름 · 한 사람 | 채용 시즌(4절) |
+| 2 | 평가위원조 | `new_grad_interviewer_group` | 조 하나. 면접 종류 · 조 코드 · 면접일. 인성 면접과 직무 면접은 조가 따로라 같은 조 코드가 면접 종류마다 있다(2026-12-03). 시즌의 조 가운데 가장 늦은 면접일이 그 시즌의 마지막 면접일이다(자동 마감의 기준) | 채용 시즌(4절), 일정 올린 기록 |
+| 3 | 지원자 일정 | `new_grad_applicant_schedule` | 지원자 한 명이 어느 조, 몇 번째(평가조), 오전/오후인지 | 채용 시즌(4절), 평가위원조, 신입 기본사항(4절, 접수번호), 일정 올린 기록 |
+| 4 | 면접위원 일정 | `new_grad_interviewer_schedule` | 면접위원 한 명이 어느 조에 들었는지. 사번 · 녹스아이디 | 채용 시즌(4절), 평가위원조, `USER`(1절, 사번), 일정 올린 기록 |
 | 5 | 면접 × 면접위원 | `interview_interviewer` | 면접 한 건에 들어가는 면접위원 한 명. 신입 · 경력 공통 | 면접(5절), `USER`(1절, 사번) |
 
 ### 7.2 ERD
 
 | 앞 | 뒤 | 관계 |
 |---|---|---|
+| 채용 시즌(4절) | 일정 올린 기록 · 평가위원조 · 지원자 일정 · 면접위원 일정 | 각각 1 : N (줄마다 어느 채용 시즌의 것인지) |
 | 일정 올린 기록 | 평가위원조 · 지원자 일정 · 면접위원 일정 | 각각 1 : N (줄마다 어느 올리기에서 왔는지) |
-| 평가위원조 | 지원자 일정 | 1 : N (면접 종류 + 조 코드로 잇는다) |
-| 평가위원조 | 면접위원 일정 | 1 : N (면접 종류 + 조 코드로 잇는다) |
-| 신입 기본사항(4절) | 지원자 일정 | 0..1 : 0..1 (접수번호로 잇는다. 일정에만 있는 접수번호도 받는다) |
+| 평가위원조 | 지원자 일정 | 1 : N (채용 시즌 + 면접 종류 + 조 코드로 잇는다) |
+| 평가위원조 | 면접위원 일정 | 1 : N (채용 시즌 + 면접 종류 + 조 코드로 잇는다) |
+| 신입 기본사항(4절) | 지원자 일정 | 0..1 : 0..1 (채용 시즌 + 접수번호로 잇는다. 일정에만 있는 접수번호도 받는다) |
 | `USER`(1절) | 면접위원 일정 | 1 : N (사번으로 잇는다) |
 | 면접(5절) | 면접 × 면접위원 | 1 : N |
 | `USER`(1절) | 면접 × 면접위원 | 1 : N (사번으로 잇는다) |
 
 ```
+채용 시즌(4절)
+ └ 일정 올린 기록 · 평가위원조 · 지원자 일정 · 면접위원 일정 (모두 시즌 아래)
+
 일정 올린 기록
-평가위원조 (면접 종류 · 조 코드 · 면접일)  ※ 인성 A1 과 직무 A1 은 다른 조
+평가위원조 (면접 종류 · 조 코드 · 면접일)  ※ 인성 A1 과 직무 A1 은 다른 조. 다른 시즌의 A1 도 다른 조
  ├ 지원자 일정 (접수번호 · 평가조 · 오전/오후) ──▶ 면접(5절)의 면접일을 채움
  └ 면접위원 일정 (사번 · 녹스아이디)            ──▶ 면접 × 면접위원, 면접위원 권한(1절)을 만듦
 
@@ -307,12 +329,16 @@ erDiagram
 
 ```mermaid
 erDiagram
+    new_grad_recruitment ||--o{ new_grad_schedule_upload : "1 : N"
+    new_grad_recruitment ||--o{ new_grad_interviewer_group : "1 : N"
+    new_grad_recruitment ||--o{ new_grad_applicant_schedule : "1 : N"
+    new_grad_recruitment ||--o{ new_grad_interviewer_schedule : "1 : N"
     new_grad_schedule_upload ||--o{ new_grad_interviewer_group : "1 : N"
     new_grad_schedule_upload ||--o{ new_grad_applicant_schedule : "1 : N"
     new_grad_schedule_upload ||--o{ new_grad_interviewer_schedule : "1 : N"
-    new_grad_interviewer_group ||..o{ new_grad_applicant_schedule : "면접 종류 + 조 코드 1 : N"
-    new_grad_interviewer_group ||..o{ new_grad_interviewer_schedule : "면접 종류 + 조 코드 1 : N"
-    new_grad_applicant |o..o| new_grad_applicant_schedule : "접수번호 0..1 : 0..1"
+    new_grad_interviewer_group ||..o{ new_grad_applicant_schedule : "채용 시즌 + 면접 종류 + 조 코드 1 : N"
+    new_grad_interviewer_group ||..o{ new_grad_interviewer_schedule : "채용 시즌 + 면접 종류 + 조 코드 1 : N"
+    new_grad_applicant |o..o| new_grad_applicant_schedule : "채용 시즌 + 접수번호 0..1 : 0..1"
     USER ||..o{ new_grad_interviewer_schedule : "사번 1 : N"
     interview ||--o{ interview_interviewer : "1 : N"
     USER ||..o{ interview_interviewer : "사번 1 : N"

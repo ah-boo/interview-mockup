@@ -1,6 +1,6 @@
 -- DSInterview DB 생성 스크립트 (Oracle 19c)
 -- 이 파일은 손으로 고치지 않는다. docs/20261201/db-design.md 를 고친 뒤 node tools/db/build-oracle-ddl.js 로 다시 만든다.
--- 표 51개. 번호 칸(id)이 있는 표는 표마다 시퀀스(표_sequence)로 번호를 매긴다. 사내 유저 · 부서 표로는 외래 키를 걸지 않는다.
+-- 표 52개. 번호 칸(id)이 있는 표는 표마다 시퀀스(표_sequence)로 번호를 매긴다. 사내 유저 · 부서 표로는 외래 키를 걸지 않는다.
 
 -- permission: 권한
 CREATE SEQUENCE permission_sequence START WITH 1 INCREMENT BY 50;
@@ -67,10 +67,54 @@ COMMENT ON COLUMN permission_assignment.created_by IS '등록자. 준 사람의 
 COMMENT ON COLUMN permission_assignment.updated_at IS '마지막으로 고친 때(만료일을 다시 계산했을 때 등)';
 COMMENT ON COLUMN permission_assignment.updated_by IS '마지막으로 고친 사람의 사번. 일정으로 고친 것은 NULL';
 
+-- new_grad_recruitment: 채용 시즌
+CREATE SEQUENCE new_grad_recruitment_sequence START WITH 1 INCREMENT BY 50;
+CREATE TABLE new_grad_recruitment (
+  id                           NUMBER(19) DEFAULT new_grad_recruitment_sequence.NEXTVAL NOT NULL,
+  recruitment_name             VARCHAR2(60 CHAR) NOT NULL,
+  recruitment_year             NUMBER(4) NOT NULL,
+  recruitment_half             VARCHAR2(2 CHAR) NOT NULL,
+  status                       VARCHAR2(20 CHAR) NOT NULL,
+  closed_at                    TIMESTAMP,
+  closed_by                    VARCHAR2(30 CHAR),
+  is_deleted                   VARCHAR2(1 CHAR) NOT NULL,
+  deleted_date                 VARCHAR2(8 CHAR),
+  deleted_by                   VARCHAR2(30 CHAR),
+  created_at                   TIMESTAMP NOT NULL,
+  created_by                   VARCHAR2(30 CHAR) NOT NULL,
+  updated_at                   TIMESTAMP,
+  updated_by                   VARCHAR2(30 CHAR),
+  CONSTRAINT new_grad_recruitment_primary_key PRIMARY KEY (id),
+  CONSTRAINT new_grad_recruitment_recruitment_year_check CHECK (recruitment_year BETWEEN 2000 AND 2100),
+  CONSTRAINT new_grad_recruitment_recruitment_half_check CHECK (recruitment_half IN ('H1', 'H2')),
+  CONSTRAINT new_grad_recruitment_status_check CHECK (status IN ('OPEN', 'CLOSED')),
+  CONSTRAINT new_grad_recruitment_closed_check CHECK ((status = 'OPEN' AND closed_at IS NULL AND closed_by IS NULL) OR (status = 'CLOSED' AND closed_at IS NOT NULL)),
+  CONSTRAINT new_grad_recruitment_is_deleted_check CHECK (is_deleted IN ('Y', 'N')),
+  CONSTRAINT new_grad_recruitment_deleted_check CHECK ((is_deleted = 'N' AND deleted_date IS NULL AND deleted_by IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$') AND deleted_by IS NOT NULL))
+);
+CREATE INDEX new_grad_recruitment_status_closed_at_index ON new_grad_recruitment (status, closed_at);
+CREATE UNIQUE INDEX new_grad_recruitment_recruitment_name_unique ON new_grad_recruitment (CASE WHEN is_deleted = 'N' THEN recruitment_name END);
+COMMENT ON TABLE new_grad_recruitment IS '채용 시즌';
+COMMENT ON COLUMN new_grad_recruitment.id IS '기본 키. 표의 시퀀스(표_sequence)로 매긴다. 신입 표들이 recruitment_id 로 가리킨다';
+COMMENT ON COLUMN new_grad_recruitment.recruitment_name IS '채용 시즌 이름(예 "2026년 하반기 신입 채용"). 화면이 연도 · 반기로 이름을 제안하고 관리자가 고칠 수 있다. 지우지 않은 시즌끼리 겹치지 않는다';
+COMMENT ON COLUMN new_grad_recruitment.recruitment_year IS '연도(2000 ~ 2100)';
+COMMENT ON COLUMN new_grad_recruitment.recruitment_half IS '반기. H1(상반기) · H2(하반기)';
+COMMENT ON COLUMN new_grad_recruitment.status IS '상태. OPEN(진행 중) · CLOSED(마감). 만들 때 OPEN';
+COMMENT ON COLUMN new_grad_recruitment.closed_at IS '마감한 때. 자동 마감은 마지막 면접일의 다음 날 00:00, 관리자가 마감하면 누른 때. 진행 중이면 NULL';
+COMMENT ON COLUMN new_grad_recruitment.closed_by IS '마감한 관리자의 사번. 자동 마감이면 NULL. 진행 중이면 NULL';
+COMMENT ON COLUMN new_grad_recruitment.is_deleted IS '삭제 유무. Y = 지운 시즌, N = 지금 시즌. 만들 때 N 으로 넣는다';
+COMMENT ON COLUMN new_grad_recruitment.deleted_date IS '삭제일. ''YYYYMMDD'' 여덟 자리(예 ''20261203''). 삭제 유무가 N 이면 NULL';
+COMMENT ON COLUMN new_grad_recruitment.deleted_by IS '지운 관리자의 사번. 삭제 유무가 N 이면 NULL (임시)';
+COMMENT ON COLUMN new_grad_recruitment.created_at IS '등록일. 만든 때';
+COMMENT ON COLUMN new_grad_recruitment.created_by IS '등록자. 만든 관리자의 사번';
+COMMENT ON COLUMN new_grad_recruitment.updated_at IS '마지막으로 고친 때. 아래 "고친 일시"의 일들';
+COMMENT ON COLUMN new_grad_recruitment.updated_by IS '마지막으로 고친 관리자의 사번';
+
 -- new_grad_applicant_upload: 신입 지원자 파일을 올린 기록
 CREATE SEQUENCE new_grad_applicant_upload_sequence START WITH 1 INCREMENT BY 50;
 CREATE TABLE new_grad_applicant_upload (
   id                           NUMBER(19) DEFAULT new_grad_applicant_upload_sequence.NEXTVAL NOT NULL,
+  recruitment_id               NUMBER(19) NOT NULL,
   information_kind             VARCHAR2(30 CHAR) NOT NULL,
   file_name                    VARCHAR2(300 CHAR) NOT NULL,
   row_count                    NUMBER(10) NOT NULL,
@@ -80,9 +124,10 @@ CREATE TABLE new_grad_applicant_upload (
   CONSTRAINT new_grad_applicant_upload_primary_key PRIMARY KEY (id),
   CONSTRAINT new_grad_applicant_upload_information_kind_check CHECK (information_kind IN ('APPLICANT', 'EDUCATION', 'COURSE', 'CERTIFICATE', 'AWARD', 'ACTIVITY', 'CAREER', 'ESSAY'))
 );
-CREATE INDEX new_grad_applicant_upload_information_kind_index ON new_grad_applicant_upload (information_kind, created_at);
+CREATE INDEX new_grad_applicant_upload_recruitment_information_kind_index ON new_grad_applicant_upload (recruitment_id, information_kind, created_at);
 COMMENT ON TABLE new_grad_applicant_upload IS '신입 지원자 파일을 올린 기록';
 COMMENT ON COLUMN new_grad_applicant_upload.id IS '기본 키. 표의 시퀀스(표_sequence)로 매긴다';
+COMMENT ON COLUMN new_grad_applicant_upload.recruitment_id IS '어느 채용 시즌에 올렸나 → new_grad_recruitment.id(2026-12-03)';
 COMMENT ON COLUMN new_grad_applicant_upload.information_kind IS '어느 정보의 파일인가(아래 값)';
 COMMENT ON COLUMN new_grad_applicant_upload.file_name IS '올린 파일 이름';
 COMMENT ON COLUMN new_grad_applicant_upload.row_count IS '파일에서 읽은 줄 수';
@@ -92,6 +137,7 @@ COMMENT ON COLUMN new_grad_applicant_upload.created_by IS '등록자. 올린 사
 
 -- new_grad_applicant: 신입 기본사항
 CREATE TABLE new_grad_applicant (
+  recruitment_id               NUMBER(19) NOT NULL,
   upload_id                    NUMBER(19) NOT NULL,
   applicant_number             VARCHAR2(20 CHAR) NOT NULL,
   name                         VARCHAR2(50 CHAR) NOT NULL,
@@ -109,17 +155,13 @@ CREATE TABLE new_grad_applicant (
   main_activities              CLOB,
   created_at                   TIMESTAMP NOT NULL,
   created_by                   VARCHAR2(30 CHAR) NOT NULL,
-  is_deleted                   VARCHAR2(1 CHAR) NOT NULL,
-  deleted_date                 VARCHAR2(8 CHAR),
-  CONSTRAINT new_grad_applicant_primary_key PRIMARY KEY (applicant_number),
-  CONSTRAINT new_grad_applicant_applicant_type_check CHECK (applicant_type IN ('OPEN', 'INTERN', 'SCHOLARSHIP')),
-  CONSTRAINT new_grad_applicant_is_deleted_check CHECK (is_deleted IN ('Y', 'N')),
-  CONSTRAINT new_grad_applicant_deleted_date_check CHECK ((is_deleted = 'N' AND deleted_date IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$')))
+  CONSTRAINT new_grad_applicant_primary_key PRIMARY KEY (recruitment_id, applicant_number),
+  CONSTRAINT new_grad_applicant_applicant_type_check CHECK (applicant_type IN ('OPEN', 'INTERN', 'SCHOLARSHIP'))
 );
-CREATE INDEX new_grad_applicant_is_deleted_index ON new_grad_applicant (is_deleted);
 COMMENT ON TABLE new_grad_applicant IS '신입 기본사항';
+COMMENT ON COLUMN new_grad_applicant.recruitment_id IS '채용 시즌 → new_grad_recruitment.id';
 COMMENT ON COLUMN new_grad_applicant.upload_id IS '넣은 올리기';
-COMMENT ON COLUMN new_grad_applicant.applicant_number IS '접수번호. 기본 키';
+COMMENT ON COLUMN new_grad_applicant.applicant_number IS '접수번호. 채용 시즌과 함께 기본 키';
 COMMENT ON COLUMN new_grad_applicant.name IS '이름';
 COMMENT ON COLUMN new_grad_applicant.applicant_type IS '유형 코드 OPEN(공채) · INTERN(인턴) · SCHOLARSHIP(장학생)';
 COMMENT ON COLUMN new_grad_applicant.apply_division IS '지원부문';
@@ -135,11 +177,10 @@ COMMENT ON COLUMN new_grad_applicant.apply_education IS '지원학력';
 COMMENT ON COLUMN new_grad_applicant.main_activities IS '주요활동사항';
 COMMENT ON COLUMN new_grad_applicant.created_at IS '등록일. 그 줄을 넣은 때(올린 때)';
 COMMENT ON COLUMN new_grad_applicant.created_by IS '등록자. 그 줄을 넣은 사람(올린 관리자)의 사번';
-COMMENT ON COLUMN new_grad_applicant.is_deleted IS '삭제 유무. Y = 신규 채용으로 지운 지원자, N = 지금 지원자. 올릴 때 N 으로 넣는다';
-COMMENT ON COLUMN new_grad_applicant.deleted_date IS '삭제일. ''YYYYMMDD'' 여덟 자리(예 ''20261203''). 삭제 유무가 N 이면 NULL';
 
 -- new_grad_applicant_education: 신입 학력사항
 CREATE TABLE new_grad_applicant_education (
+  recruitment_id               NUMBER(19) NOT NULL,
   upload_id                    NUMBER(19) NOT NULL,
   applicant_number             VARCHAR2(20 CHAR) NOT NULL,
   sequence_number              NUMBER(10) NOT NULL,
@@ -161,10 +202,11 @@ CREATE TABLE new_grad_applicant_education (
   advisor                      VARCHAR2(50 CHAR),
   created_at                   TIMESTAMP NOT NULL,
   created_by                   VARCHAR2(30 CHAR) NOT NULL,
-  CONSTRAINT new_grad_applicant_education_primary_key PRIMARY KEY (applicant_number, sequence_number),
+  CONSTRAINT new_grad_applicant_education_primary_key PRIMARY KEY (recruitment_id, applicant_number, sequence_number),
   CONSTRAINT new_grad_applicant_education_is_apply_education_check CHECK (is_apply_education IS NULL OR is_apply_education IN ('Y', 'N'))
 );
 COMMENT ON TABLE new_grad_applicant_education IS '신입 학력사항';
+COMMENT ON COLUMN new_grad_applicant_education.recruitment_id IS '채용 시즌 → new_grad_recruitment.id';
 COMMENT ON COLUMN new_grad_applicant_education.upload_id IS '넣은 올리기';
 COMMENT ON COLUMN new_grad_applicant_education.applicant_number IS '접수번호';
 COMMENT ON COLUMN new_grad_applicant_education.sequence_number IS '순서';
@@ -189,6 +231,7 @@ COMMENT ON COLUMN new_grad_applicant_education.created_by IS '등록자. 그 줄
 
 -- new_grad_applicant_course: 신입 입력과목(수강과목)
 CREATE TABLE new_grad_applicant_course (
+  recruitment_id               NUMBER(19) NOT NULL,
   upload_id                    NUMBER(19) NOT NULL,
   applicant_number             VARCHAR2(20 CHAR) NOT NULL,
   sequence_number              NUMBER(10) NOT NULL,
@@ -205,9 +248,10 @@ CREATE TABLE new_grad_applicant_course (
   major_name                   VARCHAR2(100 CHAR),
   created_at                   TIMESTAMP NOT NULL,
   created_by                   VARCHAR2(30 CHAR) NOT NULL,
-  CONSTRAINT new_grad_applicant_course_primary_key PRIMARY KEY (applicant_number, sequence_number)
+  CONSTRAINT new_grad_applicant_course_primary_key PRIMARY KEY (recruitment_id, applicant_number, sequence_number)
 );
 COMMENT ON TABLE new_grad_applicant_course IS '신입 입력과목(수강과목)';
+COMMENT ON COLUMN new_grad_applicant_course.recruitment_id IS '채용 시즌 → new_grad_recruitment.id';
 COMMENT ON COLUMN new_grad_applicant_course.upload_id IS '넣은 올리기';
 COMMENT ON COLUMN new_grad_applicant_course.applicant_number IS '접수번호';
 COMMENT ON COLUMN new_grad_applicant_course.sequence_number IS '순번. 받은 구조에 없어 올린 파일의 줄 순서대로 1부터 매긴다';
@@ -227,6 +271,7 @@ COMMENT ON COLUMN new_grad_applicant_course.created_by IS '등록자. 그 줄을
 
 -- new_grad_applicant_certificate: 신입 어학및자격사항
 CREATE TABLE new_grad_applicant_certificate (
+  recruitment_id               NUMBER(19) NOT NULL,
   upload_id                    NUMBER(19) NOT NULL,
   applicant_number             VARCHAR2(20 CHAR) NOT NULL,
   sequence_number              NUMBER(10) NOT NULL,
@@ -240,9 +285,10 @@ CREATE TABLE new_grad_applicant_certificate (
   test_location                VARCHAR2(100 CHAR),
   created_at                   TIMESTAMP NOT NULL,
   created_by                   VARCHAR2(30 CHAR) NOT NULL,
-  CONSTRAINT new_grad_applicant_certificate_primary_key PRIMARY KEY (applicant_number, sequence_number)
+  CONSTRAINT new_grad_applicant_certificate_primary_key PRIMARY KEY (recruitment_id, applicant_number, sequence_number)
 );
 COMMENT ON TABLE new_grad_applicant_certificate IS '신입 어학및자격사항';
+COMMENT ON COLUMN new_grad_applicant_certificate.recruitment_id IS '채용 시즌 → new_grad_recruitment.id';
 COMMENT ON COLUMN new_grad_applicant_certificate.upload_id IS '넣은 올리기';
 COMMENT ON COLUMN new_grad_applicant_certificate.applicant_number IS '접수번호';
 COMMENT ON COLUMN new_grad_applicant_certificate.sequence_number IS '순번. 받은 구조에 없어 올린 파일의 줄 순서대로 1부터 매긴다';
@@ -259,6 +305,7 @@ COMMENT ON COLUMN new_grad_applicant_certificate.created_by IS '등록자. 그 �
 
 -- new_grad_applicant_award: 신입 수상경력
 CREATE TABLE new_grad_applicant_award (
+  recruitment_id               NUMBER(19) NOT NULL,
   upload_id                    NUMBER(19) NOT NULL,
   applicant_number             VARCHAR2(20 CHAR) NOT NULL,
   sequence_number              NUMBER(10) NOT NULL,
@@ -269,9 +316,10 @@ CREATE TABLE new_grad_applicant_award (
   award_detail                 CLOB,
   created_at                   TIMESTAMP NOT NULL,
   created_by                   VARCHAR2(30 CHAR) NOT NULL,
-  CONSTRAINT new_grad_applicant_award_primary_key PRIMARY KEY (applicant_number, sequence_number)
+  CONSTRAINT new_grad_applicant_award_primary_key PRIMARY KEY (recruitment_id, applicant_number, sequence_number)
 );
 COMMENT ON TABLE new_grad_applicant_award IS '신입 수상경력';
+COMMENT ON COLUMN new_grad_applicant_award.recruitment_id IS '채용 시즌 → new_grad_recruitment.id';
 COMMENT ON COLUMN new_grad_applicant_award.upload_id IS '넣은 올리기';
 COMMENT ON COLUMN new_grad_applicant_award.applicant_number IS '접수번호';
 COMMENT ON COLUMN new_grad_applicant_award.sequence_number IS '입력순서';
@@ -285,6 +333,7 @@ COMMENT ON COLUMN new_grad_applicant_award.created_by IS '등록자. 그 줄을 
 
 -- new_grad_applicant_activity: 신입 대내외활동
 CREATE TABLE new_grad_applicant_activity (
+  recruitment_id               NUMBER(19) NOT NULL,
   upload_id                    NUMBER(19) NOT NULL,
   applicant_number             VARCHAR2(20 CHAR) NOT NULL,
   sequence_number              NUMBER(10) NOT NULL,
@@ -296,9 +345,10 @@ CREATE TABLE new_grad_applicant_activity (
   activity_detail              CLOB,
   created_at                   TIMESTAMP NOT NULL,
   created_by                   VARCHAR2(30 CHAR) NOT NULL,
-  CONSTRAINT new_grad_applicant_activity_primary_key PRIMARY KEY (applicant_number, sequence_number)
+  CONSTRAINT new_grad_applicant_activity_primary_key PRIMARY KEY (recruitment_id, applicant_number, sequence_number)
 );
 COMMENT ON TABLE new_grad_applicant_activity IS '신입 대내외활동';
+COMMENT ON COLUMN new_grad_applicant_activity.recruitment_id IS '채용 시즌 → new_grad_recruitment.id';
 COMMENT ON COLUMN new_grad_applicant_activity.upload_id IS '넣은 올리기';
 COMMENT ON COLUMN new_grad_applicant_activity.applicant_number IS '접수번호';
 COMMENT ON COLUMN new_grad_applicant_activity.sequence_number IS '입력순서';
@@ -313,6 +363,7 @@ COMMENT ON COLUMN new_grad_applicant_activity.created_by IS '등록자. 그 줄�
 
 -- new_grad_applicant_career: 신입 경력사항
 CREATE TABLE new_grad_applicant_career (
+  recruitment_id               NUMBER(19) NOT NULL,
   upload_id                    NUMBER(19) NOT NULL,
   applicant_number             VARCHAR2(20 CHAR) NOT NULL,
   sequence_number              NUMBER(10) NOT NULL,
@@ -325,10 +376,11 @@ CREATE TABLE new_grad_applicant_career (
   career_detail                CLOB,
   created_at                   TIMESTAMP NOT NULL,
   created_by                   VARCHAR2(30 CHAR) NOT NULL,
-  CONSTRAINT new_grad_applicant_career_primary_key PRIMARY KEY (applicant_number, sequence_number),
+  CONSTRAINT new_grad_applicant_career_primary_key PRIMARY KEY (recruitment_id, applicant_number, sequence_number),
   CONSTRAINT new_grad_applicant_career_is_intern_check CHECK (is_intern IS NULL OR is_intern IN ('Y', 'N'))
 );
 COMMENT ON TABLE new_grad_applicant_career IS '신입 경력사항';
+COMMENT ON COLUMN new_grad_applicant_career.recruitment_id IS '채용 시즌 → new_grad_recruitment.id';
 COMMENT ON COLUMN new_grad_applicant_career.upload_id IS '넣은 올리기';
 COMMENT ON COLUMN new_grad_applicant_career.applicant_number IS '접수번호';
 COMMENT ON COLUMN new_grad_applicant_career.sequence_number IS '경력입력순서';
@@ -344,6 +396,7 @@ COMMENT ON COLUMN new_grad_applicant_career.created_by IS '등록자. 그 줄을
 
 -- new_grad_applicant_essay: 신입 에세이
 CREATE TABLE new_grad_applicant_essay (
+  recruitment_id               NUMBER(19) NOT NULL,
   upload_id                    NUMBER(19) NOT NULL,
   applicant_number             VARCHAR2(20 CHAR) NOT NULL,
   essay_topic_1                VARCHAR2(500 CHAR),
@@ -356,11 +409,12 @@ CREATE TABLE new_grad_applicant_essay (
   essay_4                      CLOB,
   created_at                   TIMESTAMP NOT NULL,
   created_by                   VARCHAR2(30 CHAR) NOT NULL,
-  CONSTRAINT new_grad_applicant_essay_primary_key PRIMARY KEY (applicant_number)
+  CONSTRAINT new_grad_applicant_essay_primary_key PRIMARY KEY (recruitment_id, applicant_number)
 );
 COMMENT ON TABLE new_grad_applicant_essay IS '신입 에세이';
+COMMENT ON COLUMN new_grad_applicant_essay.recruitment_id IS '채용 시즌 → new_grad_recruitment.id';
 COMMENT ON COLUMN new_grad_applicant_essay.upload_id IS '넣은 올리기';
-COMMENT ON COLUMN new_grad_applicant_essay.applicant_number IS '접수번호. 기본 키';
+COMMENT ON COLUMN new_grad_applicant_essay.applicant_number IS '접수번호. 채용 시즌과 함께 기본 키';
 COMMENT ON COLUMN new_grad_applicant_essay.essay_topic_1 IS '에세이주제1';
 COMMENT ON COLUMN new_grad_applicant_essay.essay_1 IS '에세이1';
 COMMENT ON COLUMN new_grad_applicant_essay.essay_topic_2 IS '에세이주제2';
@@ -630,18 +684,21 @@ CREATE SEQUENCE applicant_sequence START WITH 1 INCREMENT BY 50;
 CREATE TABLE applicant (
   id                           NUMBER(19) DEFAULT applicant_sequence.NEXTVAL NOT NULL,
   track                        VARCHAR2(20 CHAR) NOT NULL,
+  new_grad_recruitment_id      NUMBER(19),
   applicant_number             VARCHAR2(20 CHAR) NOT NULL,
   applicant_type_id            NUMBER(19) NOT NULL,
   created_at                   TIMESTAMP NOT NULL,
   created_by                   VARCHAR2(30 CHAR),
   CONSTRAINT applicant_primary_key PRIMARY KEY (id),
-  CONSTRAINT applicant_track_applicant_number_unique UNIQUE (track, applicant_number),
-  CONSTRAINT applicant_track_check CHECK (track IN ('NEW_GRAD', 'EXPERIENCED'))
+  CONSTRAINT applicant_track_recruitment_applicant_number_unique UNIQUE (track, new_grad_recruitment_id, applicant_number),
+  CONSTRAINT applicant_track_check CHECK (track IN ('NEW_GRAD', 'EXPERIENCED')),
+  CONSTRAINT applicant_new_grad_recruitment_check CHECK ((track = 'NEW_GRAD' AND new_grad_recruitment_id IS NOT NULL) OR (track = 'EXPERIENCED' AND new_grad_recruitment_id IS NULL))
 );
 COMMENT ON TABLE applicant IS '공통 지원자';
 COMMENT ON COLUMN applicant.id IS '기본 키. 표의 시퀀스(표_sequence)로 매긴다';
 COMMENT ON COLUMN applicant.track IS '구분. NEW_GRAD(신입) · EXPERIENCED(경력)';
-COMMENT ON COLUMN applicant.applicant_number IS '원본 키. 신입은 접수번호, 경력은 지원자ID';
+COMMENT ON COLUMN applicant.new_grad_recruitment_id IS '신입의 채용 시즌 → new_grad_recruitment.id. 신입은 반드시 채우고 경력은 NULL(2026-12-03)';
+COMMENT ON COLUMN applicant.applicant_number IS '원본 키. 신입은 접수번호(채용 시즌 안에서 겹치지 않는다), 경력은 지원자ID';
 COMMENT ON COLUMN applicant.applicant_type_id IS '지금 유형 → applicant_type.id';
 COMMENT ON COLUMN applicant.created_at IS '등록일. 처음 올리거나 가져온 때';
 COMMENT ON COLUMN applicant.created_by IS '등록자. 올리거나 가져온 관리자의 사번';
@@ -845,6 +902,7 @@ COMMENT ON COLUMN question_type_judgment.created_by IS '등록자. 묶음과 같
 CREATE SEQUENCE new_grad_schedule_upload_sequence START WITH 1 INCREMENT BY 50;
 CREATE TABLE new_grad_schedule_upload (
   id                           NUMBER(19) DEFAULT new_grad_schedule_upload_sequence.NEXTVAL NOT NULL,
+  recruitment_id               NUMBER(19) NOT NULL,
   interview_kind_code          VARCHAR2(30 CHAR) NOT NULL,
   change_kind                  VARCHAR2(30 CHAR) NOT NULL,
   file_name                    VARCHAR2(300 CHAR),
@@ -858,9 +916,10 @@ CREATE TABLE new_grad_schedule_upload (
   CONSTRAINT new_grad_schedule_upload_interview_kind_check CHECK (interview_kind_code IN ('PERSONALITY', 'JOB')),
   CONSTRAINT new_grad_schedule_upload_file_or_group_check CHECK ((change_kind = 'GROUP_EDIT' AND group_code IS NOT NULL AND file_name IS NULL) OR (change_kind <> 'GROUP_EDIT' AND file_name IS NOT NULL AND group_code IS NULL))
 );
-CREATE INDEX new_grad_schedule_upload_change_kind_index ON new_grad_schedule_upload (change_kind, created_at);
+CREATE INDEX new_grad_schedule_upload_recruitment_change_kind_index ON new_grad_schedule_upload (recruitment_id, change_kind, created_at);
 COMMENT ON TABLE new_grad_schedule_upload IS '신입 일정을 올리거나 고친 기록';
 COMMENT ON COLUMN new_grad_schedule_upload.id IS '기본 키. 표의 시퀀스(표_sequence)로 매긴다';
+COMMENT ON COLUMN new_grad_schedule_upload.recruitment_id IS '어느 채용 시즌의 일정인가 → new_grad_recruitment.id(2026-12-03)';
 COMMENT ON COLUMN new_grad_schedule_upload.interview_kind_code IS '면접 종류 코드. PERSONALITY(인성 면접) · JOB(직무 면접). 올린 파일의 칸, 또는 고친 조의 면접 종류(파일 안의 열이 아니다. 2026-12-03 사용자 결정)';
 COMMENT ON COLUMN new_grad_schedule_upload.change_kind IS '무엇을 했나. APPLICANT_SCHEDULE_FILE(지원자 일정 파일) · INTERVIEWER_SCHEDULE_FILE(면접위원 일정 파일) · GROUP_EDIT(화면에서 조 고치기)';
 COMMENT ON COLUMN new_grad_schedule_upload.file_name IS '올린 파일 이름. 조 고치기는 NULL';
@@ -871,9 +930,8 @@ COMMENT ON COLUMN new_grad_schedule_upload.created_at IS '등록일. 올리거�
 COMMENT ON COLUMN new_grad_schedule_upload.created_by IS '등록자. 올리거나 고친 관리자의 사번';
 
 -- new_grad_interviewer_group: 평가위원조
-CREATE SEQUENCE new_grad_interviewer_group_sequence START WITH 1 INCREMENT BY 50;
 CREATE TABLE new_grad_interviewer_group (
-  id                           NUMBER(19) DEFAULT new_grad_interviewer_group_sequence.NEXTVAL NOT NULL,
+  recruitment_id               NUMBER(19) NOT NULL,
   upload_id                    NUMBER(19) NOT NULL,
   interview_kind_code          VARCHAR2(30 CHAR) NOT NULL,
   group_code                   VARCHAR2(30 CHAR) NOT NULL,
@@ -883,33 +941,24 @@ CREATE TABLE new_grad_interviewer_group (
   created_by                   VARCHAR2(30 CHAR) NOT NULL,
   updated_at                   TIMESTAMP,
   updated_by                   VARCHAR2(30 CHAR),
-  is_deleted                   VARCHAR2(1 CHAR) NOT NULL,
-  deleted_date                 VARCHAR2(8 CHAR),
-  CONSTRAINT new_grad_interviewer_group_primary_key PRIMARY KEY (id),
-  CONSTRAINT new_grad_interviewer_group_interview_kind_check CHECK (interview_kind_code IN ('PERSONALITY', 'JOB')),
-  CONSTRAINT new_grad_interviewer_group_is_deleted_check CHECK (is_deleted IN ('Y', 'N')),
-  CONSTRAINT new_grad_interviewer_group_deleted_date_check CHECK ((is_deleted = 'N' AND deleted_date IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$')))
+  CONSTRAINT new_grad_interviewer_group_primary_key PRIMARY KEY (recruitment_id, interview_kind_code, group_code),
+  CONSTRAINT new_grad_interviewer_group_interview_kind_check CHECK (interview_kind_code IN ('PERSONALITY', 'JOB'))
 );
-CREATE INDEX new_grad_interviewer_group_group_code_index ON new_grad_interviewer_group (interview_kind_code, group_code);
-CREATE UNIQUE INDEX new_grad_interviewer_group_live_group_unique ON new_grad_interviewer_group (CASE WHEN is_deleted = 'N' THEN interview_kind_code END, CASE WHEN is_deleted = 'N' THEN group_code END);
 COMMENT ON TABLE new_grad_interviewer_group IS '평가위원조';
-COMMENT ON COLUMN new_grad_interviewer_group.id IS '기본 키. 표의 시퀀스(표_sequence)로 매긴다. 지워진 조를 남기므로 같은 조 코드의 줄이 여럿일 수 있다(2026-12-03)';
+COMMENT ON COLUMN new_grad_interviewer_group.recruitment_id IS '채용 시즌 → new_grad_recruitment.id. 기본 키';
 COMMENT ON COLUMN new_grad_interviewer_group.upload_id IS '이 조를 마지막으로 바꾼 올리기 · 고치기 → new_grad_schedule_upload.id';
-COMMENT ON COLUMN new_grad_interviewer_group.interview_kind_code IS '면접 종류 코드. PERSONALITY(인성 면접) · JOB(직무 면접). 일정 파일을 넣은 칸이 정한다(파일 안의 열이 아니다. 2026-12-03 사용자 결정)';
-COMMENT ON COLUMN new_grad_interviewer_group.group_code IS '평가위원조 코드. 지워지지 않은 줄 가운데서는 같은 면접 종류 안에서 겹치지 않는다(인성 A1과 직무 A1은 따로 있다)';
+COMMENT ON COLUMN new_grad_interviewer_group.interview_kind_code IS '면접 종류 코드. PERSONALITY(인성 면접) · JOB(직무 면접). 일정 파일을 넣은 칸이 정한다(파일 안의 열이 아니다. 2026-12-03 사용자 결정). 기본 키';
+COMMENT ON COLUMN new_grad_interviewer_group.group_code IS '평가위원조 코드. 기본 키. 같은 채용 시즌 · 같은 면접 종류 안에서 겹치지 않는다(인성 A1과 직무 A1은 따로 있다. 다른 시즌은 같은 조 코드를 다시 쓴다)';
 COMMENT ON COLUMN new_grad_interviewer_group.interview_at IS '면접일. 날짜만 쓰고 시각은 00:00이다';
 COMMENT ON COLUMN new_grad_interviewer_group.version IS '고칠 때마다 1씩 늘린다. 두 사람이 같은 조를 함께 고치는 것을 막는다(409 SCHEDULE_CHANGED)';
 COMMENT ON COLUMN new_grad_interviewer_group.created_at IS '등록일. 처음 들어온 때';
 COMMENT ON COLUMN new_grad_interviewer_group.created_by IS '등록자. 처음 올린 관리자의 사번';
 COMMENT ON COLUMN new_grad_interviewer_group.updated_at IS '마지막으로 고친 때';
 COMMENT ON COLUMN new_grad_interviewer_group.updated_by IS '마지막으로 고친 관리자의 사번';
-COMMENT ON COLUMN new_grad_interviewer_group.is_deleted IS '삭제 유무. Y = 신규 채용으로 지운 조, N = 지금 조. 넣을 때 N 으로 넣는다';
-COMMENT ON COLUMN new_grad_interviewer_group.deleted_date IS '삭제일. ''YYYYMMDD'' 여덟 자리(예 ''20261203''). 삭제 유무가 N 이면 NULL';
 
 -- new_grad_applicant_schedule: 신입 지원자 일정
-CREATE SEQUENCE new_grad_applicant_schedule_sequence START WITH 1 INCREMENT BY 50;
 CREATE TABLE new_grad_applicant_schedule (
-  id                           NUMBER(19) DEFAULT new_grad_applicant_schedule_sequence.NEXTVAL NOT NULL,
+  recruitment_id               NUMBER(19) NOT NULL,
   upload_id                    NUMBER(19) NOT NULL,
   interview_kind_code          VARCHAR2(30 CHAR) NOT NULL,
   applicant_number             VARCHAR2(20 CHAR) NOT NULL,
@@ -918,35 +967,25 @@ CREATE TABLE new_grad_applicant_schedule (
   time_slot                    VARCHAR2(10 CHAR),
   created_at                   TIMESTAMP NOT NULL,
   created_by                   VARCHAR2(30 CHAR) NOT NULL,
-  is_deleted                   VARCHAR2(1 CHAR) NOT NULL,
-  deleted_date                 VARCHAR2(8 CHAR),
-  CONSTRAINT new_grad_applicant_schedule_primary_key PRIMARY KEY (id),
+  CONSTRAINT new_grad_applicant_schedule_primary_key PRIMARY KEY (recruitment_id, interview_kind_code, applicant_number),
+  CONSTRAINT new_grad_applicant_schedule_group_order_unique UNIQUE (recruitment_id, interview_kind_code, group_code, interview_order),
   CONSTRAINT new_grad_applicant_schedule_interview_kind_check CHECK (interview_kind_code IN ('PERSONALITY', 'JOB')),
-  CONSTRAINT new_grad_applicant_schedule_time_slot_check CHECK (time_slot IS NULL OR time_slot IN ('AM', 'PM')),
-  CONSTRAINT new_grad_applicant_schedule_is_deleted_check CHECK (is_deleted IN ('Y', 'N')),
-  CONSTRAINT new_grad_applicant_schedule_deleted_date_check CHECK ((is_deleted = 'N' AND deleted_date IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$')))
+  CONSTRAINT new_grad_applicant_schedule_time_slot_check CHECK (time_slot IS NULL OR time_slot IN ('AM', 'PM'))
 );
-CREATE INDEX new_grad_applicant_schedule_applicant_number_index ON new_grad_applicant_schedule (applicant_number);
-CREATE INDEX new_grad_applicant_schedule_group_code_index ON new_grad_applicant_schedule (interview_kind_code, group_code);
-CREATE UNIQUE INDEX new_grad_applicant_schedule_live_applicant_unique ON new_grad_applicant_schedule (CASE WHEN is_deleted = 'N' THEN interview_kind_code END, CASE WHEN is_deleted = 'N' THEN applicant_number END);
-CREATE UNIQUE INDEX new_grad_applicant_schedule_live_group_order_unique ON new_grad_applicant_schedule (CASE WHEN is_deleted = 'N' THEN interview_kind_code END, CASE WHEN is_deleted = 'N' THEN group_code END, CASE WHEN is_deleted = 'N' THEN interview_order END);
 COMMENT ON TABLE new_grad_applicant_schedule IS '신입 지원자 일정';
-COMMENT ON COLUMN new_grad_applicant_schedule.id IS '기본 키. 표의 시퀀스(표_sequence)로 매긴다. 지워진 일정을 남기므로 같은 접수번호 · 같은 (조, 순번)의 줄이 여럿일 수 있다(2026-12-03)';
+COMMENT ON COLUMN new_grad_applicant_schedule.recruitment_id IS '채용 시즌 → new_grad_recruitment.id. 기본 키';
 COMMENT ON COLUMN new_grad_applicant_schedule.upload_id IS '이 줄을 넣은 올리기 · 고치기 → new_grad_schedule_upload.id';
-COMMENT ON COLUMN new_grad_applicant_schedule.interview_kind_code IS '면접 종류 코드. PERSONALITY(인성 면접) · JOB(직무 면접). 일정 파일을 넣은 칸이 정한다(파일 안의 열이 아니다. 2026-12-03 사용자 결정)';
-COMMENT ON COLUMN new_grad_applicant_schedule.applicant_number IS '접수번호. 지워지지 않은 줄 가운데서는 같은 면접 종류 안에서 겹치지 않는다(지원자마다 면접 종류별로 한 조. 인성 조와 직무 조가 다를 수 있다)';
+COMMENT ON COLUMN new_grad_applicant_schedule.interview_kind_code IS '면접 종류 코드. PERSONALITY(인성 면접) · JOB(직무 면접). 일정 파일을 넣은 칸이 정한다(파일 안의 열이 아니다. 2026-12-03 사용자 결정). 기본 키';
+COMMENT ON COLUMN new_grad_applicant_schedule.applicant_number IS '접수번호. 기본 키. 같은 채용 시즌 · 같은 면접 종류 안에서 겹치지 않는다(지원자마다 면접 종류별로 한 조. 인성 조와 직무 조가 다를 수 있다)';
 COMMENT ON COLUMN new_grad_applicant_schedule.group_code IS '평가위원조 코드';
 COMMENT ON COLUMN new_grad_applicant_schedule.interview_order IS '평가조. 조 안의 순번(1부터)';
 COMMENT ON COLUMN new_grad_applicant_schedule.time_slot IS '시간. AM(오전) · PM(오후). 저장하고 엑셀로 돌려주기만 하고 화면에는 내지 않는다(2026-11-27 사용자 지시)';
 COMMENT ON COLUMN new_grad_applicant_schedule.created_at IS '등록일. 넣은 때';
 COMMENT ON COLUMN new_grad_applicant_schedule.created_by IS '등록자. 올리거나 고친 관리자의 사번';
-COMMENT ON COLUMN new_grad_applicant_schedule.is_deleted IS '삭제 유무. Y = 신규 채용으로 지운 일정, N = 지금 일정. 넣을 때 N 으로 넣는다';
-COMMENT ON COLUMN new_grad_applicant_schedule.deleted_date IS '삭제일. ''YYYYMMDD'' 여덟 자리(예 ''20261203''). 삭제 유무가 N 이면 NULL';
 
 -- new_grad_interviewer_schedule: 신입 면접위원 일정
-CREATE SEQUENCE new_grad_interviewer_schedule_sequence START WITH 1 INCREMENT BY 50;
 CREATE TABLE new_grad_interviewer_schedule (
-  id                           NUMBER(19) DEFAULT new_grad_interviewer_schedule_sequence.NEXTVAL NOT NULL,
+  recruitment_id               NUMBER(19) NOT NULL,
   upload_id                    NUMBER(19) NOT NULL,
   interview_kind_code          VARCHAR2(30 CHAR) NOT NULL,
   group_code                   VARCHAR2(30 CHAR) NOT NULL,
@@ -954,27 +993,19 @@ CREATE TABLE new_grad_interviewer_schedule (
   knox_id                      VARCHAR2(50 CHAR),
   created_at                   TIMESTAMP NOT NULL,
   created_by                   VARCHAR2(30 CHAR) NOT NULL,
-  is_deleted                   VARCHAR2(1 CHAR) NOT NULL,
-  deleted_date                 VARCHAR2(8 CHAR),
-  CONSTRAINT new_grad_interviewer_schedule_primary_key PRIMARY KEY (id),
-  CONSTRAINT new_grad_interviewer_schedule_interview_kind_check CHECK (interview_kind_code IN ('PERSONALITY', 'JOB')),
-  CONSTRAINT new_grad_interviewer_schedule_is_deleted_check CHECK (is_deleted IN ('Y', 'N')),
-  CONSTRAINT new_grad_interviewer_schedule_deleted_date_check CHECK ((is_deleted = 'N' AND deleted_date IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$')))
+  CONSTRAINT new_grad_interviewer_schedule_primary_key PRIMARY KEY (recruitment_id, interview_kind_code, group_code, employee_number),
+  CONSTRAINT new_grad_interviewer_schedule_interview_kind_check CHECK (interview_kind_code IN ('PERSONALITY', 'JOB'))
 );
 CREATE INDEX new_grad_interviewer_schedule_employee_number_index ON new_grad_interviewer_schedule (employee_number);
-CREATE INDEX new_grad_interviewer_schedule_group_code_index ON new_grad_interviewer_schedule (interview_kind_code, group_code);
-CREATE UNIQUE INDEX new_grad_interviewer_schedule_live_group_employee_unique ON new_grad_interviewer_schedule (CASE WHEN is_deleted = 'N' THEN interview_kind_code END, CASE WHEN is_deleted = 'N' THEN group_code END, CASE WHEN is_deleted = 'N' THEN employee_number END);
 COMMENT ON TABLE new_grad_interviewer_schedule IS '신입 면접위원 일정';
-COMMENT ON COLUMN new_grad_interviewer_schedule.id IS '기본 키. 표의 시퀀스(표_sequence)로 매긴다. 지워진 일정을 남기므로 같은 (조, 사번)의 줄이 여럿일 수 있다(2026-12-03)';
+COMMENT ON COLUMN new_grad_interviewer_schedule.recruitment_id IS '채용 시즌 → new_grad_recruitment.id. 기본 키';
 COMMENT ON COLUMN new_grad_interviewer_schedule.upload_id IS '이 줄을 넣은 올리기 · 고치기 → new_grad_schedule_upload.id';
-COMMENT ON COLUMN new_grad_interviewer_schedule.interview_kind_code IS '면접 종류 코드. PERSONALITY(인성 면접) · JOB(직무 면접). 일정 파일을 넣은 칸이 정한다(파일 안의 열이 아니다. 2026-12-03 사용자 결정)';
-COMMENT ON COLUMN new_grad_interviewer_schedule.group_code IS '평가위원조 코드';
-COMMENT ON COLUMN new_grad_interviewer_schedule.employee_number IS '사번 → 사내 유저 표';
+COMMENT ON COLUMN new_grad_interviewer_schedule.interview_kind_code IS '면접 종류 코드. PERSONALITY(인성 면접) · JOB(직무 면접). 일정 파일을 넣은 칸이 정한다(파일 안의 열이 아니다. 2026-12-03 사용자 결정). 기본 키';
+COMMENT ON COLUMN new_grad_interviewer_schedule.group_code IS '평가위원조 코드. 기본 키';
+COMMENT ON COLUMN new_grad_interviewer_schedule.employee_number IS '사번 → 사내 유저 표. 기본 키';
 COMMENT ON COLUMN new_grad_interviewer_schedule.knox_id IS '녹스아이디';
 COMMENT ON COLUMN new_grad_interviewer_schedule.created_at IS '등록일. 넣은 때';
 COMMENT ON COLUMN new_grad_interviewer_schedule.created_by IS '등록자. 올리거나 고친 관리자의 사번';
-COMMENT ON COLUMN new_grad_interviewer_schedule.is_deleted IS '삭제 유무. Y = 신규 채용으로 지운 일정, N = 지금 일정. 넣을 때 N 으로 넣는다';
-COMMENT ON COLUMN new_grad_interviewer_schedule.deleted_date IS '삭제일. ''YYYYMMDD'' 여덟 자리(예 ''20261203''). 삭제 유무가 N 이면 NULL';
 
 -- interview_interviewer: 면접 × 면접위원
 CREATE TABLE interview_interviewer (
@@ -1624,13 +1655,22 @@ COMMENT ON COLUMN common_code.updated_by IS '마지막으로 고친 사람의 �
 
 -- 외래 키(우리 표끼리)
 ALTER TABLE permission_assignment ADD CONSTRAINT permission_assignment_permission_id_foreign_key FOREIGN KEY (permission_id) REFERENCES permission(id);
+ALTER TABLE new_grad_applicant_upload ADD CONSTRAINT new_grad_applicant_upload_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
+ALTER TABLE new_grad_applicant ADD CONSTRAINT new_grad_applicant_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
 ALTER TABLE new_grad_applicant ADD CONSTRAINT new_grad_applicant_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
+ALTER TABLE new_grad_applicant_education ADD CONSTRAINT new_grad_applicant_education_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
 ALTER TABLE new_grad_applicant_education ADD CONSTRAINT new_grad_applicant_education_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
+ALTER TABLE new_grad_applicant_course ADD CONSTRAINT new_grad_applicant_course_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
 ALTER TABLE new_grad_applicant_course ADD CONSTRAINT new_grad_applicant_course_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
+ALTER TABLE new_grad_applicant_certificate ADD CONSTRAINT new_grad_applicant_certificate_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
 ALTER TABLE new_grad_applicant_certificate ADD CONSTRAINT new_grad_applicant_certificate_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
+ALTER TABLE new_grad_applicant_award ADD CONSTRAINT new_grad_applicant_award_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
 ALTER TABLE new_grad_applicant_award ADD CONSTRAINT new_grad_applicant_award_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
+ALTER TABLE new_grad_applicant_activity ADD CONSTRAINT new_grad_applicant_activity_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
 ALTER TABLE new_grad_applicant_activity ADD CONSTRAINT new_grad_applicant_activity_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
+ALTER TABLE new_grad_applicant_career ADD CONSTRAINT new_grad_applicant_career_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
 ALTER TABLE new_grad_applicant_career ADD CONSTRAINT new_grad_applicant_career_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
+ALTER TABLE new_grad_applicant_essay ADD CONSTRAINT new_grad_applicant_essay_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
 ALTER TABLE new_grad_applicant_essay ADD CONSTRAINT new_grad_applicant_essay_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
 ALTER TABLE interview_kind ADD CONSTRAINT interview_kind_applicant_type_id_foreign_key FOREIGN KEY (applicant_type_id) REFERENCES applicant_type(id);
 ALTER TABLE question_generation_setting ADD CONSTRAINT question_generation_setting_interview_kind_id_foreign_key FOREIGN KEY (interview_kind_id) REFERENCES interview_kind(id);
@@ -1640,6 +1680,7 @@ ALTER TABLE follow_up_setting ADD CONSTRAINT follow_up_setting_interview_kind_id
 ALTER TABLE report_setting ADD CONSTRAINT report_setting_interview_kind_id_foreign_key FOREIGN KEY (interview_kind_id) REFERENCES interview_kind(id);
 ALTER TABLE report_item ADD CONSTRAINT report_item_report_setting_id_foreign_key FOREIGN KEY (report_setting_id) REFERENCES report_setting(interview_kind_id);
 ALTER TABLE applicant ADD CONSTRAINT applicant_applicant_type_id_foreign_key FOREIGN KEY (applicant_type_id) REFERENCES applicant_type(id);
+ALTER TABLE applicant ADD CONSTRAINT applicant_new_grad_recruitment_id_foreign_key FOREIGN KEY (new_grad_recruitment_id) REFERENCES new_grad_recruitment(id);
 ALTER TABLE interview ADD CONSTRAINT interview_applicant_id_foreign_key FOREIGN KEY (applicant_id) REFERENCES applicant(id);
 ALTER TABLE interview ADD CONSTRAINT interview_interview_kind_id_foreign_key FOREIGN KEY (interview_kind_id) REFERENCES interview_kind(id);
 ALTER TABLE pre_interview_report ADD CONSTRAINT pre_interview_report_applicant_id_foreign_key FOREIGN KEY (applicant_id) REFERENCES applicant(id);
@@ -1653,8 +1694,12 @@ ALTER TABLE interview_question ADD CONSTRAINT interview_question_question_type_i
 ALTER TABLE interview_question ADD CONSTRAINT interview_question_copied_from_question_id_foreign_key FOREIGN KEY (copied_from_question_id) REFERENCES interview_question(id);
 ALTER TABLE question_type_judgment ADD CONSTRAINT question_type_judgment_interview_question_set_id_foreign_key FOREIGN KEY (interview_question_set_id) REFERENCES interview_question_set(id);
 ALTER TABLE question_type_judgment ADD CONSTRAINT question_type_judgment_question_type_id_foreign_key FOREIGN KEY (question_type_id) REFERENCES question_type(id);
+ALTER TABLE new_grad_schedule_upload ADD CONSTRAINT new_grad_schedule_upload_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
+ALTER TABLE new_grad_interviewer_group ADD CONSTRAINT new_grad_interviewer_group_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
 ALTER TABLE new_grad_interviewer_group ADD CONSTRAINT new_grad_interviewer_group_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_schedule_upload(id);
+ALTER TABLE new_grad_applicant_schedule ADD CONSTRAINT new_grad_applicant_schedule_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
 ALTER TABLE new_grad_applicant_schedule ADD CONSTRAINT new_grad_applicant_schedule_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_schedule_upload(id);
+ALTER TABLE new_grad_interviewer_schedule ADD CONSTRAINT new_grad_interviewer_schedule_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
 ALTER TABLE new_grad_interviewer_schedule ADD CONSTRAINT new_grad_interviewer_schedule_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_schedule_upload(id);
 ALTER TABLE interview_interviewer ADD CONSTRAINT interview_interviewer_interview_id_foreign_key FOREIGN KEY (interview_id) REFERENCES interview(id);
 ALTER TABLE pre_interview_report_attachment ADD CONSTRAINT pre_interview_report_attachment_pre_interview_report_id_foreign_key FOREIGN KEY (pre_interview_report_id) REFERENCES pre_interview_report(id);

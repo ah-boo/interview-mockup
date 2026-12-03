@@ -24,7 +24,8 @@
 //   목록 보기에서 고치는 것도 그대로 된다. 조가 없는 지원자는 면접 종류마다 따져 "조가 없는 면접"을 함께 보여 주고, 넣을 조는 그 면접 종류의 조에서 고른다.
 // 2026-12-03 사용자 지시: 일정 파일 올리기에서도 "올릴 범위"를 뺐다. 서버가 파일에 든 지원자의 유형(접수번호로 지원자 목록에서 읽는다. 면접위원 파일은 그 조에 든 지원자의 유형)의 줄만 바꾼다.
 //   범위 "전체"로 다시 올리기 전에 묻던 창(지원자 목록의 유형별 수를 넘겼다)도 없앴다.
-import { computed, onMounted, ref, watch } from 'vue'
+// 2026-12-03 사용자 결정(채용 시즌): 이 탭은 고른 시즌의 면접 일정을 본다. 마감한 시즌이면 "일정 파일 올리기"가 꺼지고, 조는 면접일이 지난 조처럼 보기만 하며, 조가 없는 지원자를 조에 넣을 수 없다.
+import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CalendarDays, Download, LayoutGrid, List, Lock, Table2, TriangleAlert, Upload, UserCheck, UserX, Users } from 'lucide-vue-next'
 import NewGradHead from './NewGradHead.vue'
@@ -44,6 +45,7 @@ import { md, mdhm, todayYmd } from '@/lib/format.js'
 import { groupKey, groupLabel, kindShort } from './schedule-kind.js'
 
 const ui = useUi()
+const { closed } = inject('ngSeason') // 마감한 채용 시즌이면 보기만 한다
 const route = useRoute()
 const router = useRouter()
 const files = ref(null) // { items[칸 넷: { interviewType, interviewTypeName, kind, name, upload }] }
@@ -255,7 +257,7 @@ function uploaded({ ok = 1, failed = 0 } = {}) {
       <template #actions>
         <div class="flex flex-wrap items-center justify-end gap-2">
           <button class="btn" :disabled="!days.length" :title="`${kindName}의 전체 또는 하루의 면접 일정을 올리는 양식과 같은 엑셀로 받습니다`" @click="exporting = true"><Download :size="16" />엑셀 내려받기</button>
-          <button class="btn" :class="{ 'btn-primary': loaded && !failed && !uploadedAny }" :disabled="!files" @click="openUpload"><Upload :size="16" />일정 파일 올리기</button>
+          <button class="btn" :class="{ 'btn-primary': loaded && !failed && !uploadedAny && !closed }" :disabled="!files || closed" :title="closed ? '마감한 채용 시즌입니다. 다시 열면 올릴 수 있습니다' : ''" @click="openUpload"><Upload :size="16" />일정 파일 올리기</button>
         </div>
       </template>
     </NewGradHead>
@@ -357,7 +359,7 @@ function uploaded({ ok = 1, failed = 0 } = {}) {
                   <td class="td">{{ a.jobCategory }}</td>
                   <td class="td text-sub">{{ a.majorField }} · {{ a.applyDivision }}</td>
                   <td class="td">
-                    <select class="input h-8 text-[0.88rem]" :aria-label="`${a.name} 지원자를 넣을 조`" :disabled="assigning" @change="assign(a, $event.target.value, $event.target)">
+                    <select class="input h-8 text-[0.88rem]" :aria-label="`${a.name} 지원자를 넣을 조`" :disabled="assigning || closed" @change="assign(a, $event.target.value, $event.target)">
                       <option value="" selected>조 고르기</option>
                       <optgroup v-for="d in openGroupsFor(a)" :key="d.date || 'none'" :label="d.date ? md(d.date) : '면접일 없음'">
                         <option v-for="g in d.groups" :key="groupKey(g)" :value="groupKey(g)">{{ groupLabel(g, all) }} 조 · 지원자 {{ g.applicants.length }}명</option>
@@ -418,12 +420,13 @@ function uploaded({ ok = 1, failed = 0 } = {}) {
                 <h2 class="text-[1.15rem] font-bold tabular-nums"><span v-if="all" class="mr-1.5 text-[0.95rem] font-semibold text-sub">{{ group.interviewTypeName }}</span>{{ group.groupCode }} 조</h2>
                 <span class="badge" :class="`tone-${checkOf(group).tone}`">{{ checkOf(group).label }}</span>
                 <span class="text-[0.9rem] tabular-nums text-sub">{{ group.date ? md(group.date) : '면접일 없음' }}</span>
-                <span v-if="group.locked" class="ml-auto flex items-center gap-1.5 text-[0.86rem] font-semibold text-faint"><Lock :size="14" />면접일이 지나 고칠 수 없습니다</span>
+                <span v-if="closed" class="ml-auto flex items-center gap-1.5 text-[0.86rem] font-semibold text-faint"><Lock :size="14" />마감한 채용 시즌이라 고칠 수 없습니다</span>
+                <span v-else-if="group.locked" class="ml-auto flex items-center gap-1.5 text-[0.86rem] font-semibold text-faint"><Lock :size="14" />면접일이 지나 고칠 수 없습니다</span>
                 <span v-else class="ml-auto text-[0.84rem] text-faint">누르면 바로 저장됩니다</span>
               </div>
 
               <!-- 고칠 수 있는 조: 그 자리에서 바로 고친다 -->
-              <GroupEditor v-if="!group.locked" :interview-type="group.interviewType" :group="group" :unassigned="unassignedOf(group.interviewType)" :after-save="saved" :version="data.version" :refresh="reload" />
+              <GroupEditor v-if="!group.locked && !closed" :interview-type="group.interviewType" :group="group" :unassigned="unassignedOf(group.interviewType)" :after-save="saved" :version="data.version" :refresh="reload" />
 
               <!-- 면접일이 지난 조: 보기만 -->
               <template v-else>
@@ -468,7 +471,7 @@ function uploaded({ ok = 1, failed = 0 } = {}) {
       <LoadFailed v-else-if="failed" title="면접 일정을 불러오지 못했습니다" @retry="reload" />
       <EmptyState v-else-if="loaded" :title="`등록된 ${kindText} 일정이 없습니다`" :hint="`일정 파일 올리기에서 ${all ? '인성 면접 · 직무 면접' : kindName} 줄에 지원자 일정 파일과 면접위원 파일을 올려 주세요.`">
         <template #icon><CalendarDays :size="22" /></template>
-        <button type="button" class="btn btn-primary" @click="openUpload"><Upload :size="16" />일정 파일 올리기</button>
+        <button type="button" class="btn btn-primary" :disabled="closed" @click="openUpload"><Upload :size="16" />일정 파일 올리기</button>
       </EmptyState>
     </section>
 
