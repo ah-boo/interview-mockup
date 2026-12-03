@@ -490,7 +490,6 @@ CREATE TABLE question_generation_setting (
   interview_kind_id            NUMBER(19) NOT NULL,
   max_question_count           NUMBER(2) NOT NULL,
   expected_follow_up_count     NUMBER(1) NOT NULL,
-  default_persona_id           NUMBER(19),
   banned_question              VARCHAR2(1000 CHAR),
   created_at                   TIMESTAMP NOT NULL,
   created_by                   VARCHAR2(30 CHAR),
@@ -504,7 +503,6 @@ COMMENT ON TABLE question_generation_setting IS '질문 준비';
 COMMENT ON COLUMN question_generation_setting.interview_kind_id IS '기본 키. 어느 면접 종류의 질문 준비인가 → interview_kind.id(1 : 1)';
 COMMENT ON COLUMN question_generation_setting.max_question_count IS '최대 질문 수(1~10)';
 COMMENT ON COLUMN question_generation_setting.expected_follow_up_count IS '질문마다 예상 꼬리 질문 수(0~4)';
-COMMENT ON COLUMN question_generation_setting.default_persona_id IS '기본 페르소나 → persona.id. NULL = 페르소나 없이 만든다';
 COMMENT ON COLUMN question_generation_setting.banned_question IS '공통 금지 질문. 이 면접 종류의 모든 질문 유형에 쓴다';
 COMMENT ON COLUMN question_generation_setting.created_at IS '등록일. 면접 종류를 더할 때 함께 만든 때';
 COMMENT ON COLUMN question_generation_setting.created_by IS '등록자. 설치할 때 넣은 줄은 NULL';
@@ -1674,7 +1672,6 @@ ALTER TABLE new_grad_applicant_essay ADD CONSTRAINT new_grad_applicant_essay_rec
 ALTER TABLE new_grad_applicant_essay ADD CONSTRAINT new_grad_applicant_essay_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
 ALTER TABLE interview_kind ADD CONSTRAINT interview_kind_applicant_type_id_foreign_key FOREIGN KEY (applicant_type_id) REFERENCES applicant_type(id);
 ALTER TABLE question_generation_setting ADD CONSTRAINT question_generation_setting_interview_kind_id_foreign_key FOREIGN KEY (interview_kind_id) REFERENCES interview_kind(id);
-ALTER TABLE question_generation_setting ADD CONSTRAINT question_generation_setting_default_persona_id_foreign_key FOREIGN KEY (default_persona_id) REFERENCES persona(id);
 ALTER TABLE question_type ADD CONSTRAINT question_type_question_generation_setting_id_foreign_key FOREIGN KEY (question_generation_setting_id) REFERENCES question_generation_setting(interview_kind_id);
 ALTER TABLE follow_up_setting ADD CONSTRAINT follow_up_setting_interview_kind_id_foreign_key FOREIGN KEY (interview_kind_id) REFERENCES interview_kind(id);
 ALTER TABLE report_setting ADD CONSTRAINT report_setting_interview_kind_id_foreign_key FOREIGN KEY (interview_kind_id) REFERENCES interview_kind(id);

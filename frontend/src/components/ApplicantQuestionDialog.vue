@@ -189,7 +189,7 @@ function regenerate() {
         </div>
         <p v-if="set.missingAttachments?.length && !running" class="border-b border-line px-4 py-2 text-[0.82rem] leading-snug text-warn">추출에 실패한 첨부파일({{ set.missingAttachments.join(', ') }}) 없이 나머지 정보로 만든 질문입니다.<template v-if="!set.locked && canRegen"> 첨부파일에서 다시 추출한 뒤 질문을 다시 만들 수 있습니다.</template></p>
         <p v-if="set.locked" class="border-b border-line px-4 py-2 text-[0.82rem] leading-snug text-faint">면접일({{ set.interviewDate ? md(`${set.interviewDate}T00:00:00`) : '오늘' }})부터는 질문을 다시 만들 수 없습니다. 면접에 쓴 질문을 기록으로 그대로 둡니다.</p>
-        <p v-else-if="set.agent && set.questions.length" class="border-b border-line px-4 py-2 text-[0.82rem] text-faint">{{ agentLabel(set.agent) }} 에이전트의 질문 유형으로 만든 질문입니다. 마음에 들지 않는 질문만 골라 다시 만들 수 있습니다. 전체 다시 만들기는 사전 리포트도 함께 다시 만듭니다.<template v-if="set.defaultPersona"> 면접위원 화면에서는 기본 페르소나 ‘{{ set.defaultPersona.name }}’의 말투로 보입니다.</template></p>
+        <p v-else-if="set.agent && set.questions.length" class="border-b border-line px-4 py-2 text-[0.82rem] text-faint">{{ agentLabel(set.agent) }} 에이전트의 질문 유형으로 만든 질문입니다. 마음에 들지 않는 질문만 골라 다시 만들 수 있습니다. 전체 다시 만들기는 사전 리포트도 함께 다시 만듭니다.</p>
 
         <EmptyState v-if="!set.agent" title="맞는 면접 종류가 없습니다" hint="이 지원자의 유형에 맞는 면접 종류를 찾지 못했습니다.">
           <template #icon><ListChecks :size="22" /></template>

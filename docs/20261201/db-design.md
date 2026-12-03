@@ -172,14 +172,13 @@ erDiagram
 
 ### 1.3 에이전트 설정 · 페르소나
 
-유형 아래에 면접 종류가 매달리고, 면접 종류 하나가 에이전트 하나다. 질문 준비 · 꼬리 질문 추천 · 리포트 작성은 면접 종류마다 한 줄이다(1 : 1). 질문 유형은 질문 준비에, 리포트 항목은 리포트 작성에 매달린다. 질문 준비는 기본 페르소나로 페르소나 하나를 가리킨다. 그림에는 키 칸만 보이고, 칸 전체는 3절에 있다.
+유형 아래에 면접 종류가 매달리고, 면접 종류 하나가 에이전트 하나다. 질문 준비 · 꼬리 질문 추천 · 리포트 작성은 면접 종류마다 한 줄이다(1 : 1). 질문 유형은 질문 준비에, 리포트 항목은 리포트 작성에 매달린다. 질문 준비는 페르소나를 가리키지 않는다(2026-12-03 기본 페르소나를 없앰). 그림에는 키 칸만 보이고, 칸 전체는 3절에 있다.
 
 ```mermaid
 erDiagram
     applicant_type ||--o{ interview_kind : "applicant_type_id"
     interview_kind ||--|| question_generation_setting : "interview_kind_id"
     question_generation_setting ||--o{ question_type : "question_generation_setting_id"
-    persona |o--o{ question_generation_setting : "default_persona_id"
     interview_kind ||--|| follow_up_setting : "interview_kind_id"
     interview_kind ||--|| report_setting : "interview_kind_id"
     report_setting ||--o{ report_item : "report_setting_id"
@@ -202,7 +201,6 @@ erDiagram
         NUMBER interview_kind_id PK, FK
         NUMBER max_question_count
         NUMBER expected_follow_up_count
-        NUMBER default_persona_id FK
     }
     question_type {
         NUMBER id PK
@@ -571,7 +569,7 @@ erDiagram
 | `new_grad_applicant_essay` | 신입 에세이(지원자당 1줄) | `new_grad_recruitment`, `new_grad_applicant_upload`, `new_grad_applicant`(접수번호) |
 | `applicant_type` | 유형(구분별. 신입 공채 · 경력 신입박사 등) | - |
 | `interview_kind` | 면접 종류(유형마다, 하나 = 에이전트 하나) | `applicant_type` |
-| `question_generation_setting` | 질문 준비(면접 종류마다 1줄) | `interview_kind`, `persona` |
+| `question_generation_setting` | 질문 준비(면접 종류마다 1줄) | `interview_kind` |
 | `question_type` | 질문 유형(질문 준비마다 여러 개, 우선순위 순) | `question_generation_setting` |
 | `follow_up_setting` | 꼬리 질문 추천(면접 종류마다 1줄) | `interview_kind` |
 | `report_setting` | 리포트 작성(면접 종류마다 1줄) | `interview_kind` |
@@ -1102,7 +1100,6 @@ PoC와 다른 점:
 | `interview_kind_id` | NUMBER(19) | N | 기본 키. 어느 면접 종류의 질문 준비인가 → `interview_kind.id`(1 : 1) |
 | `max_question_count` | NUMBER(2) | N | 최대 질문 수(1~10) |
 | `expected_follow_up_count` | NUMBER(1) | N | 질문마다 예상 꼬리 질문 수(0~4) |
-| `default_persona_id` | NUMBER(19) | Y | 기본 페르소나 → `persona.id`. NULL = 페르소나 없이 만든다 |
 | `banned_question` | VARCHAR2(1000 CHAR) | Y | 공통 금지 질문. 이 면접 종류의 모든 질문 유형에 쓴다 |
 | `created_at` | TIMESTAMP | N | 등록일. 면접 종류를 더할 때 함께 만든 때 |
 | `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 설치할 때 넣은 줄은 NULL |
@@ -1110,8 +1107,9 @@ PoC와 다른 점:
 | `updated_by` | VARCHAR2(30 CHAR) | Y | 마지막으로 고친 사람의 사번 |
 
 - 제약: 기본 키 `interview_kind_id`(1 : 1이 저절로 지켜진다), `CHECK (max_question_count BETWEEN 1 AND 10)`, `CHECK (expected_follow_up_count BETWEEN 0 AND 4)`.
-- 연결: `interview_kind_id` → `interview_kind.id`, `default_persona_id` → `persona.id`(외래 키).
-- 처음 값: 면접 종류마다 최대 질문 수 5, 예상 꼬리 질문 수 2, 기본 페르소나 NULL(목업의 기본값).
+- 연결: `interview_kind_id` → `interview_kind.id`(외래 키).
+- 처음 값: 면접 종류마다 최대 질문 수 5, 예상 꼬리 질문 수 2(목업의 기본값).
+- 기본 페르소나 칸(`default_persona_id`)은 없앴다(2026-12-03 사용자 결정 "기본페르소나 지정 부분을 삭제해주고"). 시스템이 만드는 기본 묶음은 늘 페르소나 없이 만들고(`interview_question_set.persona_id` = NULL), 면접위원이 다시 만들 때 고른 페르소나만 질문 묶음에 남는다.
 - 목업은 공통 금지 질문과 나머지 값을 따로 저장하고 저장한 때도 따로 보인다. 여기서는 한 줄이므로 고친 때가 하나다.
 
 ### 3.18 `question_type` — 질문 유형
@@ -1229,7 +1227,7 @@ PoC와 다른 점:
 
 ### 3.22 `persona` — 페르소나
 
-이미 만든 질문을 어떻게 물을지 바꾸는 방식. 질문 유형(무엇을 · 누구에게)은 바꾸지 않는다. 말투는 모든 페르소나가 정중한 존댓말로 같다. 모든 면접 종류가 같이 쓴다. 질문 준비(기본 페르소나)와 질문 묶음(만들 때 쓴 페르소나)이 가리킨다. 페르소나 메뉴에서 관리자가 고친다. 칸은 2026-12-02 목업(참고 목업의 페르소나 기능)을 따른다(2026-12-03 고침).
+이미 만든 질문을 어떻게 물을지 바꾸는 방식. 질문 유형(무엇을 · 누구에게)은 바꾸지 않는다. 말투는 모든 페르소나가 정중한 존댓말로 같다. 모든 면접 종류가 같이 쓴다. 질문 묶음(만들 때 쓴 페르소나)만 가리킨다(2026-12-03 질문 준비의 기본 페르소나를 없앰). 페르소나 메뉴에서 관리자가 고친다. 칸은 2026-12-02 목업(참고 목업의 페르소나 기능)을 따른다(2026-12-03 고침).
 
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
@@ -1254,9 +1252,9 @@ PoC와 다른 점:
 규칙:
 
 1. 이름이 겹치면 409 `PERSONA_NAME_TAKEN`, 비었으면 400 `PERSONA_NAME_REQUIRED`, 설명이 비면 400 `PERSONA_DESCRIPTION_REQUIRED`, 면접 스타일이 비면 400 `PERSONA_STYLE_REQUIRED`(목업과 같은 코드).
-2. 페르소나가 **질문 준비나 질문 묶음에 가리켜지고 있으면 지우지 못하고** 사용을 끈다(2026-12-02 사용자가 권장안대로 정함). 오류 코드는 409 `PERSONA_IN_USE` "쓰고 있는 페르소나는 지울 수 없습니다. 사용을 꺼 주세요." **(임시)**. 목업은 바로 지운다. 지난 질문 묶음이 어떤 페르소나로 만들었는지 남기기 위해서다.
+2. 페르소나가 **질문 묶음에 가리켜지고 있으면 지우지 못하고** 사용을 끈다(2026-12-02 사용자가 권장안대로 정함). 오류 코드는 409 `PERSONA_IN_USE` "쓰고 있는 페르소나는 지울 수 없습니다. 사용을 꺼 주세요." **(임시)**. 목업은 바로 지운다. 지난 질문 묶음이 어떤 페르소나로 만들었는지 남기기 위해서다.
 3. 처음 넣은 페르소나는 지우지 못한다는 규칙(`is_custom`, `PERSONA_BUILT_IN`)과 사용 중인 것을 하나 이상 남긴다는 규칙(`PERSONA_LAST_ONE`)은 없앴다(2026-12-03. 2026-12-02 목업이 참고 목업의 페르소나 기능으로 바뀌며 뺐다). 모두 끄면 질문 다시 만들기에는 "페르소나 없이"만 남는다.
-4. 사용을 끈 페르소나를 기본 페르소나로 가리키는 질문 준비는 그대로 둔다. 질문을 만들 때 꺼진 페르소나면 페르소나 없이 만든다(2026-12-02 사용자가 권장안대로 정함).
+4. 사용을 끈 페르소나는 면접위원이 질문을 다시 만들 때 고를 수 없다. 이미 그 페르소나로 만든 질문 묶음은 그대로 둔다. 예전의 "기본 페르소나가 꺼졌으면 페르소나 없이 만든다"(2026-12-02)는 기본 페르소나를 없애며 함께 없앴다(2026-12-03).
 
 ### 3.23 에이전트 설정 · 페르소나에서 PoC와 다른 점
 

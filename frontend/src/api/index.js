@@ -64,7 +64,7 @@ export const agentApi = {
   importableQuestionTypes: (id) => http.get(`/agents/${id}/question-types/importable`),
   importQuestionTypes: (id, items) => http.post(`/agents/${id}/question-types/import`, { items }), // items[{ agentId, id }] → questionTypes 와 같은 모양 + added
   saveQuestionBan: (id, ban) => http.put(`/agents/${id}/question-ban`, { ban }),
-  // 질문 생성 설정: { maxQuestions(1~10), maxFollowUps(0~4. 질문마다 예상 꼬리 질문), personaId(기본 페르소나. null 이면 없음) }. 답은 questionTypes 와 같은 모양(setting · limits 가 들어 있다)
+  // 질문 생성 설정: { maxQuestions(1~10), maxFollowUps(0~4. 질문마다 예상 꼬리 질문) }. 기본 페르소나(personaId)는 2026-12-03에 뺐다. 답은 questionTypes 와 같은 모양(setting · limits 가 들어 있다)
   saveQuestionSetting: (id, body) => http.put(`/agents/${id}/question-setting`, body),
   // 꼬리 질문 추천: 면접 중 실시간 꼬리 질문의 지침
   followUp: (id) => http.get(`/agents/${id}/follow-up`),
@@ -204,7 +204,7 @@ export const myApi = {
   regenerateNewGradQuestions: (season, type, code, applicantNo, body) => http.post(`/me/new-grad/seasons/${season}/groups/${type}/${encodeURIComponent(code)}/applicants/${applicantNo}/questions/regenerate`, body),
   resetNewGradQuestions: (season, type, code, applicantNo, interviewType) => http.post(`/me/new-grad/seasons/${season}/groups/${type}/${encodeURIComponent(code)}/applicants/${applicantNo}/questions/reset`, { interviewType }), // 처음 질문으로
   experiencedInterviews: () => http.get('/me/experienced/interviews'), // { items[면접 + report(끝난 면접의 AI 리포트 작업 상태)] }
-  experiencedInterview: (id) => http.get(`/me/experienced/interviews/${id}`), // 면접 하나: { …면접, agent, brief, myPersona, defaultPersona, regen, regenLocked, questions, report, transcript(대화 기록), myEvaluation(내 평가 { items[{ name, description, result }], savedAt }) }. 끝난 면접에만 report · transcript · myEvaluation 이 온다(2026-12-03. myMail 은 뺐다)
+  experiencedInterview: (id) => http.get(`/me/experienced/interviews/${id}`), // 면접 하나: { …면접, agent, brief, myPersona, regen, regenLocked, questions, report, transcript(대화 기록), myEvaluation(내 평가 { items[{ name, description, result }], savedAt }) }. 끝난 면접에만 report · transcript · myEvaluation 이 온다(2026-12-03. myMail 은 뺐다)
   // 면접 후의 내 평가 저장(2026-12-03): { items: [{ name(리포트 항목 이름), result }] } → 면접 하나. 끝나지 않은 면접 409 EVAL_NOT_DONE, 1,000자 넘음 400 EVAL_TOO_LONG
   saveExperiencedEvaluation: (id, items) => http.put(`/me/experienced/interviews/${id}/evaluation`, { items }),
   // 경력 면접 전: 그 면접의 질문을 나만 다시 만든다(신입 조 면접과 같다). { personaId(null 이면 페르소나 없이), reasons[REGEN_REASON], note } → 위와 같은 모양

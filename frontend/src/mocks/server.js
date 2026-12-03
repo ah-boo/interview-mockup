@@ -731,17 +731,16 @@ const PERSONA_REWRITE = {
 const myPersonaKey = (r) => `${r.interview_id}:${me().employeeNo}`
 /**
  * 면접위원 한 사람(사번)의 그 면접 질문(2026-11-27 사용자 결정: "내 페르소나"를 빼고 신입처럼 "질문 다시 만들기"로 페르소나를 입힌다).
- * 다시 만들지 않았으면 관리자 화면의 생성 결과를 에이전트의 기본 페르소나 말투로, 다시 만들었으면 그 사람이 다시 만든 질문(고른 페르소나의 말투)
+ * 다시 만들지 않았으면 관리자 화면의 생성 결과 그대로(기본 페르소나는 2026-12-03에 뺐다), 다시 만들었으면 그 사람이 다시 만든 질문(고른 페르소나의 말투)
  */
 function expQuestionsFor(r, employeeNo) {
   const a = expAgentOf(r)
   const mineQ = db.expMyQuestions.get(`${r.interview_id}:${employeeNo}`) || null
-  const agentDefault = a ? agentPersona(a) : null
-  const persona = mineQ ? db.personas.find((p) => p.id === mineQ.personaId && p.enabled) || null : agentDefault
+  const persona = mineQ ? db.personas.find((p) => p.id === mineQ.personaId && p.enabled) || null : null
   const rewrite = (persona && PERSONA_REWRITE[persona.id]) || null
   const qset = questionSet('EXPERIENCED', r.applicant_id, expApplicantRef(r.applicant_id).applicantType, r.interview_type)
   const base = mineQ && a ? sampleQuestions(a, Number(String(r.applicant_id).slice(-4)) + 7 + mineQ.round * 2, false, prepSetting(a)) : qset.questions
-  return { mineQ, persona, agentDefault, qset, questions: base.map((q) => ({ ...q, baseText: q.text, text: rewrite ? rewrite(q.text) : q.text, rewritten: !!rewrite })) }
+  return { mineQ, persona, qset, questions: base.map((q) => ({ ...q, baseText: q.text, text: rewrite ? rewrite(q.text) : q.text, rewritten: !!rewrite })) }
 }
 function myExpInterviewView(r) {
   const now = Date.now()
@@ -749,13 +748,12 @@ function myExpInterviewView(r) {
   const s = expJobState(r, now)
   const body = expReportBody(r, s)
   const a = expAgentOf(r)
-  const { mineQ, persona, agentDefault, qset, questions } = expQuestionsFor(r, me().employeeNo)
+  const { mineQ, persona, qset, questions } = expQuestionsFor(r, me().employeeNo)
   return {
     ...row, agent: body.agent,
     brief: expBrief(r.applicant_id),
-    // 지금 질문에 쓰인 페르소나(다시 만들 때 고른 것, 아니면 에이전트의 기본 페르소나). 면접 방의 제목 줄에 보인다
+    // 지금 질문에 쓰인 페르소나(다시 만들 때 고른 것. 다시 만들지 않았으면 null). 면접 방의 제목 줄에 보인다
     myPersona: persona ? { id: persona.id, name: persona.name, tone: persona.tone } : null,
-    defaultPersona: agentDefault,
     // 내가 다시 만든 기록. 없으면 null
     regen: mineQ ? { personaId: persona ? persona.id : null, personaName: persona ? persona.name : '', personaTone: persona ? persona.tone : 'neutral', reasons: mineQ.reasons, note: mineQ.note, at: mineQ.at, round: mineQ.round } : null,
     durationMinutes: Math.round((expIvAt(r, r.end_time) - expIvAt(r, r.start_time)) / 60000),
@@ -1247,19 +1245,16 @@ function ngApplicantView(type, code, no) {
       const a = db.agents.find((x) => x.track === 'NEW_GRAD' && x.applicantType === applicantType && x.interviewType === interviewType)
       const agent = agentBrief(a)
       const interviewTypeName = a ? a.name : kindName('NEW_GRAD', applicantType, interviewType)
-      if (!a || (!a.enabled && !a.everUsed)) return { interviewType, interviewTypeName, agent, questions: [], regen: null, note: '', defaultPersona: null }
+      if (!a || (!a.enabled && !a.everUsed)) return { interviewType, interviewTypeName, agent, questions: [], regen: null, note: '' }
       const mine = db.ngMyQuestions.get(ngMyQuestionKey(code, no, interviewType))
-      // 에이전트의 기본 페르소나(질문 준비 탭의 질문 생성 설정). 내가 질문을 다시 만들지 않았으면 이 말투로 보인다
-      const defaultPersona = agentPersona(a)
-      const base = (defaultPersona && PERSONA_REWRITE[defaultPersona.id]) || null
       // 처음 질문: 관리자 화면(신입 > 지원자 · 질문)의 생성 결과와 같은 것이다
       const qset = questionSet('NEW_GRAD', no, applicantType, interviewType)
-      if (!mine) return { interviewType, interviewTypeName, agent, questions: qset.questions.map((q) => ({ ...q, text: base ? base(q.text) : q.text })), regen: null, note: questionNote(qset), defaultPersona }
+      if (!mine) return { interviewType, interviewTypeName, agent, questions: qset.questions, regen: null, note: questionNote(qset) }
       // 다시 만든 질문: 견본은 질문 유형을 고르는 자리를 옮겨 다른 묶음이 나오게 하고, 페르소나의 표현을 입힌다
       const persona = db.personas.find((p) => p.id === mine.personaId && p.enabled) || null
       const rewrite = (persona && PERSONA_REWRITE[persona.id]) || null
       return {
-        interviewType, interviewTypeName, agent, defaultPersona,
+        interviewType, interviewTypeName, agent,
         note: '',
         questions: sampleQuestions(a, Number(no.slice(-4)) + 7 + mine.round * 2, false, prepSetting(a)).map((q) => ({ ...q, text: rewrite ? rewrite(q.text) : q.text })),
         regen: { personaId: persona ? persona.id : null, personaName: persona ? persona.name : '', personaTone: persona ? persona.tone : 'neutral', reasons: mine.reasons, note: mine.note, at: mine.at, round: mine.round },
@@ -1394,10 +1389,7 @@ const questionKey = (track, id, interviewType) => `${track}:${id}:${interviewTyp
  * status: OK(정상) · SHORT(개수 부족) · FALLBACK(대체 질문) · FAILED(실패) · NONE(만들기 전) · RUNNING(만드는 중) · SKIPPED(만들지 않음: 에이전트의 사용 여부가 N)
  */
 function questionSet(track, id, applicantType, interviewType) {
-  const s0 = questionSetBase(track, id, applicantType, interviewType)
-  // 면접위원 화면에서 따로 고르지 않으면 쓰이는 그 에이전트의 기본 페르소나(지금 설정)
-  const agentRow = s0.agent ? db.agents.find((x) => x.id === s0.agent.id) : null
-  const s = { ...s0, defaultPersona: agentRow ? agentPersona(agentRow) : null }
+  const s = questionSetBase(track, id, applicantType, interviewType)
   // 경력: 질문을 만들 때 첨부파일을 쓰지 못했는지, 그 뒤에 첨부파일이 다시 추출됐는지(2026-11-27 사용자 결정: 실패한 첨부파일 없이 만들고 표시한다, 다시 추출해도 질문은 저절로 바꾸지 않는다)
   if (track !== 'EXPERIENCED' || !s.questions.length) return { ...s, missingAttachments: [], changedAttachments: [] }
   const use = attachmentUse(id, s.generatedAt)
@@ -1689,9 +1681,10 @@ const agent = (id) => {
   if (!a) throw new ApiError(404, 'AGENT_NOT_FOUND', '에이전트를 찾을 수 없습니다.')
   return a
 }
-// 질문 생성 설정(2026-11-27 사용자 결정): 지원자 한 명에게 만드는 질문의 최대 수(1~10), 질문마다 붙이는 예상 꼬리 질문의 최대 수(0~4), 기본 페르소나.
+// 질문 생성 설정(2026-11-27 사용자 결정): 지원자 한 명에게 만드는 질문의 최대 수(1~10), 질문마다 붙이는 예상 꼬리 질문의 최대 수(0~4).
+// 기본 페르소나는 2026-12-03 사용자 지시로 뺐다(질문 준비 탭에서 고르지 않는다).
 // 저장한 뒤에 만드는 질문부터 쓴다. 이미 만든 질문은 바뀌지 않고, 다시 만들 때 새 값이 쓰인다.
-const PREP_DEFAULT = { maxQuestions: 5, maxFollowUps: 2, personaId: null }
+const PREP_DEFAULT = { maxQuestions: 5, maxFollowUps: 2 }
 const PREP_LIMIT = { maxQuestions: { min: 1, max: 10 }, maxFollowUps: { min: 0, max: 4 } }
 /** 에이전트의 질문 유형 · 설정을 바꾸기 전에, 그 에이전트로 만든 잠긴 질문을 굳힌다(실제로는 만든 질문을 저장하므로 필요 없다) */
 function freezeLocked(a) {
@@ -1706,17 +1699,10 @@ function prepOf(a) {
   }
   return db.agentPrep.get(a.id)
 }
-/** 그 에이전트의 기본 페르소나(사용 중인 것만). 정하지 않았거나 꺼 두었으면 null */
-function agentPersona(a) {
-  const id = a ? prepOf(a).setting.personaId : null
-  const p = id ? db.personas.find((x) => x.id === id && x.enabled) : null
-  return p ? { id: p.id, name: p.name, tone: p.tone } : null
-}
-/** 질문 생성 설정의 지금 값. personaOff: 기본 페르소나로 정해 둔 것이 지워졌거나 꺼져 있어 쓰이지 않는다 */
+/** 질문 생성 설정의 지금 값 */
 function prepSetting(a) {
   const s = prepOf(a).setting
-  const p = agentPersona(a)
-  return { maxQuestions: s.maxQuestions, maxFollowUps: s.maxFollowUps, personaId: p ? p.id : null, personaOff: !!s.personaId && !p, savedAt: s.savedAt, savedBy: s.savedBy }
+  return { maxQuestions: s.maxQuestions, maxFollowUps: s.maxFollowUps, savedAt: s.savedAt, savedBy: s.savedBy }
 }
 /** 질문 준비 탭의 응답: 공통 금지 질문 · 질문 유형 · 질문 생성 설정과 그 범위 */
 const prepView = (a) => ({ ...prepOf(a), setting: prepSetting(a), limits: PREP_LIMIT })
@@ -1985,7 +1971,7 @@ const routes = [
     Object.assign(p, { ban: txt(body?.ban), banAt: new Date().toISOString(), banBy: me().name })
     return prepView(agent(id))
   }],
-  // 질문 생성 설정: 최대 질문 수 · 질문마다 예상 꼬리 질문 수 · 기본 페르소나(null 이면 페르소나 없음)
+  // 질문 생성 설정: 최대 질문 수 · 질문마다 예상 꼬리 질문 수(기본 페르소나는 2026-12-03에 뺐다)
   ['PUT', '/agents/:id/question-setting', ([id], { body }) => {
     adminOnly()
     const a = agent(id)
@@ -1993,10 +1979,8 @@ const routes = [
     const maxQuestions = Number(body?.maxQuestions)
     const maxFollowUps = Number(body?.maxFollowUps)
     if (!inRange(maxQuestions, PREP_LIMIT.maxQuestions) || !inRange(maxFollowUps, PREP_LIMIT.maxFollowUps)) throw new ApiError(400, 'VALIDATION', '질문은 1~10개, 예상 꼬리 질문은 0~4개 사이에서 정해 주세요.')
-    const personaId = body?.personaId == null ? null : Number(body.personaId)
-    if (personaId && !db.personas.some((p) => p.id === personaId && p.enabled)) throw new ApiError(400, 'PERSONA_NOT_AVAILABLE', '쓸 수 없는 페르소나입니다.')
     freezeLocked(a)
-    prepOf(a).setting = { maxQuestions, maxFollowUps, personaId, savedAt: new Date().toISOString(), savedBy: me().name }
+    prepOf(a).setting = { maxQuestions, maxFollowUps, savedAt: new Date().toISOString(), savedBy: me().name }
     return prepView(a)
   }],
   ['POST', '/agents/:id/question-types', ([id], { body }) => {
@@ -2731,7 +2715,7 @@ const routes = [
     db.personas.push(p)
     return p
   }],
-  // 2026-12-02: 참고 목업처럼 어느 페르소나든 지울 수 있다(견본도). 기본 페르소나로 정해 둔 에이전트는 "쓰이지 않음"으로 보인다(personaOff)
+  // 2026-12-02: 참고 목업처럼 어느 페르소나든 지울 수 있다(견본도)
   ['DELETE', '/admin/personas/:id', ([id]) => {
     adminOnly()
     const p = db.personas.find((x) => x.id === Number(id))

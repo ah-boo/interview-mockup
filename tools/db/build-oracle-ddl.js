@@ -124,7 +124,6 @@ const CONSTRAINTS = {
     ],
     foreignKeys: [
       { name: 'interview_kind_id_foreign_key', columns: ['interview_kind_id'], references: 'interview_kind(id)' },
-      { name: 'default_persona_id_foreign_key', columns: ['default_persona_id'], references: 'persona(id)' },
     ],
     seed: ['INSERT INTO question_generation_setting (interview_kind_id, max_question_count, expected_follow_up_count, created_at) SELECT id, 5, 2, SYSTIMESTAMP FROM interview_kind;'],
   },

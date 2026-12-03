@@ -6,6 +6,7 @@
 > - **새 설계**: 같은 폴더의 `db-design.md` · `db-schema-oracle.sql`. 표 48개.
 > - 이 문서는 다른 점만 적는다. 새 설계의 칸 하나하나의 뜻은 `db-design.md` 3절에 있다.
 > - 2026-12-03 고침: 신입 채용 시즌(`new_grad_recruitment`)을 더하고, 같은 날 만든 "신규 채용"의 삭제 표시를 뺐다(1절 16 · 17번, 2절의 `IV_RECRUITMENT`, `IV_CANDIDATE` · `IV_NG_GROUP` 의 짝, 4.9, 4.13). 표 수와 0절 · 4절의 셈은 위 기준(12/02) 그대로다.
+> - 2026-12-03 고침: 질문 준비의 기본 페르소나(`default_persona_id`)를 없앴다(사용자 결정 "기본페르소나 지정 부분을 삭제해주고". 3.4의 `IV_QUESTION_SETTING`, 4.8의 페르소나). 0절의 외래 키 수는 위 기준 그대로다.
 
 ## 0. 한눈에
 
@@ -192,7 +193,7 @@ PoC에 근거가 전혀 없는 표는 `pre_interview_report_attachment`(사전 �
 |---|---|
 | 자기 `ID` + 유니크 `INTERVIEW_KIND_ID` | 기본 키 = `interview_kind_id`(1 : 1) |
 | `MAX_QUESTIONS` · `MAX_FOLLOW_UPS` NULL 허용 | NOT NULL + 범위 검사(1~10, 0~4) |
-| `PERSONA_ID` | `default_persona_id`(외래 키) |
+| `PERSONA_ID` | 뺌(2026-12-03 기본 페르소나를 없앰. 페르소나는 질문 묶음에) |
 | 금지 질문 `BAN_TEXT` CLOB, 저장한 때를 따로(`BAN_AT/BY`, `SAVED_AT/BY`) | `banned_question` VARCHAR2(1000), 고친 때 하나(`updated_at/by`) |
 
 `IV_QUESTION_TYPE` → `question_type`
@@ -451,7 +452,7 @@ JSON으로 남긴 곳은 둘이다: `pre_interview_report.content`, `interview_r
 | 꼬리 질문 추천의 근거 | 말 순번 숫자(`BASED_ON_SEQ`) | 받아 적은 말의 번호(`interview_utterance_id`, 외래 키) |
 | 면접의 면접 종류 | 글자 `INTERVIEW_TYPE`(JOB · PERSONALITY 고정) | 면접 종류 표(`interview_kind_id`). 관리자가 더한 면접 종류도 담긴다 |
 | 사람 | 사용자 번호 `USER_ID` 또는 이름 글자 | 사번(사내 `USER`) |
-| 페르소나 | 면접(`IV_INTERVIEW.PERSONA_ID`) · 사전 리포트 | 질문 준비(기본) · 질문 묶음(만들 때 쓴 것) |
+| 페르소나 | 면접(`IV_INTERVIEW.PERSONA_ID`) · 사전 리포트 | 질문 묶음(만들 때 쓴 것). 질문 준비의 기본 페르소나는 2026-12-03에 없앴다 |
 | 질문 묶음의 근거 | 없음 | 사전 리포트(`pre_interview_report_id`) |
 
 ### 4.9 H. 기본 키 방식

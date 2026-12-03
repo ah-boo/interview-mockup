@@ -4,7 +4,7 @@
 // 바꾼 것:
 //   - "내 페르소나" 카드를 뺐다(2026-11-27 사용자 결정). 대신 신입 조 면접과 같이 **"질문 다시 만들기"**로 페르소나를 고르고 이유를 고르거나 적어 질문을 다시 만든다(RegenerateDialog.vue).
 //     다시 만든 질문은 내 화면에만 적용되고(면접위원마다 따로. 4차 미팅: 한 면접에 여러 페르소나), "처음 질문으로" 되돌릴 수 있다. 면접 방에도 내가 다시 만든 질문이 나온다.
-//     다시 만들지 않았으면 에이전트의 기본 페르소나 말투로 보인다. 면접이 시작되면 다시 만들 수 없다.
+//     다시 만들지 않았으면 처음 질문 그대로 보인다(에이전트의 기본 페르소나는 2026-12-03에 뺐다). 면접이 시작되면 다시 만들 수 없다.
 //   - 리포트 다시 만들기가 없다. 지원서 팝업(이름을 누르면 지원서)이 없다. 사전 리포트의 "이력"에 지원자 정보를 줄여 보여 준다.
 // API는 명세에 없는 제안이다(api/index.js 의 myApi.experiencedInterview · regenerateExperiencedQuestions · resetExperiencedQuestions).
 // [디자인 시안 2026-11-29] 사전 리포트와 준비된 질문을 카드 두 장 대신 세로선 하나로 나눈 두 칸으로 그렸다(위쪽 선은 단계 탭의 밑줄). 동작과 데이터는 그대로다.
@@ -98,7 +98,7 @@ async function resetQuestions() {
             </span>
           </CardHead>
           <RegenBand v-if="regen" :regen="regen" :can-reset="!it.regenLocked" :busy="regenBusy" @reset="resetQuestions" />
-          <p v-if="it.agent" class="border-b border-line px-4 py-2 text-[0.82rem] text-faint">{{ agentLabel(it.agent) }} 에이전트의 질문 유형으로 {{ regen ? '다시 만든 질문입니다. 같은 면접의 다른 면접위원에게는 처음 질문이 보입니다' : '미리 만든 질문입니다' }}<template v-if="!regen && it.defaultPersona"> · 에이전트의 기본 페르소나 ‘{{ it.defaultPersona.name }}’의 말투입니다</template></p>
+          <p v-if="it.agent" class="border-b border-line px-4 py-2 text-[0.82rem] text-faint">{{ agentLabel(it.agent) }} 에이전트의 질문 유형으로 {{ regen ? '다시 만든 질문입니다. 같은 면접의 다른 면접위원에게는 처음 질문이 보입니다' : '미리 만든 질문입니다' }}</p>
           <EmptyState v-if="it.kindMissing" title="맞는 면접 종류가 없습니다" hint="이 면접에 맞는 면접 종류가 없습니다. 관리자에게 알려 주세요.">
             <template #icon><ListChecks :size="22" /></template>
           </EmptyState>
@@ -119,6 +119,6 @@ async function resetQuestions() {
       </div>
     </template>
 
-    <RegenerateDialog v-if="regenOpen" :applicant-name="it.applicant.name" :interview-label="kindName(it.interviewType, it.interviewTypeName)" :count="it.questions.length" :personas="personas" :persona-id="regen ? regen.personaId : it.defaultPersona?.id ?? null" others="같은 면접의" :busy="regenBusy" @submit="regenerate" @close="regenOpen = false" />
+    <RegenerateDialog v-if="regenOpen" :applicant-name="it.applicant.name" :interview-label="kindName(it.interviewType, it.interviewTypeName)" :count="it.questions.length" :personas="personas" :persona-id="regen ? regen.personaId : null" others="같은 면접의" :busy="regenBusy" @submit="regenerate" @close="regenOpen = false" />
   </div>
 </template>

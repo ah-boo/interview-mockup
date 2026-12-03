@@ -203,7 +203,6 @@ async function remove() {
   </Modal>
   <ConfirmDialog v-if="confirmDelete" title="페르소나를 삭제할까요?" confirm-label="삭제" danger :busy="busy" @confirm="remove" @cancel="confirmDelete = false">
     <p>‘{{ p.name }}’ 페르소나를 삭제합니다. 삭제한 뒤에는 되돌릴 수 없습니다.</p>
-    <p class="text-[0.86rem]">기본 페르소나로 정해 둔 에이전트가 있으면 그 에이전트는 페르소나 없이 질문을 만듭니다.</p>
   </ConfirmDialog>
   <UnsavedDialog :guard="guard" message="저장하지 않고 닫으면 고치던 내용이 사라집니다." />
 </template>

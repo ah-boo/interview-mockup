@@ -9,6 +9,7 @@
 // 2026-11-29 사용자 지시: (1) 읽지 못했으면 "가져온 지원자가 없습니다" 대신 읽지 못했다는 것과 "다시 읽기"를 보여 주고, 그동안 "지원자 정보 가져오기"를 잠근다(읽지 못한 채로 가져오기가 돌던 것을 막는다).
 //   (2) 여러 명의 질문을 한꺼번에 다시 만들기 · 첨부파일을 한꺼번에 다시 추출하기 전에 한 번 묻는다(되돌릴 수 없다). 묻는 것은 이 탭이 한다(lib/question-check.js 는 그대로다).
 //   (3) "마지막으로 가져온 때"를 위쪽 숫자 줄에도 적는다(1366 화면에서는 오른쪽 카드가 목록 아래에 있다).
+// 2026-12-03 사용자 지시("경력 채용 부분에서 유형도 셀렉트 방식으로"): 목록의 유형을 탭에서 셀렉트 박스로 바꾸고, 신입 지원자 · 질문 탭처럼 검색 칸 앞에 뒀다. 고를 수 있는 값과 거르는 방식은 그대로다.
 // [디자인 시안 2026-11-29] 위쪽 숫자 줄을 둘로 나눴다: 확인이 필요한 수만 크게(빨간 왼쪽 세로선) 두고 그 옆에 그것을 고치는 단추를 붙였다. 나머지 숫자는 작은 한 줄로 낮췄다. 확인이 필요한 지원자의 줄에는 왼쪽 세로선을 그었다. 동작과 데이터는 그대로다.
 import { computed, onMounted, ref, watch } from 'vue'
 import { ChevronRight, CircleCheckBig, CircleOff, DatabaseZap, Lock, RefreshCw, ScanText, Users } from 'lucide-vue-next'
@@ -18,7 +19,6 @@ import EmptyState from '@/components/EmptyState.vue'
 import LoadFailed from '@/components/LoadFailed.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import SearchBox from '@/components/SearchBox.vue'
-import FilterTabs from '@/components/FilterTabs.vue'
 import Pager from '@/components/Pager.vue'
 import QuestionResultBadges from '@/components/QuestionResultBadges.vue'
 import QuestionStatusCard from '@/components/QuestionStatusCard.vue'
@@ -186,8 +186,10 @@ const infoSummary = (a) => {
     <div class="grid items-start gap-4 min-[1400px]:grid-cols-[minmax(0,1fr)_380px]">
       <section class="card min-w-0">
         <div class="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
+          <select v-model="type" class="input h-9 w-[150px] shrink-0" aria-label="유형">
+            <option v-for="t in TYPE_TABS" :key="t.value || 'all'" :value="t.value">{{ t.value ? t.label : '유형 전체' }}</option>
+          </select>
           <SearchBox v-model="q" placeholder="이름 또는 지원자ID" style="width: 170px" />
-          <FilterTabs v-model="type" :options="TYPE_TABS" label="유형" />
           <button type="button" class="btn btn-sm" :aria-pressed="onlyCheck" :class="onlyCheck ? 'border-ink bg-sunken' : ''" :disabled="!checkCount && !onlyCheck" title="질문이나 첨부파일에 확인이 필요한 지원자만 봅니다" @click="onlyCheck = !onlyCheck">확인 필요만<span v-if="checkCount" class="tabular-nums text-bad">{{ checkCount }}</span></button>
           <span v-if="!failed" class="ml-auto pr-1 text-[0.88rem] tabular-nums text-faint">{{ list.total }}명</span>
         </div>

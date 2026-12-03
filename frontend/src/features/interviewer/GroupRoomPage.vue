@@ -368,7 +368,7 @@ async function finish() {
             <div v-else-if="loadingDetail || !detail" class="space-y-2 p-4"><div v-for="n in 4" :key="n" class="h-16 animate-pulse rounded-md bg-sunken" /></div>
             <template v-else>
               <RegenBand v-if="regen" :regen="regen" :can-reset="!closed" :busy="regenBusy" @reset="resetQuestions" />
-              <p v-if="interview?.agent" class="border-b border-line px-4 py-2 text-[0.82rem] text-faint">{{ agentLabel(interview.agent) }} 에이전트의 질문 유형으로 {{ regen ? '다시 만든 질문입니다. 같은 조의 다른 면접위원에게는 처음 질문이 보입니다' : '미리 만든 질문입니다' }}<template v-if="!regen && interview.defaultPersona"> · 에이전트의 기본 페르소나 ‘{{ interview.defaultPersona.name }}’의 말투입니다</template></p>
+              <p v-if="interview?.agent" class="border-b border-line px-4 py-2 text-[0.82rem] text-faint">{{ agentLabel(interview.agent) }} 에이전트의 질문 유형으로 {{ regen ? '다시 만든 질문입니다. 같은 조의 다른 면접위원에게는 처음 질문이 보입니다' : '미리 만든 질문입니다' }}</p>
               <EmptyState v-if="!interview?.agent" title="맞는 면접 종류가 없습니다" hint="이 지원자의 유형에 맞는 면접 종류를 찾지 못했습니다. 관리자에게 알려 주세요.">
                 <template #icon><ListChecks :size="22" /></template>
               </EmptyState>
@@ -417,6 +417,6 @@ async function finish() {
       </template>
     </template>
 
-    <RegenerateDialog v-if="regenOpen" :applicant-name="current.name" :interview-label="kindName(interviewType, interview?.interviewTypeName)" :count="questions.length" :personas="personas" :persona-id="regen ? regen.personaId : interview?.defaultPersona?.id ?? null" :busy="regenBusy" @submit="regenerate" @close="regenOpen = false" />
+    <RegenerateDialog v-if="regenOpen" :applicant-name="current.name" :interview-label="kindName(interviewType, interview?.interviewTypeName)" :count="questions.length" :personas="personas" :persona-id="regen ? regen.personaId : null" :busy="regenBusy" @submit="regenerate" @close="regenOpen = false" />
   </div>
 </template>

@@ -85,7 +85,7 @@
 |---|---|---|
 | `RecruitType` | `applicant_type` | 이름 · 칸 바꿈, `is_enabled` 뺌 |
 | `InterviewKind` | `interview_kind` | 코드 NOT NULL, 칸 이름 바꿈, 등록 · 고친 칸 |
-| `QuestionSetting` | `question_generation_setting` | **기본 키 = `interview_kind_id`**(생성기 없음), `default_persona_id` |
+| `QuestionSetting` | `question_generation_setting` | **기본 키 = `interview_kind_id`**(생성기 없음), `persona_id` 뺌(2026-12-03 기본 페르소나를 없앰) |
 | `QuestionType` | `question_type` | **질문 준비를 가리킨다**, `condition_join` 뺌, CLOB → VARCHAR2 |
 | `QuestionTypeCondition` | (뺌) | 대상 조건 표 · 화면 처리 지우기 |
 | `FollowUpSetting` · `ReportSetting` | `follow_up_setting` · `report_setting` | 기본 키 = 면접 종류, `include_bad` → `include_weak` |
