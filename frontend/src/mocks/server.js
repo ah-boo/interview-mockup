@@ -8,6 +8,7 @@ import { questionTypeSeeds } from './question-types.js'
 import * as NG from './newgrad.js'
 import * as EX from './experienced.js'
 import { codeGroups } from './codes.js'
+import { parseRule, sourceGroups } from './applicant-sources.js'
 // 엑셀 내려받기의 칸에 한국어 이름을 넣는다(실제로는 서버가 파일을 만들 때 같은 표를 쓴다)
 import { APPLICANT_TYPE, INTERVIEW_TYPE, labelOf } from '@/lib/labels.js'
 
@@ -121,23 +122,34 @@ function syncGrants() {
       u = { id: nextId(), employeeNo: no, name: g.name, department: g.department, role: 'INTERVIEWER', jobCodes: [], roleAt: new Date().toISOString(), roleBy: '면접 일정' }
       db.users.push(u)
     }
-    const last = [g.NEW_GRAD, g.EXPERIENCED].filter(Boolean).sort().pop()
-    u.grant = { newGradLast: g.NEW_GRAD || null, experiencedLast: g.EXPERIENCED || null, lastDate: last, expiresOn: ymdAdd(last, GRANT_DAYS) }
+    // 받은 곳(신입 일정 · 경력 일정)마다 줄이 따로다(2026-12-04 DB 대조 점검 C-11, DB 3.2). 이 일정에 든 곳의 줄만 바꾸고, 다른 곳의 줄과 기한은 건드리지 않는다.
+    // 일정에서 빠진 사람의 그 곳 줄은 지우지 않고 기한까지 둔다(전에는 한 사람에 권한 하나라 신입 일정이 들어오면 경력 기한까지 다시 계산했다)
+    u.grants ||= {}
+    ;['NEW_GRAD', 'EXPERIENCED'].forEach((src) => {
+      if (g[src]) u.grants[src] = { lastDate: g[src], expiresOn: ymdAdd(g[src], GRANT_DAYS) }
+    })
   })
-  // 만료된 권한은 줄을 지운다(2026-12-02 결정 "회수를 시키는 게 맞다". 실제는 매일 0시 작업). 지난 권한의 기록은 남기지 않는다
+  // 만료된 권한은 줄을 지운다(2026-12-02 결정 "회수를 시키는 게 맞다". 실제는 매일 0시 작업). 받은 곳마다 따로 지운다. 지난 권한의 기록은 남기지 않는다
   db.users.forEach((u) => {
-    if (u.grant && ymdDiff(todayYmd(), u.grant.expiresOn) < 0) delete u.grant
+    if (!u.grants) return
+    Object.keys(u.grants).forEach((src) => ymdDiff(todayYmd(), u.grants[src].expiresOn) < 0 && delete u.grants[src])
+    if (!Object.keys(u.grants).length) delete u.grants
   })
 }
 /** 쓸 수 있는 면접위원 권한(역할과 상관없이). 없거나 만료됐으면 null. state: ACTIVE | SOON(만료일까지 3일 안).
  *  만료되거나 거둔 권한은 줄을 지우므로 "회수됨"(REVOKED)과 "맡은 면접 없음"(NONE)은 없다(2026-12-02 · 12-03 결정, DB 3.2 규칙 4 · 11) */
+// 화면에는 받은 곳의 줄을 묶어 한 권한으로 보인다: 기한은 가장 늦은 줄의 기한, sources 는 아직 살아 있는 줄의 받은 곳
 function activeGrant(u) {
-  const g = u.grant
-  if (!g) return null
-  const left = ymdDiff(todayYmd(), g.expiresOn)
-  if (left < 0) return null
-  const sources = [g.newGradLast && 'NEW_GRAD', g.experiencedLast && 'EXPERIENCED'].filter(Boolean)
-  return { ...g, sources, daysLeft: left, state: left <= GRANT_DAYS ? 'SOON' : 'ACTIVE' }
+  const rows = Object.entries(u.grants || {}).filter(([, r]) => ymdDiff(todayYmd(), r.expiresOn) >= 0)
+  if (!rows.length) return null
+  const of = (src) => rows.find(([s]) => s === src)?.[1] || null
+  const expiresOn = rows.map(([, r]) => r.expiresOn).sort().pop()
+  const left = ymdDiff(todayYmd(), expiresOn)
+  return {
+    newGradLast: of('NEW_GRAD')?.lastDate || null, experiencedLast: of('EXPERIENCED')?.lastDate || null,
+    newGradExpiresOn: of('NEW_GRAD')?.expiresOn || null, experiencedExpiresOn: of('EXPERIENCED')?.expiresOn || null,
+    lastDate: rows.map(([, r]) => r.lastDate).sort().pop(), expiresOn, sources: rows.map(([s]) => s), daysLeft: left, state: left <= GRANT_DAYS ? 'SOON' : 'ACTIVE',
+  }
 }
 /** 화면에 보이는 면접위원의 권한(관리자는 null: 관리자로 보이고 기한이 없다) */
 const grantView = (u) => (roleOf(u) === 'INTERVIEWER' ? activeGrant(u) : null)
@@ -241,6 +253,8 @@ function personaRequired(name, f) {
   if (!name) throw new ApiError(400, 'PERSONA_NAME_REQUIRED', '페르소나명을 적어 주세요.')
   if (!f.description) throw new ApiError(400, 'PERSONA_DESCRIPTION_REQUIRED', '설명을 적어 주세요.')
   if (!f.interviewStyle) throw new ApiError(400, 'PERSONA_STYLE_REQUIRED', '면접 스타일을 적어 주세요.')
+  maxLen(name, TEXT_MAX.personaName, '페르소나명은') // 화면과 같은 길이(2026-12-04 DB 대조 점검 C-9. DB 칸은 100자 그대로)
+  maxLen(f.description, TEXT_MAX.personaDescription, '설명은') // 화면과 같은 길이(DB 칸은 1000자 그대로)
 }
 /** 새 페르소나의 색: 앞 페르소나와 겹치지 않게 순서대로 돈다 */
 // 이름 배지의 색: 빨강 · 주황은 오류 · 경고를 뜻하므로 쓰지 않는다(2026-12-02 모양 점검). 파랑 · 초록 · 회색을 돌려 쓴다
@@ -1857,8 +1871,11 @@ function agentView(a) {
   }
 }
 /** 이 면접 종류가 쓰인 곳: 질문을 만든 지원자 수(사용 여부를 켠 적이 있으면 그 유형의 지원자), 면접 일정 수(경력), 질문 은행의 질문 수 */
+// 쓰는 중: 이 면접 종류로 만든 질문(질문 묶음)이 있는 지원자 · 면접 일정 · 질문 은행의 질문(2026-12-04 DB 대조 점검 B-4, DB 3.16 규칙 1-3.
+// 전에는 "사용을 켠 적이 있으면" 그 유형의 지원자 모두를 셌다). 신입 면접 일정은 인성 · 직무 두 면접 종류만 있어 새 면접 종류에는 생기지 않는다
 function agentUse(a) {
-  const people = a.everUsed ? (a.track === 'NEW_GRAD' ? ngRows('applicant').filter((r) => (r.applicant_type || 'OPEN') === a.applicantType).length : exRows('exp_applicant').filter((r) => r.career_type === a.applicantType).length) : 0
+  const ids = a.enabled || a.everUsed ? (a.track === 'NEW_GRAD' ? ngRows('applicant').filter((r) => (r.applicant_type || 'OPEN') === a.applicantType).map((r) => r.applicant_no) : exRows('exp_applicant').filter((r) => r.career_type === a.applicantType).map((r) => r.applicant_id)) : []
+  const people = ids.filter((id) => questionSetBase(a.track, id, a.applicantType, a.interviewType).questions.length > 0).length
   const ivs = a.track === 'EXPERIENCED' ? exRows('exp_interview').filter((r) => r.interview_type === a.interviewType && expApplicantRef(r.applicant_id).applicantType === a.applicantType) : []
   const bank = db.bank.filter((x) => x.agentId === a.id).length
   return { applicants: people, interviews: ivs.length, bank, any: people + ivs.length + bank > 0 }
@@ -1900,9 +1917,22 @@ const questionType = (p, qid) => {
 // 2026-12-02 대상 조건을 글 한 덩이로(참고 목업 방식): target(RULE 조건에 해당하는 지원자 · ALL 모든 지원자), rule(「지원자 정보.항목」을 넣은 글),
 // unsure(판단이 애매하면 SKIP 질문 만들지 않음 · ASK 질문 만들기), testedRule(마지막으로 실제 지원자로 테스트한 때의 rule. 지금 rule 과 다르면 "테스트 안 함").
 // 쓸 수 없는 항목이나 모호한 표현이 있어도 서버는 막지 않는다(화면이 저장 전에 묻는다).
+// 글 칸의 길이(2026-12-04 DB 대조 점검 C-9). 화면의 maxlength 와 같다. 화면이 DB보다 짧은 칸(페르소나 이름 · 설명, 면접 종류 이름)은 화면 길이로, 화면에 제한이 없던 칸은 DB 칸 길이로.
+// 질문 생성 기준 · 꼬리 질문 지침 · 리포트 작성 지침은 DB 가 긴 글(CLOB)이라 막지 않는다
+const TEXT_MAX = { typeName: 100, typeDescription: 500, rule: 1000, examples: 1000, fallback: 500, ban: 1000, reportName: 100, reportDescription: 500, personaName: 20, personaDescription: 120 }
+/** 글이 길면 400 TEXT_TOO_LONG. subject 는 조사까지 붙인 칸 이름(예: "질문 유형 이름은") */
+function maxLen(v, n, subject) {
+  if (String(v ?? '').trim().length > n) throw new ApiError(400, 'TEXT_TOO_LONG', `${subject} ${n.toLocaleString()}자까지 적을 수 있습니다.`)
+}
 function checkQuestionType(b, others) {
   if (!b || !txt(b.name) || !txt(b.description) || !txt(b.criteria)) throw new ApiError(400, 'VALIDATION', '질문 유형 이름, 설명, 질문 생성 기준을 채워 주세요.')
   if (b.target !== 'ALL' && !txt(b.rule)) throw new ApiError(400, 'VALIDATION', '대상 조건을 적어 주세요.')
+  maxLen(b.name, TEXT_MAX.typeName, '질문 유형 이름은')
+  maxLen(b.description, TEXT_MAX.typeDescription, '설명은')
+  if (b.target !== 'ALL') maxLen(b.rule, TEXT_MAX.rule, '대상 조건은')
+  maxLen(b.examples, TEXT_MAX.examples, '질문 예시는')
+  maxLen(b.fallback, TEXT_MAX.fallback, '대체 질문은')
+  maxLen(b.ban, TEXT_MAX.ban, '금지 질문은')
   if (others.some((x) => x.name === txt(b.name))) throw new ApiError(409, 'QUESTION_TYPE_EXISTS', '같은 이름의 질문 유형이 이미 있습니다.')
 }
 function cleanQuestionType(b) {
@@ -1950,7 +1980,8 @@ function compareOf(rule, t) {
 }
 const short = (v) => (v.length > 24 ? `${v.slice(0, 24)}…` : v)
 function judge(a, id, body, salt) {
-  const tokens = Array.isArray(body.tokens) ? body.tokens.filter((t) => t && t.source && t.field) : []
+  // 판단에 쓸 항목은 서버가 대상 조건 글에서 직접 읽는다(2026-12-04 DB 대조 점검 C-8. 전에는 화면이 푼 tokens 를 받았다)
+  const tokens = parseRule(body.rule, a.track)
   const vals = tokens.map((t) => ({ t, v: tokenValues(a, id, t) }))
   const shown = vals.filter((x) => x.v.length).slice(0, 2).map((x) => `${x.t.c} ${x.v.slice(0, 3).map(short).join(', ')}${x.v.length > 3 ? ` 외 ${x.v.length - 3}건` : ''}`).join(' · ')
   if (tokens.length && !vals.some((x) => x.v.length)) return { result: 'UNKNOWN', reason: '판단에 필요한 값이 비어 있음' }
@@ -2105,6 +2136,7 @@ const routes = [
   ['PUT', '/agents/:id/question-ban', ([id], { body }) => {
     adminOnly()
     const p = prepOf(agent(id))
+    maxLen(body?.ban, TEXT_MAX.ban, '공통 금지 질문은')
     Object.assign(p, { ban: txt(body?.ban), banAt: new Date().toISOString(), banBy: me().name })
     return prepView(agent(id))
   }],
@@ -2129,7 +2161,12 @@ const routes = [
     p.items.push(item)
     return item
   }],
-  // 대상 조건 테스트(제안 API): { rule, tokens[{ source, field, L, c }], asks(모호한 표현 수), seed, extra[번호] } → { rows[{ id, name, result(HIT · MISS · UNKNOWN), reason }], total, testedRule }
+  // 대상 조건에서 고를 수 있는 지원자 정보와 항목(제안 API. 2026-12-04 DB 대조 점검 C-8): { items[{ key, name, rows(one · many · calc), fields[{ key, name, type(date · num · code · text · calc), hint }] }] }. 마지막 묶음이 시스템 계산
+  ['GET', '/agents/:id/applicant-sources', ([id]) => {
+    adminOnly()
+    return { items: sourceGroups(agent(id).track) }
+  }],
+  // 대상 조건 테스트(제안 API): { rule, asks(모호한 표현 수), seed, extra[번호] }(판단에 쓸 항목은 서버가 rule 에서 읽는다) → { rows[{ id, name, result(HIT · MISS · UNKNOWN), reason }], total, testedRule }
   ['POST', '/agents/:id/question-types/test', ([id], { body }) => {
     adminOnly()
     return testRule(agent(id), body)
@@ -2156,8 +2193,13 @@ const routes = [
     freezeLocked(a)
     const now = new Date().toISOString()
     found.forEach((item) => {
-      let name = item.name
-      while (p.items.some((x) => x.name === name)) name = `${name} (가져옴)`
+      // 같은 이름이 있으면 " (가져옴)", 그래도 있으면 " (가져옴 2)" … 를 붙인다. 앞서 붙은 것은 떼고 붙이며, 이름 길이(100자)를 넘으면 앞 이름을 줄인다(2026-12-04 DB 대조 점검 C-9. 전에는 " (가져옴)"이 끝없이 겹쳤다)
+      const base = item.name.replace(/( \(가져옴( \d+)?\))+$/, '')
+      let name = base
+      for (let n = 1; p.items.some((x) => x.name === name); n++) {
+        const tag = n === 1 ? ' (가져옴)' : ` (가져옴 ${n})`
+        name = base.slice(0, TEXT_MAX.typeName - tag.length) + tag
+      }
       p.items.push({ ...clone(item), id: nextId(), name, testedRule: '', updatedAt: now, updatedBy: me().name })
     })
     return { ...prepView(a), added: found.length }
@@ -2201,6 +2243,7 @@ const routes = [
     adminOnly()
     const a = agent(id)
     if (!txt(body?.prompt)) throw new ApiError(400, 'VALIDATION', 'AI에게 주는 지침을 적어 주세요.')
+    maxLen(body?.ban, TEXT_MAX.ban, '금지 질문은')
     const s = { prompt: txt(body.prompt), count: Math.min(3, Math.max(1, Number(body.count) || 1)), usePersonaTone: body.usePersonaTone !== false, ban: txt(body.ban), updatedAt: new Date().toISOString(), updatedBy: me().name }
     db.agentFollowUp.set(a.id, s)
     return s
@@ -2223,6 +2266,10 @@ const routes = [
     const keepId = (v) => (had.has(Number(v)) && !used.has(Number(v)) ? (used.add(Number(v)), Number(v)) : null)
     const items = Array.isArray(body?.items) ? body.items.map((x) => ({ id: keepId(x?.id), name: txt(x?.name), description: txt(x?.description) })) : []
     if (!items.length || items.some((x) => !x.name)) throw new ApiError(400, 'VALIDATION', '리포트 항목의 이름을 채워 주세요.')
+    items.forEach((x) => {
+      maxLen(x.name, TEXT_MAX.reportName, '리포트 항목 이름은')
+      maxLen(x.description, TEXT_MAX.reportDescription, '리포트 항목의 기준은')
+    })
     if (new Set(items.map((x) => x.name)).size !== items.length) throw new ApiError(409, 'REPORT_ITEM_EXISTS', '같은 이름의 리포트 항목이 있습니다.')
     const include = { good: !!body?.include?.good, bad: !!body?.include?.bad, quote: !!body?.include?.quote, unknown: !!body?.include?.unknown }
     if (!Object.values(include).some(Boolean)) throw new ApiError(400, 'VALIDATION', '리포트 항목마다 정리할 내용을 하나 이상 골라 주세요.')
@@ -2839,7 +2886,7 @@ const routes = [
   }],
   ['GET', '/rooms/:id/utterances', ([id], { params }) => ({ items: expRoomById(id).room.utterances.filter((u) => u.seq > Number(params?.afterSeq || 0)) })],
   // 추천은 모두가 같이 본다. used(채택했는가)는 면접위원마다 다르다
-  ['GET', '/rooms/:id/follow-ups', ([id]) => ({ items: expRoomById(id).room.followUps.map(({ usedBy, usedMethod, ...f }) => ({ ...f, used: (usedBy || []).includes(me().employeeNo) })) })],
+  ['GET', '/rooms/:id/follow-ups', ([id]) => ({ items: expRoomById(id).room.followUps.map(({ usedBy, usedMethod: _usedMethod, ...f }) => ({ ...f, used: (usedBy || []).includes(me().employeeNo) })) })],
   // 추천된 꼬리 질문을 채택한다(누른 면접위원의 목록에만): 미리 만든 예상 꼬리 질문이면 그 질문을 보이게 하고, 답변에서 만든 것이면 질문 목록에 새로 올린다
   // 보내는 값 { method: CLICK | SPOKEN }(2026-12-04 DB 대조 점검 C-4). 다른 값이면 400. 실제는 채택 방식을 꼭 저장하고, 말로 물어 저절로 채택한 것은 등록자를 비운다
   ['POST', '/follow-ups/:id/use', ([id], { body }) => {
@@ -2862,11 +2909,7 @@ const routes = [
     throw new ApiError(404, 'FOLLOW_UP_NOT_FOUND', '꼬리 질문을 찾을 수 없습니다.')
   }],
   ['GET', '/interviews/:id/questions', ([id]) => ({ items: expRoomQuestions(myExpInterview(id)) })],
-  ['POST', '/interviews/:id/questions', ([id], { body }) => {
-    const text = txt(body?.text)
-    if (!text) throw new ApiError(400, 'VALIDATION', '질문을 적어 주세요.')
-    return addExpQuestion(myExpInterview(id), text)
-  }],
+  // POST /interviews/:id/questions(질문을 글로 직접 더하기)는 2026-12-04 DB 대조 점검 C-6으로 뺐다. 면접위원은 추천된 꼬리 질문을 채택할 때만 질문이 늘어난다
   // 물었음 표시(내 것만). 질문 id 의 앞부분이 면접 id 다
   ['PATCH', '/questions/:id', ([id], { body }) => {
     const r = myExpInterview(String(id).split('.')[0])

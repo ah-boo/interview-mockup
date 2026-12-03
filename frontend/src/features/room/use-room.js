@@ -159,15 +159,13 @@ export function useRoom(interviewId) {
   async function adoptFollowUp(item, method = 'CLICK') {
     if (item.used) return
     item.used = true
-    let q = null
+    // 추천은 보이기 전에 서버에 저장된다(가짜 소켓의 saveFollowUps). 저장된 추천을 채택만 한다.
+    // 실패하면 오류를 그대로 올린다 — 글만으로 질문을 더하던 길(POST /interviews/:id/questions)은 2026-12-04 DB 대조 점검 C-6으로 뺐다("직접 써서 더하는 기능은 없다")
+    let q
     try {
       const saved = (await roomApi.followUps(room.value.id)).items.find((f) => String(f.clientId ?? f.id) === String(item.id))
-      if (saved) q = await roomApi.useFollowUp(saved.id, method)
-    } catch {
-      q = null
-    }
-    try {
-      q ||= await interviewApi.addQuestion(interviewId, { text: item.text, category: '꼬리 질문' })
+      if (!saved) throw new Error('추천된 꼬리 질문을 찾을 수 없습니다. 화면을 새로 읽어 주세요.')
+      q = await roomApi.useFollowUp(saved.id, method)
     } catch (e) {
       item.used = false // 올리지 못했으면 다시 누를 수 있게 되돌린다
       throw e

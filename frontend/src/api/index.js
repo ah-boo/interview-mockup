@@ -21,7 +21,7 @@ export const interviewApi = {
   list: (params) => http.get('/interviews', params),
   // 경력 면접 방의 질문(API 명세의 Question). 준비된 질문 · 예상 꼬리 질문 · 채택한 꼬리 질문이 한 목록이다
   questions: (id) => http.get(`/interviews/${id}/questions`),
-  addQuestion: (id, body) => http.post(`/interviews/${id}/questions`, body), // { text, category }
+  // 질문을 직접 더하는 addQuestion(POST /interviews/:id/questions)은 2026-12-04 DB 대조 점검 C-6으로 뺐다. 꼬리 질문은 roomApi.useFollowUp 으로만 올린다
   patchQuestion: (questionId, body) => http.patch(`/questions/${encodeURIComponent(questionId)}`, body), // { asked }
   // 면접 방의 내 메모(명세에 없는 제안. 개발팀 원본은 내 평가(my-evaluation)에 함께 저장했다)
   myMemo: (id) => http.get(`/interviews/${id}/my-memo`), // { memo, savedAt }
@@ -60,6 +60,8 @@ export const agentApi = {
   removeQuestionType: (id, questionTypeId) => http.del(`/agents/${id}/question-types/${questionTypeId}`),
   orderQuestionTypes: (id, ids) => http.post(`/agents/${id}/question-types/order`, { ids }),
   // 대상 조건을 실제 지원자로 테스트(제안): { rule, tokens[{ source, field, L, c }], asks, seed, extra[번호] } → { rows[{ id, name, result(HIT · MISS · UNKNOWN), reason }], total, testedRule }
+  // 대상 조건에서 고를 수 있는 지원자 정보와 항목(제안. 2026-12-04 DB 대조 점검 C-8): { items[{ key, name, rows, fields[{ key, name, type, hint }] }] }
+  applicantSources: (id) => http.get(`/agents/${id}/applicant-sources`),
   testQuestionRule: (id, body) => http.post(`/agents/${id}/question-types/test`, body),
   // 다른 면접 종류에서 가져오기(제안): 같은 구분의 다른 면접 종류에 있는 질문 유형 → { groups[{ agentId, label, items[{ id, name, description, target, rule }] }] }
   importableQuestionTypes: (id) => http.get(`/agents/${id}/question-types/importable`),

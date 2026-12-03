@@ -120,8 +120,8 @@ async function copyFrom(other) {
               <li v-for="(x, i) in form.items" :key="i" class="flex items-start gap-3 border-b border-line py-2.5">
                 <span class="mt-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sunken text-[0.86rem] font-semibold tabular-nums text-sub">{{ i + 1 }}</span>
                 <div class="flex min-w-0 flex-1 flex-wrap gap-2">
-                  <div class="w-60"><input v-model="x.name" class="input" autocomplete="off" :aria-label="`리포트 항목 ${i + 1} 이름`" placeholder="리포트 항목 이름" /></div>
-                  <div class="min-w-0 flex-1"><input v-model="x.description" class="input" autocomplete="off" :aria-label="`리포트 항목 ${i + 1} 기준`" placeholder="기준 (예: 직무 지식과 경험을 구체적 사례로 설명하는가)" /></div>
+                  <div class="w-60"><input v-model="x.name" class="input" maxlength="100" autocomplete="off" :aria-label="`리포트 항목 ${i + 1} 이름`" placeholder="리포트 항목 이름" /></div>
+                  <div class="min-w-0 flex-1"><input v-model="x.description" class="input" maxlength="500" autocomplete="off" :aria-label="`리포트 항목 ${i + 1} 기준`" placeholder="기준 (예: 직무 지식과 경험을 구체적 사례로 설명하는가)" /></div>
                 </div>
                 <button type="button" class="btn btn-ghost btn-icon btn-sm mt-0.5" title="이 리포트 항목 빼기" :aria-label="`리포트 항목 ${i + 1} 빼기`" :disabled="form.items.length <= 1" @click="form.items.splice(i, 1)"><Trash2 :size="15" /></button>
               </li>

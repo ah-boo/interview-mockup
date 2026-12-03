@@ -68,6 +68,7 @@ function fillList(keep) {
 const ban = ref('')
 const dialog = ref(null) // { id: 질문 유형 id 또는 null(추가) }
 const failed = ref(false) // 질문 유형과 설정을 읽지 못했다
+const sources = ref([]) // 대상 조건에서 고를 수 있는 지원자 정보와 항목(서버가 준다. 2026-12-04 DB 대조 점검 C-8)
 
 // keep: 고치던 값(질문 생성 설정, 공통 금지 질문, 질문 유형의 순서 · 스위치)을 버리지 않고 목록만 다시 읽는다(질문 유형을 고친 뒤, 저장에 실패한 뒤)
 async function load({ keep = false } = {}) {
@@ -75,7 +76,9 @@ async function load({ keep = false } = {}) {
   failed.value = false
   const draft = keep && data.value ? { form: { ...form.value }, ban: ban.value } : null
   try {
-    data.value = await agentApi.questionTypes(props.agent.id)
+    const [d, s] = await Promise.all([agentApi.questionTypes(props.agent.id), agentApi.applicantSources(props.agent.id)])
+    data.value = d
+    sources.value = s.items
     ban.value = data.value.ban || ''
     fill()
     fillList(!!draft)
@@ -136,7 +139,7 @@ async function saveAll() {
     saving.value = false
   }
 }
-const statusOf = (it) => ruleStatus(it, props.agent?.track)
+const statusOf = (it) => ruleStatus(it, sources.value)
 
 // ▲▼와 끌어 놓기는 보이는 순서만 바꾼다. "저장"을 눌러야 저장된다
 function move(i, dir) {
@@ -302,7 +305,7 @@ async function removeType() {
             </header>
             <div class="space-y-3 pt-3">
               <p class="text-[0.86rem] leading-relaxed text-sub">이 에이전트의 모든 질문 유형에 적용됩니다. 질문 유형마다 따로 둘 금지 질문은 그 질문 유형의 수정 팝업에 적습니다.</p>
-              <textarea v-model="ban" class="input" rows="5" :disabled="saving" aria-label="공통 금지 질문" placeholder="예: 출신 지역, 가족 관계, 혼인 여부를 묻는 질문은 하지 않는다" />
+              <textarea v-model="ban" class="input" rows="5" maxlength="1000" :disabled="saving" aria-label="공통 금지 질문" placeholder="예: 출신 지역, 가족 관계, 혼인 여부를 묻는 질문은 하지 않는다" />
               <p class="text-[0.78rem] leading-snug text-faint">{{ data.banAt ? `마지막 저장 ${ymd(data.banAt)} · ${data.banBy}` : '(선택) 비워 둬도 됩니다.' }}</p>
             </div>
           </section>
@@ -321,7 +324,7 @@ async function removeType() {
     </template>
 
     <QuestionTypeAddDialog v-if="adding" :agent="agent" :items="items" @close="adding = false" @create="startNew" @imported="saved" />
-    <QuestionTypeDialog v-if="dialog" :key="String(dialog.id)" :agent="agent" :items="items" :edit-id="dialog.id" @close="dialog = null" @saved="saved" />
+    <QuestionTypeDialog v-if="dialog" :key="String(dialog.id)" :agent="agent" :sources="sources" :items="items" :edit-id="dialog.id" @close="dialog = null" @saved="saved" />
     <ConfirmDialog v-if="removing" title="질문 유형 삭제" confirm-label="삭제" danger :busy="removeBusy" @cancel="removing = null" @confirm="removeType">
       <p>‘{{ removing.name }}’ 질문 유형을 {{ agentLabel(agent) }}에서 삭제합니다. 삭제한 뒤에는 되돌릴 수 없습니다.</p>
     </ConfirmDialog>

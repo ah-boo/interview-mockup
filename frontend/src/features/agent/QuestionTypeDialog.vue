@@ -25,7 +25,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import UnsavedDialog from '@/components/UnsavedDialog.vue'
 import ToggleSwitch from '@/components/ToggleSwitch.vue'
 import SearchBox from '@/components/SearchBox.vue'
-import { FIELD_TYPE, appendSentence, checkRule, fieldGroups, ruleStatus, token } from './rule-text.js'
+import { FIELD_TYPE, appendSentence, checkRule, ruleStatus, token } from './rule-text.js'
 import { agentApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
 import { APPLICANT_TYPE, QUESTION_TARGET, RULE_STATUS, RULE_TEST, RULE_UNSURE, agentLabel, labelOf, toneOf } from '@/lib/labels.js'
@@ -33,6 +33,7 @@ import { ymd } from '@/lib/format.js'
 import { useUnsavedGuard } from '@/lib/unsaved.js'
 
 const props = defineProps({
+  sources: { type: Array, default: () => [] }, // 대상 조건에서 고를 수 있는 지원자 정보와 항목(서버가 준다)
   agent: { type: Object, required: true },
   items: { type: Array, required: true }, // 지금 질문 유형 목록(우선순위 순)
   editId: { type: Number, default: null },
@@ -97,13 +98,14 @@ const need = computed(() => {
 const canNext = computed(() => !isNew || (step.value === 1 ? ok1.value : step.value === 2 ? ok2.value : true))
 
 // ---- ② 대상 조건 ----
-const check = computed(() => checkRule(form.value.rule, track))
+const check = computed(() => checkRule(form.value.rule, props.sources))
 const used = computed(() => new Set(check.value.tokens.map((t) => `${t.L}.${t.c}`)))
 const fq = ref('')
 const groups = computed(() => {
   const q = fq.value.trim()
-  return fieldGroups(track)
-    .map((g) => ({ ...g, fields: g.fields.filter((f) => !q || f.name.includes(q) || g.source.includes(q)) }))
+  // 목록은 서버가 준다(부모 AgentPrepTab 이 GET /agents/:id/applicant-sources 로 받아 넘긴다. 2026-12-04 DB 대조 점검 C-8)
+  return props.sources
+    .map((g) => ({ ...g, source: g.name, fields: g.fields.filter((f) => !q || f.name.includes(q) || g.name.includes(q)) }))
     .filter((g) => g.fields.length)
 })
 const ROWS = { one: '지원자당 1개', many: '여러 건', calc: '서버가 미리 계산' }
@@ -143,8 +145,8 @@ async function runTest({ again = false, add = '' } = {}) {
   T.busy = true
   try {
     const seed = again ? T.seed + 3 : T.seed || 1
-    const tokens = check.value.tokens.filter((t) => t.ok).map((t) => ({ source: t.source, field: t.field, L: t.L, c: t.c }))
-    const res = await agentApi.testQuestionRule(props.agent.id, { rule: form.value.rule, tokens, asks: check.value.asks.length, seed, extra })
+    // 판단에 쓸 항목은 서버가 글에서 직접 읽는다(2026-12-04 DB 대조 점검 C-8)
+    const res = await agentApi.testQuestionRule(props.agent.id, { rule: form.value.rule, asks: check.value.asks.length, seed, extra })
     Object.assign(T, { rows: res.rows, total: res.total, seed, extra })
     form.value.testedRule = res.testedRule
     if (add) {
@@ -159,7 +161,7 @@ async function runTest({ again = false, add = '' } = {}) {
 }
 
 // ---- 오른쪽 요약 ----
-const status = computed(() => ruleStatus(form.value, track))
+const status = computed(() => ruleStatus(form.value, props.sources))
 
 // ---- 단계 옮기기 ----
 function next() {
@@ -257,12 +259,12 @@ const withSummary = computed(() => step.value === 1 || step.value === 4 || (step
         <div class="space-y-4 pt-3">
           <div>
             <label class="label mb-1 block" for="qt-name">질문 유형 이름</label>
-            <input id="qt-name" v-model="form.name" class="input" autocomplete="off" :placeholder="EX.name" />
+            <input id="qt-name" v-model="form.name" class="input" maxlength="100" autocomplete="off" :placeholder="EX.name" />
             <p class="mt-1 text-[0.82rem] leading-snug text-faint">질문 준비 목록에 이 이름으로 나옵니다.</p>
           </div>
           <div>
             <label class="label mb-1 block" for="qt-desc">설명</label>
-            <input id="qt-desc" v-model="form.description" class="input" autocomplete="off" :placeholder="EX.description" />
+            <input id="qt-desc" v-model="form.description" class="input" maxlength="500" autocomplete="off" :placeholder="EX.description" />
             <p class="mt-1 text-[0.82rem] leading-snug text-faint">어떤 지원자에게 쓰는 질문 유형인지 한 줄로 적습니다.</p>
           </div>
           <div>
@@ -289,7 +291,7 @@ const withSummary = computed(() => step.value === 1 || step.value === 4 || (step
                 <label class="label block" for="qt-rule">대상 조건</label>
                 <span class="text-[0.78rem] text-faint">AI에게 이 글이 그대로 전달됩니다</span>
               </div>
-              <textarea id="qt-rule" ref="ruleEl" v-model="form.rule" class="input" rows="5" :placeholder="EX.rule" @select="keepCaret" @keyup="keepCaret" @click="keepCaret" @input="keepCaret" />
+              <textarea id="qt-rule" ref="ruleEl" v-model="form.rule" class="input" rows="5" maxlength="1000" :placeholder="EX.rule" @select="keepCaret" @keyup="keepCaret" @click="keepCaret" @input="keepCaret" />
               <!-- 글에 넣은 항목 -->
               <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
                 <template v-if="check.tokens.length">
@@ -379,17 +381,17 @@ const withSummary = computed(() => step.value === 1 || step.value === 4 || (step
         <div class="space-y-4 pt-3">
           <div>
             <label class="label mb-1 block" for="qt-examples">질문 예시<span class="ml-1 font-normal text-faint">(선택)</span></label>
-            <textarea id="qt-examples" v-model="form.examples" class="input" rows="3" :placeholder="EX.examples" />
+            <textarea id="qt-examples" v-model="form.examples" class="input" rows="3" maxlength="1000" :placeholder="EX.examples" />
             <p class="mt-1 text-[0.82rem] leading-snug text-faint">AI가 질문의 모양을 참고합니다. 한 줄에 하나씩 적습니다.</p>
           </div>
           <div>
             <label class="label mb-1 block" for="qt-fallback">대체 질문<span class="ml-1 font-normal text-faint">(선택)</span></label>
-            <textarea id="qt-fallback" v-model="form.fallback" class="input" rows="2" :placeholder="EX.fallback" />
+            <textarea id="qt-fallback" v-model="form.fallback" class="input" rows="2" maxlength="500" :placeholder="EX.fallback" />
             <p class="mt-1 text-[0.82rem] leading-snug text-faint">AI가 질문을 만들지 못했을 때 대신 넣는 질문입니다.</p>
           </div>
           <div>
             <label class="label mb-1 block" for="qt-ban">금지 질문<span class="ml-1 font-normal text-faint">(선택)</span></label>
-            <textarea id="qt-ban" v-model="form.ban" class="input" rows="2" :placeholder="EX.ban" />
+            <textarea id="qt-ban" v-model="form.ban" class="input" rows="2" maxlength="1000" :placeholder="EX.ban" />
             <p class="mt-1 text-[0.82rem] leading-snug text-faint">이 질문 유형으로 질문을 만들 때 하지 말아야 할 질문입니다. 공통 금지 질문과 함께 적용됩니다.</p>
           </div>
           <div class="flex items-start justify-between gap-3 border-t border-line pt-4">

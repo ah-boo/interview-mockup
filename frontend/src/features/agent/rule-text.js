@@ -4,60 +4,31 @@
 //   - 「…」 안은 화면 이름이다(예: 「수상경력.수상명」). 저장도 이 글 그대로 한다. AI에게도 이 글이 그대로 간다.
 //   - 시스템 계산: 여러 줄의 날짜를 이어 계산하는 값(공백 기간 등)은 AI가 자주 틀려서 서버가 미리 계산해 넣는다. 「시스템 계산.최대 공백 기간(개월)」처럼 쓴다.
 // 바꾼 낱말: "이력서 항목" → "지원자 정보 항목", "LLM" → "AI", "데이터 연결에서 관리" → 뺌(우리 화면에는 DB 이름을 보이지 않는다).
-import { sourcesFor } from './applicant-sources.js'
+// 2026-12-04 DB 대조 점검(C-8): 지원자 정보 · 항목 목록(값 종류 · 시스템 계산 포함)은 서버가 준다(GET /agents/:id/applicant-sources). 아래 함수는 받은 목록 groups 를 인자로 받는다.
+//   groups: [{ key, name, rows('one' | 'many' | 'calc'), fields[{ key, name, type, hint }] }]
 
 export const TOKEN_RE = /「([^」.]+)\.([^」]+)」/g
-export const CALC_SOURCE = '시스템 계산'
+export const CALC_SOURCE = '시스템 계산' // 서버가 주는 시스템 계산 묶음의 이름
 export const token = (source, field) => `「${source}.${field}」`
 
-// 서버가 미리 계산해 넣는 값. 구분마다 쓸 수 있는 것이 다르다(신입은 경력 기간이 없다)
-const CALC = {
-  NEW_GRAD: [
-    { name: '최대 공백 기간(개월)', hint: '학업 · 군 복무 · 경력 사이의 가장 긴 빈 기간. 서버가 미리 계산해 넣습니다' },
-    { name: '졸업 후 경과(개월)', hint: '최종 졸업 연월부터 지원일까지의 개월 수. 서버가 미리 계산해 넣습니다' },
-  ],
-  EXPERIENCED: [
-    { name: '총 경력(개월)', hint: '근무경력의 재직 기간을 모두 더한 값. 서버가 미리 계산해 넣습니다' },
-    { name: '최대 공백 기간(개월)', hint: '학업 · 군 복무 · 재직 사이의 가장 긴 빈 기간. 서버가 미리 계산해 넣습니다' },
-    { name: '졸업 후 경과(개월)', hint: '최종 졸업일부터 지원일까지의 개월 수. 서버가 미리 계산해 넣습니다' },
-  ],
-}
-export const calcFor = (track) => CALC[track] || []
-
-// 항목의 값 종류(이름으로 짐작한다. 실제로는 서버가 준다)
+// 항목의 값 종류의 화면 이름(값은 서버가 준다)
 export const FIELD_TYPE = { date: '날짜', num: '숫자', code: '코드', text: '글', calc: '계산값' }
-export function fieldType(name) {
-  if (/년월|일자|일$|_시작|_종료/.test(name)) return 'date'
-  if (/학점|점수|만점|학년|년도|등급점수/.test(name)) return 'num'
-  if (/여부|구분|유형|등급|학력$|계열|학기|최종학력|대표경력|석박사통합|성적/.test(name)) return 'code'
-  return 'text'
-}
-
-/** 오른쪽 "지원자 정보 항목" 목록: [{ source, rows: 'one'|'many'|'calc', fields: [{ name, type, hint }] }] */
-export function fieldGroups(track) {
-  const groups = sourcesFor(track).map((s) => ({
-    source: s.name, key: s.key, rows: s.rows,
-    fields: s.fields.map((x) => ({ name: x.name, key: x.key, type: fieldType(x.name), hint: '' })),
-  }))
-  return [...groups, { source: CALC_SOURCE, key: 'calc', rows: 'calc', fields: calcFor(track).map((c) => ({ name: c.name, key: c.name, type: 'calc', hint: c.hint })) }]
-}
 
 /**
  * 글에 들어 있는 「지원자 정보.항목」을 순서대로(같은 것은 한 번) 꺼낸다.
  * ok: 이 구분에서 쓸 수 있는가, why: 못 쓰면 그 이유, source/field: 저장 키(시스템 계산은 source 'calc', field 는 이름)
  */
-export function tokensOf(rule, track) {
-  const groups = fieldGroups(track)
+export function tokensOf(rule, groups = []) {
   const out = []
   for (const m of String(rule || '').matchAll(TOKEN_RE)) {
     const [, L, c] = m
     if (out.some((o) => o.L === L && o.c === c)) continue
-    const g = groups.find((x) => x.source === L)
+    const g = groups.find((x) => x.name === L)
     const f = g?.fields.find((x) => x.name === c)
     let why = ''
     if (!g) why = L === CALC_SOURCE ? '없는 계산 항목입니다' : '이 구분의 지원자 정보에 없는 이름입니다'
     else if (!f) why = g.rows === 'calc' ? '이 구분에서 쓸 수 없는 계산 항목입니다' : `‘${L}’에 없는 항목입니다`
-    out.push({ L, c, ok: !why, why, source: g?.key || '', field: f?.key || '', type: f?.type || '', hint: f?.hint || '' })
+    out.push({ L, c, ok: !why, why, source: g?.key || '', field: f?.key || '', type: f?.type || '', hint: f?.hint || '' }) // 목록을 아직 받지 못했으면(groups 가 빔) 모두 못 쓰는 것으로 나온다
   }
   return out
 }
@@ -97,9 +68,9 @@ export function ambig(rule) {
 export const appendSentence = (rule, s) => `${String(rule || '').trim().replace(/[.\s]+$/, '')}. ${s}`
 
 /** 대상 조건 검사 결과 한 번에: { tokens, bad, asks, notes[] } */
-export function checkRule(rule, track) {
+export function checkRule(rule, groups) {
   const text = String(rule || '')
-  const tokens = tokensOf(text, track)
+  const tokens = tokensOf(text, groups)
   const bad = tokens.filter((t) => !t.ok)
   const asks = ambig(text)
   const notes = []
@@ -113,9 +84,10 @@ export function checkRule(rule, track) {
  * 목록에 붙이는 상태 하나(참고 목업의 순서): 모든 지원자 → 수정 필요(쓸 수 없는 항목) → 기준 확인 필요(모호한 표현) → 테스트 안 함(지금 글로 테스트하지 않음)
  * 값: 'ALL' | 'FIX' | 'ASK' | 'UNTESTED' | ''
  */
-export function ruleStatus(item, track) {
+export function ruleStatus(item, groups) {
   if (item.target === 'ALL') return 'ALL'
-  const c = checkRule(item.rule, track)
+  if (!groups?.length) return '' // 목록을 받기 전에는 상태를 붙이지 않는다
+  const c = checkRule(item.rule, groups)
   if (c.bad.length) return 'FIX'
   if (c.asks.length) return 'ASK'
   if ((item.testedRule || '') !== (item.rule || '')) return 'UNTESTED'

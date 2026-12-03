@@ -1,14 +1,14 @@
 // 에이전트의 질문 유형 견본(2026-11-26 사용자 요청: 에이전트마다 6개 이상, 전문가가 쓴 것처럼. 신입을 먼저, 이어서 경력).
 // 에이전트 = 구분 · 유형 · 면접 종류. 14개 에이전트에 각각 다른 묶음을 넣는다(파일 맨 아래 SETS).
 // 대상 조건의 source · fields 는 지원자 DB 구조의 키다. 신입은 docs/schema-newgrad-applicant.sql, 경력은 docs/schema-experienced-applicant.sql
-// (목록은 features/agent/applicant-sources.js). 견본을 글로 바꿀 때 화면 이름을 그 목록에서 가져온다(실제로는 서버가 견본을 글로 갖고 있다).
+// (목록은 mocks/applicant-sources.js. 2026-12-04 화면에서 가짜 서버로 옮겼다). 견본을 글로 바꿀 때 화면 이름을 그 목록에서 가져온다(실제로는 서버가 견본을 글로 갖고 있다).
 // 쓰는 원칙:
 //  - 질문 생성 기준은 "무엇을 확인하는가"와 "어떻게 묻는가"를 함께 적는다. 경험을 묻는 질문은 상황 → 과제 → 행동 → 결과 순서로, '우리'가 아니라 '본인'이 한 일을 가려낸다.
 //  - 질문 예시는 지원자가 적은 내용에서 출발하는 첫 질문과, 사실을 좁혀 가는 다음 질문을 함께 둔다.
 //  - 대체 질문은 지원자 정보가 없어도 물을 수 있는 일반 질문이다.
 //  - 금지 질문은 그 질문 유형에서 넘기 쉬운 선(차별 · 사생활 · 평판 비교)을 적는다.
 
-import { fieldName, sourceName } from '@/features/agent/applicant-sources.js'
+import { fieldName, sourceName } from './applicant-sources.js'
 
 const cond = (source, fields, condition) => ({ source, fields, condition })
 
