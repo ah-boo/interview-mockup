@@ -21,7 +21,7 @@
 > - **(임시)** 라고 적은 것은 확인을 받기 전에 권장안으로 넣은 것이다. 확인되면 표시를 뗀다.
 > - **고친 일시 · 고친 사람**(`updated_at` · `updated_by`)은 화면에서 줄을 고치는 표에만 둔다. 지우고 다시 넣는 표(지원자 원본 등)와 고치지 않는 표에는 두지 않는다(2026-12-02 사용자가 권장안대로 정함).
 > - **코드 값**(상태 · 구분처럼 정해진 값)은 `VARCHAR2` 영문 코드로 저장한다. 한국어 이름 · 순서 · 배지 색은 **공통 코드 표 둘**(`common_code_group` · `common_code`, 3.59 · 3.60)에 둔다(2026-12-03 사용자 결정. 2026-12-02의 "공통 코드 표를 두지 않는다"를 바꿨다). 관리자가 화면에서 코드 그룹을 더하고, 어느 그룹에나 코드를 더한다(2026-12-03 사용자 결정). 프로그램이 값을 보고 동작하는 칸은 허용 값을 지금처럼 `CHECK (칸 IN (...))` 로도 막는다(2026-12-03 사용자가 권장안대로 정함. 그런 그룹에 화면에서 더한 코드는 프로그램과 제약을 함께 고쳐야 쓰인다 **(임시)**). 관리자가 늘리는 목록 가운데 딸린 설정이 있는 것(유형 · 면접 종류 · 페르소나)은 코드가 아니라 표다.
-> - **지우기**: 지난 것을 남기기로 정한 곳(사전 리포트 · 질문 묶음의 "지금 쓰는지", 권한의 만료일로 거두기, 공통 코드의 사용 여부)만 남기고, 나머지는 줄을 실제로 지운다. "지움 표시" 칸을 따로 두지 않는다(2026-12-02 사용자가 권장안대로 정함).
+> - **지우기**: 지난 것을 남기기로 정한 곳(사전 리포트 · 질문 묶음의 "지금 쓰는지", 권한의 만료일로 거두기, 공통 코드의 사용 여부)만 남기고, 나머지는 줄을 실제로 지운다. "지움 표시" 칸을 따로 두지 않는다(2026-12-02 사용자가 권장안대로 정함). **다만 신입 기본사항(`new_grad_applicant`)과 신입 면접 일정 표 셋(`new_grad_interviewer_group` · `new_grad_applicant_schedule` · `new_grad_interviewer_schedule`)에는 삭제 유무 · 삭제일 칸을 둔다**(2026-12-03 사용자 결정. 신입 화면의 "신규 채용". 3.4 · 3.5 · 3.32 ~ 3.34).
 > - **설계 순서**: 다른 표가 많이 가리키는 표부터 한다. 에이전트 설정 → 페르소나 → 지원자와 면접 → 사전 리포트 · 질문 → 신입 일정 → 경력 지원자 · 첨부파일 → 경력 일정(2026-12-02 사용자가 권장안대로 정함).
 
 ## 1. ERD
@@ -96,7 +96,6 @@ erDiagram
     new_grad_applicant_upload {
         NUMBER id PK
         VARCHAR2 information_kind
-        VARCHAR2 applicant_type_scope
         VARCHAR2 file_name
         TIMESTAMP created_at
         VARCHAR2 created_by
@@ -106,6 +105,8 @@ erDiagram
         NUMBER upload_id FK
         VARCHAR2 name
         VARCHAR2 applicant_type
+        VARCHAR2 is_deleted
+        VARCHAR2 deleted_date
     }
     new_grad_applicant_education {
         VARCHAR2 applicant_number PK
@@ -252,6 +253,8 @@ erDiagram
         VARCHAR2 interviewer_employee_number
         NUMBER persona_id FK
         NUMBER pre_interview_report_id FK
+        NUMBER base_question_set_id FK
+        VARCHAR2 regeneration_scope
         VARCHAR2 generation_result
         VARCHAR2 is_current
     }
@@ -260,6 +263,7 @@ erDiagram
         NUMBER interview_question_set_id FK
         NUMBER parent_question_id FK
         NUMBER question_type_id FK
+        NUMBER copied_from_question_id FK
         NUMBER sequence_number
     }
     question_type_judgment {
@@ -293,21 +297,30 @@ erDiagram
         VARCHAR2 group_code
     }
     new_grad_interviewer_group {
-        VARCHAR2 group_code PK
-        NUMBER upload_id FK
-        TIMESTAMP interview_at
-        NUMBER version
-    }
-    new_grad_applicant_schedule {
-        VARCHAR2 applicant_number PK
+        NUMBER id PK
         NUMBER upload_id FK
         VARCHAR2 group_code
+        TIMESTAMP interview_at
+        NUMBER version
+        VARCHAR2 is_deleted
+        VARCHAR2 deleted_date
+    }
+    new_grad_applicant_schedule {
+        NUMBER id PK
+        NUMBER upload_id FK
+        VARCHAR2 applicant_number
+        VARCHAR2 group_code
         NUMBER interview_order
+        VARCHAR2 is_deleted
+        VARCHAR2 deleted_date
     }
     new_grad_interviewer_schedule {
-        VARCHAR2 group_code PK
-        VARCHAR2 employee_number PK
+        NUMBER id PK
         NUMBER upload_id FK
+        VARCHAR2 group_code
+        VARCHAR2 employee_number
+        VARCHAR2 is_deleted
+        VARCHAR2 deleted_date
     }
     interview_interviewer {
         NUMBER interview_id PK, FK
@@ -662,7 +675,6 @@ PoC와 다른 점:
 |---|---|---|---|
 | `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다 |
 | `information_kind` | VARCHAR2(30 CHAR) | N | 어느 정보의 파일인가(아래 값) |
-| `applicant_type_scope` | VARCHAR2(20 CHAR) | Y | 올린 범위의 유형(`OPEN` · `INTERN` · `SCHOLARSHIP`). 그 유형 지원자의 줄만 바꾼다. NULL = 전체 |
 | `file_name` | VARCHAR2(300 CHAR) | N | 올린 파일 이름 |
 | `row_count` | NUMBER(10) | N | 파일에서 읽은 줄 수 |
 | `kept_applicant_count` | NUMBER(10) | N | 면접일이 지나 앞의 줄을 그대로 둔 지원자 수 |
@@ -682,9 +694,10 @@ PoC와 다른 점:
 | `CAREER` | 경력사항 | `new_grad_applicant_career` |
 | `ESSAY` | 에세이 | `new_grad_applicant_essay` |
 
-- 제약: 기본 키 `id`, `CHECK (information_kind IN (위 여덟 값))`, `CHECK (applicant_type_scope IS NULL OR applicant_type_scope IN ('OPEN', 'INTERN', 'SCHOLARSHIP'))`.
+- 제약: 기본 키 `id`, `CHECK (information_kind IN (위 여덟 값))`.
+- **올린 범위의 유형 칸(`applicant_type_scope`)은 뺐다**(2026-12-03 사용자 결정). 지원자 파일을 올릴 때 범위를 고르지 않고, 파일의 유형 값으로 바꿀 줄을 정한다(3.4의 올리기 규칙 2). 파일에 어떤 유형이 들어 있었는지는 따로 저장하지 않는다.
 - 찾기용 인덱스: (`information_kind`, `created_at`).
-- 파일 전체가 거절된 올리기(엑셀이 아님 · 알 수 없는 유형 · 고른 유형과 다른 줄)는 아무것도 바뀌지 않으므로 이 표에도 남기지 않는다.
+- 파일 전체가 거절된 올리기(엑셀이 아님 · 알 수 없는 유형 · 유형이 빈 줄)는 아무것도 바뀌지 않으므로 이 표에도 남기지 않는다.
 - 기본사항에 없는 접수번호의 줄 수(화면의 주황 안내)는 저장하지 않고 읽을 때 센다.
 
 ### 3.4 신입 지원자 정보 여덟 표의 공통 규칙
@@ -701,12 +714,37 @@ PoC와 다른 점:
 올리기 규칙:
 
 1. 파일 하나 = 정보 하나. 올리면 `new_grad_applicant_upload` 에 한 줄을 넣고, 그 정보의 표에서 바꿀 줄을 지운 뒤 새 줄을 넣는다(한 트랜잭션).
-2. 바꿀 줄: 유형을 고르지 않으면 그 표 전체, 고르면 기본사항에서 그 유형인 지원자의 줄만.
+2. 바꿀 줄(2026-12-03 사용자 결정. 올릴 범위를 고르지 않는다): 서버가 **파일의 유형 값**을 읽어 **파일에 든 유형의 지원자 줄만** 바꾼다. 파일에 없는 유형의 줄은 그대로 둔다. 예: 인턴만 든 파일을 올리면 인턴 지원자의 줄만 바뀌고 공채 · 장학생의 줄은 그대로다. 세 유형이 모두 든 파일이면 그 표 전체가 바뀐다.
+   - 기본사항: 앞 줄 가운데 유형이 파일에 든 유형인 줄을 지우고 새 줄을 넣는다. 새 줄과 접수번호가 같은 앞 줄은 유형이 달라도 새 줄로 바뀐다(유형이 바뀐 지원자).
+   - 나머지 일곱 표: 기본사항에서 유형이 파일에 든 유형인 지원자의 줄을 지우고 새 줄을 넣는다. 기본사항에 없는 접수번호의 앞 줄은 그대로 두되, 같은 접수번호가 새 파일에 있으면 새 줄로 바뀐다 **(임시)**. 이 파일들의 유형 값은 바꿀 줄을 정하는 데만 쓰고 저장하지 않는다(지원자의 유형은 기본사항의 것이다).
+   - 나머지 일곱 파일에도 유형 값이 있다는 것은 사용자의 설명이다(2026-12-03 "올리는 파일에 유형값 키가 존재"). 받은 DB 구조(11/26)에는 기본사항에만 유형이 있었으므로 양식을 받으면 확인한다(`db-rules.md` 13절 35번).
+   - **신규 채용으로 지워진 지원자(`is_deleted = 'Y'`)의 줄은 바꿀 줄에 넣지 않는다**(아래 "신규 채용 규칙" 6 · 7).
 3. **면접일이 지난 지원자의 줄은 지우지 않고 그대로 둔다.** 그 줄의 `upload_id` · `created_at` · `created_by` 도 앞의 것 그대로다. 면접일은 면접 표(`interview.interview_at`, 3.25)에서 읽는다.
-4. 유형 칸은 엑셀의 한글(공채 · 인턴 · 장학생)을 코드로 바꿔 저장한다. 알 수 없는 값이면 파일 전체를 거절하고(400 `APPLICANT_TYPE_INVALID`), 고른 유형과 다른 줄이 있어도 거절한다(400 `APPLICANT_TYPE_MISMATCH`).
+4. 유형 값은 엑셀의 한글(공채 · 인턴 · 인턴 전환 · 장학생)을 코드로 바꿔 저장한다. 알 수 없는 값이면 파일 전체를 거절하고(400 `APPLICANT_TYPE_INVALID`), 유형이 빈 줄이 있어도 거절한다(400 `APPLICANT_TYPE_REQUIRED` **(임시)**. 유형으로 바꿀 줄을 정하므로 비워 둘 수 없다). "고른 유형과 다른 줄"의 거절(`APPLICANT_TYPE_MISMATCH`)은 범위를 고르지 않게 되어 없앴다(2026-12-03).
 5. 나머지 일곱 표는 기본사항에 없는 접수번호의 줄도 받는다(기본사항보다 먼저 올라올 수 있다). 그래서 접수번호에 외래 키를 걸지 않는다.
-6. 지원자 목록에는 기본사항에 있는 사람만 나온다.
+6. 지원자 목록에는 기본사항에 있고 삭제 유무가 `N` 인 사람만 나온다.
 7. 신입 · 경력 공통의 지원자 표(`applicant`, 3.24)와 면접 표(`interview`, 3.25)는 기본사항을 올릴 때 함께 맞춘다.
+
+신규 채용 규칙(2026-12-03 사용자 결정. 신입 > 지원자 · 질문의 "신규 채용" 단추):
+
+1. **지우는 일**: 관리자가 안내 창에서 확인하면, 그때 삭제 유무가 `N` 인 기본사항 줄 **전부**를 `is_deleted = 'Y'`, `deleted_date = 오늘('YYYYMMDD')` 로 고친다(한 트랜잭션). 화면에서 유형 · 지원부문 · 지원자명으로 걸러 놓았어도 전부다. **줄은 지우지 않는다.** 지울 지원자가 없으면 409 `NO_APPLICANTS`.
+2. **읽기**: 신입 지원자를 읽는 모든 곳은 `is_deleted = 'N'` 인 지원자만 본다. 지원자 목록 · 지원부문 목록 · 유형별 인원 · 지원자 팝업 · 질문 엑셀 · 면접 일정의 조와 "조가 없는 지원자" · 면접위원의 조 면접 화면 · 저녁 자동 생성 · 질문 다시 만들기가 모두 그렇다. 지워진 접수번호로 지원자 한 명을 읽으면 404다.
+3. **나머지 일곱 표**: 칸을 더하지 않는다. 지워진 지원자의 줄은 그대로 남고, 늘 기본사항을 거쳐 읽으므로 보이지 않는다. 기본사항에 없는 접수번호의 줄(붙을 지원자가 없는 줄)은 신규 채용 때 실제로 지운다 **(임시)**. 남길 지원자가 없고, 남겨 두면 화면의 주황 안내에 계속 세어지기 때문이다.
+4. **공통 지원자 · 면접 · 사전 리포트 · 질문 · 판단 결과**: 지우지 않고 칸도 더하지 않는다. 신입은 늘 기본사항을 거쳐 읽으므로 함께 보이지 않는다. 예약해 둔 "모두 다시 만들기"는 취소하고, 만들고 있던 질문 작업은 끝나도 화면에 나오지 않는다.
+5. **지원자 파일 카드**: 신규 채용 뒤에는 여덟 정보가 모두 "올리지 않음"으로 보인다. 서버는 정보마다 "지워지지 않은 줄을 넣은 올리기 가운데 가장 최근 것"을 보인다. 지워지지 않은 줄은 기본사항에서는 `is_deleted = 'N'` 인 줄, 나머지 일곱 표에서는 그런 지원자의 줄과 기본사항에 없는 접수번호의 줄이다. 그런 줄이 없으면 올리지 않은 것이다. 올린 기록(`new_grad_applicant_upload`)의 줄은 지우지 않는다.
+6. **다시 올릴 때**: 지워진 지원자의 줄(기본사항과 나머지 일곱 표)은 바꿀 줄에 넣지 않는다. 유형별 인원과 "그대로 둔 지원자 수"에도 세지 않는다.
+7. **지워진 지원자와 같은 접수번호가 다시 올라오면 (임시)**: 접수번호가 기본 키라 한 줄만 있을 수 있다. 새 지원자로 본다. 지워진 기본사항 줄, 그 접수번호의 나머지 일곱 표 줄, 그 접수번호의 지워진 지원자 일정 줄(3.33), 공통 지원자 · 면접 · 사전 리포트 · 질문(3.24의 "지울 때")을 실제로 지우고 새 줄을 `is_deleted = 'N'` 으로 넣는다. 앞 채용의 질문과 면접일이 새 지원자에게 따라오지 않게 하기 위해서다.
+8. **면접 일정도 모두 지운다. 일정도 실제로 지우지 않고 삭제 표시로 남긴다**(2026-12-03 사용자 결정 "신규 채용을 하면 면접 위원 조 정보도 다 삭제", 같은 날 "표시일로 남기자"):
+   - 평가위원조(3.32) · 지원자 일정(3.33) · 면접위원 일정(3.34)에서 삭제 유무가 `N` 인 줄 **전부**를 `is_deleted = 'Y'`, `deleted_date = 오늘('YYYYMMDD')` 로 고친다. 지원자를 지우는 것과 한 트랜잭션이고 삭제일도 같은 값이다. **줄은 지우지 않는다.** 면접일이 지나 잠긴 조와, 일정에만 있던 접수번호의 줄도 같다.
+   - 일정을 읽는 모든 곳은 `is_deleted = 'N'` 인 줄만 본다: 면접 일정 화면의 조, "조가 없는 지원자", 면접위원의 조 면접, 일정 엑셀 내려받기, 면접의 면접일과 면접 × 면접위원 맞추기. 그래서 신규 채용 뒤에는 일정이 하나도 없는 것으로 보인다.
+   - **같은 조 코드를 다시 쓴다**: 새 채용의 일정 파일은 앞 채용과 같은 조 코드(A1 · B1 …)를 쓴다. 그래서 세 표는 번호 칸 `id` 를 기본 키로 쓰고, 조 코드 · 접수번호 · (조, 순번) · (조, 사번)이 겹치지 않는 것은 **지워지지 않은 줄끼리만** 지킨다(함수 유니크 인덱스). 지워진 줄은 같은 키로 여럿 남을 수 있다.
+   - 지워진 줄은 그 뒤로 고치지 않는다. 일정 파일을 다시 올리거나 조를 고칠 때 "지우고 새로 넣는" 줄은 지워지지 않은 줄뿐이다(그 지우기는 앞과 같이 실제로 지운다. 삭제 표시는 신규 채용에만 쓴다).
+   - 지워진 일정끼리는 조 코드와 삭제일이 같은 줄로 잇는다 **(임시**. 같은 날 신규 채용을 두 번 하면 삭제일이 같아 등록일로 갈라야 한다. `db-rules.md` 13절 30번**)**.
+   - 지워진 일정을 화면에서 보거나 되살리는 기능은 없다. 일정을 올리거나 고친 기록(`new_grad_schedule_upload`)의 줄은 그대로 남고, 신규 채용 자체는 이 기록에 남기지 않는다(누가 언제 지웠는지는 `db-rules.md` 13절 32번).
+   - **면접위원 권한**: 건드리지 않는다. 일정으로 받은 권한은 앞서 정해진 만료일(마지막 면접일 + 3일)에 거둔다. 일정에서 빠진 사람의 만료일을 그대로 두는 것과 같은 기준이다.
+   - **면접(`interview`)의 면접일과 면접 × 면접위원(`interview_interviewer`)**: 지워진 지원자의 것이라 그대로 둔다(보이지 않는다). 지난 채용에서 누가 언제 면접했는지는 여기에 남는다.
+   - 신규 채용 뒤 면접 일정 탭은 "등록된 면접 일정이 없습니다"이고, 면접위원의 조 면접 목록도 빈다.
+9. 누가 눌렀는지의 기록, 되살리기, 지운 줄을 언제까지 둘지는 정하지 않았다(`db-rules.md` 13절 30 ~ 33번).
 
 ### 3.5 `new_grad_applicant` — 신입 기본사항
 
@@ -731,8 +769,12 @@ PoC와 다른 점:
 | `main_activities` | CLOB | Y | 주요활동사항 |
 | `created_at` | TIMESTAMP | N | 등록일. 그 줄을 넣은 때(올린 때) |
 | `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 그 줄을 넣은 사람(올린 관리자)의 사번 |
+| `is_deleted` | VARCHAR2(1 CHAR) | N | 삭제 유무. `Y` = 신규 채용으로 지운 지원자, `N` = 지금 지원자. 올릴 때 `N` 으로 넣는다 |
+| `deleted_date` | VARCHAR2(8 CHAR) | Y | 삭제일. `'YYYYMMDD'` 여덟 자리(예 `'20261203'`). 삭제 유무가 `N` 이면 NULL |
 
-- 제약: 기본 키 `applicant_number`, `CHECK (applicant_type IN ('OPEN', 'INTERN', 'SCHOLARSHIP'))`.
+- 제약: 기본 키 `applicant_number`, `CHECK (applicant_type IN ('OPEN', 'INTERN', 'SCHOLARSHIP'))`, `CHECK (is_deleted IN ('Y', 'N'))`, `CHECK ((is_deleted = 'N' AND deleted_date IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$')))`.
+- 찾기용 인덱스: (`is_deleted`). 목록은 늘 `is_deleted = 'N'` 으로 읽고, 지운 줄은 채용을 거듭할수록 쌓인다.
+- **삭제 유무 · 삭제일**(2026-12-03 사용자 결정): "신규 채용"을 하면 줄을 지우지 않고 이 두 칸만 고친다(3.4의 "신규 채용 규칙"). 삭제일은 사용자가 정한 대로 날짜 글자(`'YYYYMMDD'`)로 둔다. "날짜만 필요한 값도 `TIMESTAMP`"라는 규칙(`db-rules.md` 0절 4번)의 예외다. 이 표는 올리기로 지우고 다시 넣는 표라 고친 일시 · 고친 사람은 두지 않는다. 누가 지웠는지는 지금 남기지 않는다(`db-rules.md` 13절 32번).
 - 유형 코드는 유형 표(`applicant_type.applicant_type_code`, 3.15)의 코드와 같다.
 - 뺀 칸: 생년월일, 국적, 병역 8칸(3.4의 4).
 
@@ -900,6 +942,7 @@ PoC와 다른 점:
 - PoC는 파일 하나를 JSON 덩어리 한 칸에 통째로 넣고(`IV_NG_FILE.ROWS_JSON`), 정보 종류마다 시스템 전체에 한 줄만 둔다. 여기서는 받은 구조대로 줄 단위 표로 둔다. 지원자 한 명을 찾거나 고칠 때 파일 전체를 다시 쓰지 않는다.
 - PoC는 같은 정보를 요약한 사본(`IV_CANDIDATE.PROFILE_JSON`)도 저장한다. 여기서는 원본 표만 두고, 요약이 필요하면 원본에서 만든다. 공통 지원자 표(3.24)에도 이름 같은 지원자 정보를 복사하지 않는다(2026-12-02 사용자가 권장안대로 정함).
 - PoC는 마지막 올리기만 남긴다(`UPLOADED_AT` · `UPLOADED_BY` 는 이름 글자). 여기서는 올릴 때마다 한 줄씩, 사람은 사번으로 남긴다.
+- PoC에는 지원자를 한꺼번에 치우는 기능이 없다. 여기서는 "신규 채용"으로 삭제 유무 · 삭제일만 적어 목록을 비운다(2026-12-03 사용자 결정. 3.4).
 - 블라인드 칸을 버리는 것은 PoC와 같다. PoC는 버린 칸의 이름을 따로 적어 두지만(`BLINDED_FIELDS`), 여기서는 버리는 칸이 정해져 있어 적지 않는다.
 
 ### 3.14 에이전트 설정 일곱 표의 공통 규칙
@@ -1168,6 +1211,7 @@ PoC와 다른 점:
 - 연결: `applicant_type_id` → `applicant_type.id`(외래 키). 원본 표와는 (`track`, `applicant_number`) 글자로 잇는다(외래 키 없음).
 - 구분과 유형의 구분이 같아야 한다(`applicant.track` = `applicant_type.track`). 표가 달라 제약으로 막지 못하므로 서버가 맞춘다.
 - 이 표는 화면에서 고치지 않는다. 다시 올리거나 가져왔더니 유형이 바뀌면 `applicant_type_id` 만 바꾼다(`db-rules.md` 5절 6번). 화면에서 고치는 표가 아니므로 고친 일시 · 고친 사람은 두지 않는다(`db-rules.md` 0절 9번). 언제 누가 올리거나 가져왔는지는 올린 기록(`new_grad_applicant_upload`) · 가져온 기록(`experienced_applicant_import`)에 남는다.
+- **신입의 "신규 채용"으로 지워진 지원자**(2026-12-03): 이 표와 면접 · 사전 리포트 · 질문의 줄은 지우지 않고, 삭제 표시 칸도 두지 않는다. 신입 화면과 자동 작업은 신입 기본사항(`new_grad_applicant.is_deleted = 'N'`)을 거쳐 읽으므로 보이지 않는다. 같은 접수번호가 다시 올라오면 아래 "지울 때"대로 지우고 새로 만든다(3.4의 "신규 채용 규칙" 7 **(임시)**).
 - 지울 때(다시 올리거나 가져왔더니 빠진 지원자, 면접일 전): 그 지원자의 면접 줄을 모두 지우고(3.25의 "면접 줄을 지울 때"), 사전 리포트 × 첨부파일 → 사전 리포트를 지운 뒤 이 줄을 지운다(`db-rules.md` 5절 3번).
 
 ### 3.25 `interview` — 면접
@@ -1202,6 +1246,13 @@ PoC와 다른 점:
 3. **처음 만들기 전에는 줄이 없다**(2026-12-02 사용자가 권장안대로 정함). 질문 묶음이 없는 면접이 화면의 "만들기 전"이다. 면접 줄과 함께 빈 묶음을 미리 만들지 않는다. 저녁 자동 생성은 지금 쓰는 기본 묶음이 없거나 "다시 만들 것"인 면접을 고른다.
 4. **까닭 코드**(`creation_cause` · `needs_regeneration_cause`): `FIRST`(처음) · `APPLICANT_INFO_CHANGED`(지원자 정보가 바뀜) · `ATTACHMENT_CHANGED`(첨부파일 원본이 바뀜) · `MANUAL`(사람이 다시 만들기를 누름).
 5. 만드는 동안은 `RUNNING` 인 줄이 지금 쓰는 줄이 아니다. 다 만들어지면 그 줄을 `is_current` = `Y` 로, 앞의 줄을 `N` 으로 한 트랜잭션에서 바꾼다. 실패하면 앞의 줄을 그대로 쓴다(실패한 줄은 기록으로 남는다).
+6. **고른 질문만 다시 만들기**(2026-12-03 사용자 지시 "선택한 질문들만 재 생성"). 관리자의 지원자 팝업에서 질문 · 예상 꼬리 질문을 골라 그것만 새로 만든다. 지난 것을 남기는 1번 규칙을 그대로 따른다.
+   - 지금 쓰는 묶음(바탕 묶음)을 고치지 않고 **새 묶음을 한 줄 넣는다**. `regeneration_scope = 'SELECTED'`, `base_question_set_id` = 바탕 묶음, `creation_cause = 'MANUAL'`. 만든 쪽 · 면접위원 사번 · 페르소나 · `pre_interview_report_id` · `target_question_count` 는 바탕 묶음의 값을 옮겨 적는다. **사전 리포트는 다시 만들지 않는다.**
+   - 고르지 않은 질문과 꼬리 질문은 새 묶음으로 **옮겨 적는다**(`copied_from_question_id` = 바탕 묶음의 그 줄). 고른 질문은 AI가 같은 질문 유형으로 새로 만들고(`copied_from_question_id` NULL), 그 꼬리 질문도 함께 새로 만든다. 꼬리 질문만 골랐으면 위 질문은 옮겨 적고 그 꼬리 질문만 새로 만든다. 순서(`sequence_number`)는 바탕 묶음과 같다.
+   - 바탕 묶음의 판단 결과(3.30)는 새 묶음으로 옮겨 적는다. 대상을 다시 판단하지 않는다.
+   - `generation_result` 는 새 묶음의 질문으로 다시 정한다: 대체 질문이 남아 있으면 `FALLBACK`, 준비된 질문 수가 목표보다 적으면 `SHORT`(고른 것만 다시 만들어서는 모자란 질문을 채우지 않는다. 전체 다시 만들기로 채운다), 아니면 `OK`. AI가 고른 질문을 못 만들면 그 자리에 질문 유형의 대체 질문을 넣는다. 묶음 전체가 실패하면 5번처럼 바탕 묶음을 그대로 쓴다.
+   - 서버는 고른 줄이 지금 쓰는 묶음의 줄인지 본다. 아니면 409 `QUESTION_CHANGED`(화면이 낡았다). 잠김 · 만드는 중은 전체 다시 만들기와 같은 409다.
+   - 화면의 "다시 만듦"은 지금 쓰는 묶음이 `SELECTED` 이고 그 줄의 `copied_from_question_id` 가 NULL인 질문이다(마지막으로 고른 것만 표시한다). 결과 줄의 "n개 다시 만듦"은 그런 줄 가운데, 위 질문과 함께 새로 만든 꼬리 질문을 뺀 수다.
 
 ### 3.27 `pre_interview_report` — 사전 리포트
 
@@ -1244,6 +1295,8 @@ PoC와 다른 점:
 | `interviewer_employee_number` | VARCHAR2(30 CHAR) | Y | 면접위원 묶음을 만든 면접위원의 사번. 기본 묶음은 NULL |
 | `persona_id` | NUMBER(19) | Y | 만들 때 쓴 페르소나 → `persona.id`. NULL = 페르소나 없이 |
 | `pre_interview_report_id` | NUMBER(19) | Y | 만들 때 쓴 사전 리포트 → `pre_interview_report.id`. 사전 리포트를 못 만들었으면 NULL |
+| `regeneration_scope` | VARCHAR2(20 CHAR) | N | 다시 만든 범위. `ALL`(전체. 처음 만든 것과 저녁 자동 생성도) · `SELECTED`(고른 질문만. 3.26의 6번) |
+| `base_question_set_id` | NUMBER(19) | Y | 고른 질문만 다시 만들었을 때 바탕이 된 묶음 → `interview_question_set.id`. `ALL` 이면 NULL |
 | `regeneration_reasons` | VARCHAR2(200 CHAR) | Y | 면접위원이 고른 다시 만드는 이유. 코드를 쉼표로 잇는다(`NOT_FIT` · `TOO_GENERAL` · `ALREADY_KNOWN` · `GO_DEEPER` · `TONE`). AI에 참고로 넘기는 값이다 |
 | `regeneration_note` | VARCHAR2(1000 CHAR) | Y | 면접위원이 적은 메모 |
 | `target_question_count` | NUMBER(2) | N | 목표 질문 수. 만들기 시작할 때 질문 준비의 최대 질문 수(1~10)를 옮겨 적는다 |
@@ -1261,7 +1314,8 @@ PoC와 다른 점:
 - 제약: 기본 키 `id`, `creator_kind IN ('DEFAULT', 'INTERVIEWER')`, `generation_result IN (위 다섯 값)`, `creation_cause` · `needs_regeneration_cause` 는 3.26의 네 값, Y · N 칸 둘.
   - **만든 쪽과 사번**: `CHECK ((creator_kind = 'DEFAULT' AND interviewer_employee_number IS NULL) OR (creator_kind = 'INTERVIEWER' AND interviewer_employee_number IS NOT NULL))`
   - **"다시 만들 것"은 기본 묶음만**: `CHECK (needs_regeneration = 'N' OR (creator_kind = 'DEFAULT' AND needs_regeneration_cause IS NOT NULL))`
-- 연결: `interview_id` → `interview.id`, `persona_id` → `persona.id`, `pre_interview_report_id` → `pre_interview_report.id`(외래 키). `interviewer_employee_number` → 사내 유저 표(외래 키 없음).
+  - **범위와 바탕 묶음**(2026-12-03): `CHECK (regeneration_scope IN ('ALL', 'SELECTED'))`, `CHECK ((regeneration_scope = 'ALL' AND base_question_set_id IS NULL) OR (regeneration_scope = 'SELECTED' AND base_question_set_id IS NOT NULL))`
+- 연결: `interview_id` → `interview.id`, `persona_id` → `persona.id`, `pre_interview_report_id` → `pre_interview_report.id`, `base_question_set_id` → `interview_question_set.id`(외래 키). `interviewer_employee_number` → 사내 유저 표(외래 키 없음).
 - 지금 쓰는 묶음은 면접 × 만든 쪽마다 하나: 함수 유니크 인덱스 `(CASE WHEN is_current = 'Y' THEN interview_id END, CASE WHEN is_current = 'Y' THEN NVL(interviewer_employee_number, '-') END)`.
 - 찾기용 인덱스: `interview_id`.
 - **목표 질문 수를 묶음에 옮겨 적는다**(2026-12-02 사용자가 권장안대로 정함). 화면은 개수 부족을 "만든 수 / 목표 질문 수"(예: `3/5`)로 보여 준다. 만든 수는 이 묶음의 준비된 질문(`parent_question_id` 가 NULL인 줄) 수다. 나중에 에이전트의 최대 질문 수를 바꿔도 지난 묶음의 목표는 바뀌지 않는다. `CHECK (target_question_count BETWEEN 1 AND 10)`.
@@ -1281,6 +1335,7 @@ PoC와 다른 점:
 | `parent_question_id` | NUMBER(19) | Y | 예상 꼬리 질문이면 위 질문 → `interview_question.id`. 준비된 질문은 NULL |
 | `question_type_id` | NUMBER(19) | Y | 어느 질문 유형으로 만들었나 → `question_type.id`. 예상 꼬리 질문이거나 질문 유형이 지워졌으면 NULL |
 | `question_type_name` | VARCHAR2(100 CHAR) | Y | 만든 때의 질문 유형 이름. 질문 유형을 고치거나 지워도 남는다 |
+| `copied_from_question_id` | NUMBER(19) | Y | 고른 질문만 다시 만들 때 바탕 묶음에서 그대로 옮겨 적은 줄이면 그 줄 → `interview_question.id`. NULL = 이 묶음에서 AI가 만든 줄(2026-12-03. 3.26의 6번) |
 | `sequence_number` | NUMBER(3) | N | 순서. 준비된 질문은 묶음 안, 예상 꼬리 질문은 위 질문 안에서 1부터 |
 | `question_text` | VARCHAR2(1000 CHAR) | N | 질문 글 |
 | `referenced_information` | VARCHAR2(500 CHAR) | Y | 참고한 지원자 정보. AI가 본 정보의 이름을 쉼표로 잇는다(예: 학력, 대내외활동, 첨부파일) |
@@ -1289,7 +1344,8 @@ PoC와 다른 점:
 | `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 묶음과 같은 사람 |
 
 - 제약: 기본 키 `id`, `is_fallback IN ('Y', 'N')`.
-- 연결: `interview_question_set_id` → `interview_question_set.id`, `parent_question_id` → `interview_question.id`, `question_type_id` → `question_type.id`(외래 키).
+- 연결: `interview_question_set_id` → `interview_question_set.id`, `parent_question_id` → `interview_question.id`, `question_type_id` → `question_type.id`, `copied_from_question_id` → `interview_question.id`(외래 키).
+- 옮겨 적은 꼬리 질문의 `parent_question_id` 는 새 묶음의 위 질문(옮겨 적었거나 새로 만든 줄)을 가리킨다. 바탕 묶음의 줄을 가리키지 않는다.
 - 찾기용 인덱스: `interview_question_set_id`, `parent_question_id`.
 - 사람이 질문을 고치거나 더하지 않는다(`db-rules.md` 6절 12번). 그래서 고친 일시 · 고친 사람이 없다.
 - 질문 유형을 지울 때는 이 표에서 그 질문 유형을 가리키는 `question_type_id` 를 먼저 NULL로 바꾼다. 이름은 `question_type_name` 에 남아 있다.
@@ -1359,19 +1415,26 @@ PoC와 다른 점:
 
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다. 지워진 조를 남기므로 같은 조 코드의 줄이 여럿일 수 있다(2026-12-03) |
 | `upload_id` | NUMBER(19) | N | 이 조를 마지막으로 바꾼 올리기 · 고치기 → `new_grad_schedule_upload.id` |
-| `group_code` | VARCHAR2(30 CHAR) | N | 평가위원조 코드. 기본 키 |
+| `group_code` | VARCHAR2(30 CHAR) | N | 평가위원조 코드. 지워지지 않은 줄 가운데서는 겹치지 않는다 |
 | `interview_at` | TIMESTAMP | N | 면접일. 날짜만 쓰고 시각은 00:00이다 |
 | `version` | NUMBER(10) | N | 고칠 때마다 1씩 늘린다. 두 사람이 같은 조를 함께 고치는 것을 막는다(409 `SCHEDULE_CHANGED`) |
 | `created_at` | TIMESTAMP | N | 등록일. 처음 들어온 때 |
 | `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 처음 올린 관리자의 사번 |
 | `updated_at` | TIMESTAMP | Y | 마지막으로 고친 때 |
 | `updated_by` | VARCHAR2(30 CHAR) | Y | 마지막으로 고친 관리자의 사번 |
+| `is_deleted` | VARCHAR2(1 CHAR) | N | 삭제 유무. `Y` = 신규 채용으로 지운 조, `N` = 지금 조. 넣을 때 `N` 으로 넣는다 |
+| `deleted_date` | VARCHAR2(8 CHAR) | Y | 삭제일. `'YYYYMMDD'` 여덟 자리(예 `'20261203'`). 삭제 유무가 `N` 이면 NULL |
 
-- 제약: 기본 키 `group_code`.
-- 연결: `upload_id` → `new_grad_schedule_upload.id`(외래 키). 지원자 일정 · 면접위원 일정과는 `group_code` 글자로 잇는다.
+- 제약: 기본 키 `id`, `CHECK (is_deleted IN ('Y', 'N'))`, `CHECK ((is_deleted = 'N' AND deleted_date IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$')))`.
+  - **지금 조는 조 코드마다 하나**: 함수 유니크 인덱스 `(CASE WHEN is_deleted = 'N' THEN group_code END)`. 지워진 조는 같은 조 코드로 여럿 남을 수 있다.
+- 찾기용 인덱스: `group_code`.
+- 연결: `upload_id` → `new_grad_schedule_upload.id`(외래 키). 지원자 일정 · 면접위원 일정과는 `group_code` 글자로 잇는다. 지금 일정은 `is_deleted = 'N'` 인 줄끼리 잇는다.
 - **잠김**: `interview_at` 이 오늘보다 앞이면 고칠 수 없다(409 `SCHEDULE_LOCKED`). 오늘의 조는 고칠 수 있다(2026-11-27 사용자 결정). 잠김은 저장하지 않고 읽을 때 정한다.
 - 조의 면접일은 지원자 일정 파일의 면접일자에서 정한다. 한 조에 다른 면접일이 섞이면 파일을 거절한다.
+- **신규 채용**(2026-12-03 사용자 결정)을 하면 지금 조를 **모두** `is_deleted = 'Y'`, `deleted_date = 오늘` 로 고친다. **줄은 지우지 않는다**(같은 날 사용자 결정 "표시일로 남기자"). 면접일이 지나 잠긴 조도 같다. 읽는 곳은 모두 `is_deleted = 'N'` 인 조만 본다(3.4의 "신규 채용 규칙" 8).
+- 잠김 · `version` · 일정 파일 올리기 · 조 고치기는 지워지지 않은 조에만 쓴다. 지워진 조는 고치지 않는다.
 
 ### 3.33 `new_grad_applicant_schedule` — 신입 지원자 일정
 
@@ -1379,19 +1442,26 @@ PoC와 다른 점:
 
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다. 지워진 일정을 남기므로 같은 접수번호 · 같은 (조, 순번)의 줄이 여럿일 수 있다(2026-12-03) |
 | `upload_id` | NUMBER(19) | N | 이 줄을 넣은 올리기 · 고치기 → `new_grad_schedule_upload.id` |
-| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호. 기본 키(지원자마다 한 조) |
+| `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호. 지워지지 않은 줄 가운데서는 겹치지 않는다(지원자마다 한 조) |
 | `group_code` | VARCHAR2(30 CHAR) | N | 평가위원조 코드 |
 | `interview_order` | NUMBER(5) | N | 평가조. 조 안의 순번(1부터) |
 | `time_slot` | VARCHAR2(10 CHAR) | Y | 시간. `AM`(오전) · `PM`(오후). 저장하고 엑셀로 돌려주기만 하고 화면에는 내지 않는다(2026-11-27 사용자 지시) |
 | `created_at` | TIMESTAMP | N | 등록일. 넣은 때 |
 | `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 올리거나 고친 관리자의 사번 |
+| `is_deleted` | VARCHAR2(1 CHAR) | N | 삭제 유무. `Y` = 신규 채용으로 지운 일정, `N` = 지금 일정. 넣을 때 `N` 으로 넣는다 |
+| `deleted_date` | VARCHAR2(8 CHAR) | Y | 삭제일. `'YYYYMMDD'` 여덟 자리(예 `'20261203'`). 삭제 유무가 `N` 이면 NULL |
 
-- 제약: 기본 키 `applicant_number`, 유니크 (`group_code`, `interview_order`), `CHECK (time_slot IS NULL OR time_slot IN ('AM', 'PM'))`.
+- 제약: 기본 키 `id`, `CHECK (time_slot IS NULL OR time_slot IN ('AM', 'PM'))`, `CHECK (is_deleted IN ('Y', 'N'))`, `CHECK ((is_deleted = 'N' AND deleted_date IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$')))`.
+  - **지금 일정은 지원자마다 한 조**: 함수 유니크 인덱스 `(CASE WHEN is_deleted = 'N' THEN applicant_number END)`.
+  - **지금 일정은 조 안에서 순번이 겹치지 않는다**: 함수 유니크 인덱스 `(CASE WHEN is_deleted = 'N' THEN group_code END, CASE WHEN is_deleted = 'N' THEN interview_order END)`.
+- 찾기용 인덱스: `applicant_number`, `group_code`.
 - 연결: `upload_id` → `new_grad_schedule_upload.id`(외래 키). 신입 기본사항 · 평가위원조와는 글자(접수번호 · 조 코드)로 잇는다.
 - 파일의 번호 · 이름 · 부문 · 직군 · 전공계열 · 면접일자는 저장하지 않는다. 이름 · 부문 · 직군 · 전공계열은 신입 기본사항에 있고, 면접일자는 조(`new_grad_interviewer_group`)에 둔다.
-- **바꾸는 방법**: 파일을 올리면 범위(유형을 골랐으면 그 유형의 지원자)의 줄을 지우고 새로 넣는다. 조를 고치면 그 조의 줄을 지우고 새로 넣는다. 면접일이 지난 조의 줄은 그대로 둔다. 그래서 고친 일시 · 고친 사람이 없다.
+- **바꾸는 방법**: 파일을 올리면 범위(유형을 골랐으면 그 유형의 지원자)의 줄을 지우고 새로 넣는다. 조를 고치면 그 조의 줄을 지우고 새로 넣는다. 면접일이 지난 조의 줄은 그대로 둔다. 그래서 고친 일시 · 고친 사람이 없다. 이때 지우는 줄은 지워지지 않은 줄(`is_deleted = 'N'`)뿐이고, 실제로 지운다(삭제 표시는 신규 채용에만 쓴다).
 - 기본사항에 없는 접수번호도 받는다(`db-rules.md` 7절 9번).
+- **신규 채용**(2026-12-03 사용자 결정)을 하면 이 표의 지금 줄을 **모두** `is_deleted = 'Y'`, `deleted_date = 오늘` 로 고친다. **줄은 지우지 않는다**(같은 날 사용자 결정 "표시일로 남기자"). 평가위원조(3.32) · 면접위원 일정(3.34)도 함께다(3.4의 "신규 채용 규칙" 8). 지워진 지원자와 같은 접수번호가 다시 올라오면 그 접수번호의 지워진 줄은 실제로 지운다(3.4의 "신규 채용 규칙" 7).
 
 ### 3.34 `new_grad_interviewer_schedule` — 신입 면접위원 일정
 
@@ -1399,19 +1469,24 @@ PoC와 다른 점:
 
 | 칸 | 형식 | NULL | 뜻 |
 |---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 표의 시퀀스(`표_sequence`)로 매긴다. 지워진 일정을 남기므로 같은 (조, 사번)의 줄이 여럿일 수 있다(2026-12-03) |
 | `upload_id` | NUMBER(19) | N | 이 줄을 넣은 올리기 · 고치기 → `new_grad_schedule_upload.id` |
 | `group_code` | VARCHAR2(30 CHAR) | N | 평가위원조 코드 |
 | `employee_number` | VARCHAR2(30 CHAR) | N | 사번 → 사내 유저 표 |
 | `knox_id` | VARCHAR2(50 CHAR) | Y | 녹스아이디 |
 | `created_at` | TIMESTAMP | N | 등록일. 넣은 때 |
 | `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 올리거나 고친 관리자의 사번 |
+| `is_deleted` | VARCHAR2(1 CHAR) | N | 삭제 유무. `Y` = 신규 채용으로 지운 일정, `N` = 지금 일정. 넣을 때 `N` 으로 넣는다 |
+| `deleted_date` | VARCHAR2(8 CHAR) | Y | 삭제일. `'YYYYMMDD'` 여덟 자리(예 `'20261203'`). 삭제 유무가 `N` 이면 NULL |
 
-- 제약: 기본 키 (`group_code`, `employee_number`).
+- 제약: 기본 키 `id`, `CHECK (is_deleted IN ('Y', 'N'))`, `CHECK ((is_deleted = 'N' AND deleted_date IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$')))`.
+  - **지금 일정은 조 안에서 사번이 겹치지 않는다**: 함수 유니크 인덱스 `(CASE WHEN is_deleted = 'N' THEN group_code END, CASE WHEN is_deleted = 'N' THEN employee_number END)`.
 - 연결: `upload_id` → `new_grad_schedule_upload.id`(외래 키). 조 · 사내 유저 표와는 글자로 잇는다.
-- 찾기용 인덱스: `employee_number`(내가 맡은 조 찾기).
+- 찾기용 인덱스: `employee_number`(내가 맡은 조 찾기. `is_deleted = 'N'` 과 함께 읽는다), `group_code`.
 - 파일의 다른 칸(번호 · 평가위원번호 · 평가위원아이디 · 구분 · 이름 · 생년월일 · 회사명 · 부서명 · 직급명 · 최종로그아웃 · 마감여부)은 저장하지 않는다. 이름 · 부서는 사내 유저 표에서 읽는다. 직급명은 읽지도 않는다(2026-11-27 사용자 지시).
 - 한 면접위원이 같은 날 여러 조에 들 수 있다(화면은 알려 주기만 한다).
-- 바꾸는 방법은 지원자 일정과 같다(지우고 새로 넣는다).
+- 바꾸는 방법은 지원자 일정과 같다(지워지지 않은 줄을 지우고 새로 넣는다).
+- **신규 채용**(2026-12-03 사용자 결정)을 하면 이 표의 지금 줄을 **모두** `is_deleted = 'Y'`, `deleted_date = 오늘` 로 고친다. **줄은 지우지 않는다**(같은 날 사용자 결정 "표시일로 남기자". 3.4의 "신규 채용 규칙" 8). 면접위원이 이미 받은 권한은 건드리지 않는다.
 
 ### 3.35 `interview_interviewer` — 면접 × 면접위원
 
@@ -1979,7 +2054,7 @@ AI 리포트를 면접위원 한 명에게 보내는 메일 하나. 리포트가
 3. 이름이 비면 400 `CODE_NAME_REQUIRED` "이름을 적어 주세요.", 그룹 안에서 겹치면 409 `CODE_NAME_TAKEN` "같은 이름의 코드가 이 그룹에 이미 있습니다."
 4. **코드 값과 그룹은 고치지 못한다.** 고치는 것은 이름 · 설명 · 추가 내용 · 순서 · 사용 여부다. 사용 여부도 어느 그룹에서나 고친다(2026-12-03 사용자 결정).
 5. **지우지 않고 사용을 끈다**(권장안). 지난 기록에 저장된 값의 이름이 계속 보여야 하기 때문이다. 사용을 끈 코드는 새로 고르는 목록에서 빠진다.
-6. **배지 색은 화면에서 고치지 않는다**(권장안). 색에는 뜻이 있어(빨강 = 실패, 주황 = 확인할 것) 화면마다 같아야 한다. 설치 · 배포할 때 넣는다.
+6. **배지 색은 화면에서 고치지 않는다**(권장안). 색에는 뜻이 있어(빨강 = 실패, 주황 = 확인할 것) 화면마다 같아야 한다. 설치 · 배포할 때 넣는다. 코드 관리 화면에는 보이지도 않는다(2026-12-03 사용자 지시로 "화면 모양" 열을 뺌). 다른 화면이 배지를 그릴 때 읽는다.
 7. 순서 바꾸기는 그 그룹의 코드 값을 새 순서대로 모두 받아 1부터 다시 매긴다. 받은 목록이 그 그룹의 코드와 다르면 400 `CODE_ORDER_INVALID` "코드 순서가 맞지 않습니다. 다시 읽어 주세요."
 8. **추가 내용**은 세 칸이고 칸마다 1,000자까지다. 칸의 이름은 저장하지 않는다(3.59). 화면에는 늘 "추가 내용 1 · 2 · 3"으로 보이고, 목록에는 값이 있는 칸만 보인다. 빈 글은 NULL로 저장한다.
 9. 프로그램이 읽는 값(예: 확장자)을 추가 내용에 넣는 그룹은 형식 검사가 필요하다. 검사는 그룹마다 개발할 때 정한다 **(임시)**.

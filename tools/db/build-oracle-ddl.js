@@ -21,6 +21,14 @@ const CAUSES = ['FIRST', 'APPLICANT_INFO_CHANGED', 'ATTACHMENT_CHANGED', 'MANUAL
 // AI 리포트 · 메일 같은 자동 작업의 상태(문서 3.49의 4번)
 const JOB_STATES = ['PENDING', 'RUNNING', 'RETRY', 'SUCCEEDED', 'FAILED', 'SKIPPED']
 const scheduleKey = { name: 'upload_id_foreign_key', columns: ['upload_id'], references: 'new_grad_schedule_upload(id)' }
+// 삭제 유무 · 삭제일: 신입 화면의 "신규 채용"(2026-12-03). 줄을 지우지 않고 삭제 유무 Y · 삭제일 'YYYYMMDD' 를 적는다(신입 기본사항 · 신입 면접 일정 표 셋)
+const deletedMark = [
+  { name: 'is_deleted_check', check: "is_deleted IN ('Y', 'N')" },
+  { name: 'deleted_date_check', check: "(is_deleted = 'N' AND deleted_date IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$'))" },
+]
+// 지워지지 않은 줄끼리만 겹치지 않게 하는 함수 유니크 인덱스(지워진 줄은 같은 키로 여럿 남는다)
+const liveUnique = (table, name, columns) =>
+  `CREATE UNIQUE INDEX ${table}_${name} ON ${table} (${columns.map((c) => `CASE WHEN is_deleted = 'N' THEN ${c} END`).join(', ')});`
 // id 가 없는 원본 표의 기본 키(지원자 번호 + 순번)
 const sequenceKey = ['applicant_number', 'sequence_number']
 
@@ -46,16 +54,19 @@ const CONSTRAINTS = {
     indexes: [{ name: 'employee_number_index', columns: ['employee_number'] }, { name: 'department_code_index', columns: ['department_code'] }],
   },
   new_grad_applicant_upload: {
-    check: [
-      { name: 'information_kind_check', check: `information_kind IN (${list(NEW_GRAD_KINDS)})` },
-      { name: 'applicant_type_scope_check', check: `applicant_type_scope IS NULL OR applicant_type_scope IN (${list(['OPEN', 'INTERN', 'SCHOLARSHIP'])})` },
-    ],
+    // 올린 범위의 유형(applicant_type_scope)은 2026-12-03에 뺐다: 범위를 고르지 않고 파일의 유형 값으로 바꿀 줄을 정한다
+    check: [{ name: 'information_kind_check', check: `information_kind IN (${list(NEW_GRAD_KINDS)})` }],
     indexes: [{ name: 'information_kind_index', columns: ['information_kind', 'created_at'] }],
   },
   new_grad_applicant: {
     primaryKey: ['applicant_number'],
-    check: [{ name: 'applicant_type_check', check: `applicant_type IN (${list(['OPEN', 'INTERN', 'SCHOLARSHIP'])})` }],
+    // is_deleted · deleted_date: 신입 화면의 "신규 채용"(2026-12-03). 줄을 지우지 않고 삭제 유무 Y · 삭제일 'YYYYMMDD' 를 적는다
+    check: [
+      { name: 'applicant_type_check', check: `applicant_type IN (${list(['OPEN', 'INTERN', 'SCHOLARSHIP'])})` },
+      ...deletedMark,
+    ],
     foreignKeys: [uploadKey],
+    indexes: [{ name: 'is_deleted_index', columns: ['is_deleted'] }],
   },
   new_grad_applicant_education: {
     primaryKey: sequenceKey,
@@ -240,11 +251,15 @@ const CONSTRAINTS = {
       { name: 'needs_regeneration_cause_check', check: `needs_regeneration_cause IS NULL OR needs_regeneration_cause IN (${list(CAUSES)})` },
       yesNo('is_current'), yesNo('needs_regeneration'),
       { name: 'needs_regeneration_default_check', check: "needs_regeneration = 'N' OR (creator_kind = 'DEFAULT' AND needs_regeneration_cause IS NOT NULL)" },
+      // 고른 질문만 다시 만들기(2026-12-03): 범위와 바탕 묶음
+      { name: 'regeneration_scope_check', check: `regeneration_scope IN (${list(['ALL', 'SELECTED'])})` },
+      { name: 'base_question_set_check', check: "(regeneration_scope = 'ALL' AND base_question_set_id IS NULL) OR (regeneration_scope = 'SELECTED' AND base_question_set_id IS NOT NULL)" },
     ],
     foreignKeys: [
       { name: 'interview_id_foreign_key', columns: ['interview_id'], references: 'interview(id)' },
       { name: 'persona_id_foreign_key', columns: ['persona_id'], references: 'persona(id)' },
       { name: 'pre_interview_report_id_foreign_key', columns: ['pre_interview_report_id'], references: 'pre_interview_report(id)' },
+      { name: 'base_question_set_id_foreign_key', columns: ['base_question_set_id'], references: 'interview_question_set(id)' },
     ],
     indexes: [{ name: 'interview_id_index', columns: ['interview_id'] }],
     // 지금 쓰는 묶음은 면접 × 만든 쪽(기본 / 그 면접위원)마다 하나
@@ -256,6 +271,7 @@ const CONSTRAINTS = {
       { name: 'interview_question_set_id_foreign_key', columns: ['interview_question_set_id'], references: 'interview_question_set(id)' },
       { name: 'parent_question_id_foreign_key', columns: ['parent_question_id'], references: 'interview_question(id)' },
       { name: 'question_type_id_foreign_key', columns: ['question_type_id'], references: 'question_type(id)' },
+      { name: 'copied_from_question_id_foreign_key', columns: ['copied_from_question_id'], references: 'interview_question(id)' },
     ],
     indexes: [{ name: 'interview_question_set_id_index', columns: ['interview_question_set_id'] }, { name: 'parent_question_id_index', columns: ['parent_question_id'] }],
   },
@@ -283,17 +299,34 @@ const CONSTRAINTS = {
     ],
     indexes: [{ name: 'change_kind_index', columns: ['change_kind', 'created_at'] }],
   },
-  new_grad_interviewer_group: { primaryKey: ['group_code'], foreignKeys: [scheduleKey] },
-  new_grad_applicant_schedule: {
-    primaryKey: ['applicant_number'],
-    unique: [{ name: 'group_order_unique', columns: ['group_code', 'interview_order'] }],
-    check: [{ name: 'time_slot_check', check: "time_slot IS NULL OR time_slot IN ('AM', 'PM')" }],
+  // 세 표는 신규 채용으로 지워진 줄을 남긴다(2026-12-03 "표시일로 남기자"). 새 채용이 같은 조 코드를 다시 쓰므로 기본 키는 id 이고,
+  // 조 코드 · 접수번호 · (조, 순번) · (조, 사번)은 지워지지 않은 줄끼리만 겹치지 않게 한다
+  new_grad_interviewer_group: {
+    check: [...deletedMark],
     foreignKeys: [scheduleKey],
+    indexes: [{ name: 'group_code_index', columns: ['group_code'] }],
+    extra: [liveUnique('new_grad_interviewer_group', 'live_group_unique', ['group_code'])],
+  },
+  new_grad_applicant_schedule: {
+    check: [{ name: 'time_slot_check', check: "time_slot IS NULL OR time_slot IN ('AM', 'PM')" }, ...deletedMark],
+    foreignKeys: [scheduleKey],
+    indexes: [
+      { name: 'applicant_number_index', columns: ['applicant_number'] },
+      { name: 'group_code_index', columns: ['group_code'] },
+    ],
+    extra: [
+      liveUnique('new_grad_applicant_schedule', 'live_applicant_unique', ['applicant_number']),
+      liveUnique('new_grad_applicant_schedule', 'live_group_order_unique', ['group_code', 'interview_order']),
+    ],
   },
   new_grad_interviewer_schedule: {
-    primaryKey: ['group_code', 'employee_number'],
+    check: [...deletedMark],
     foreignKeys: [scheduleKey],
-    indexes: [{ name: 'employee_number_index', columns: ['employee_number'] }],
+    indexes: [
+      { name: 'employee_number_index', columns: ['employee_number'] },
+      { name: 'group_code_index', columns: ['group_code'] },
+    ],
+    extra: [liveUnique('new_grad_interviewer_schedule', 'live_group_employee_unique', ['group_code', 'employee_number'])],
   },
   interview_interviewer: {
     primaryKey: ['interview_id', 'employee_number'],

@@ -34,18 +34,22 @@ export function useQuestionCheck({ list, loadList, idOf, api }) {
   }
 
   // 만드는 중 · 추출 중이 끝나면 한 번씩 알린다
-  const was = { question: false, extract: false }
+  const was = { question: false, extract: false, partial: false }
   const questionRunning = () => (summary.value?.running || 0) > 0 || !!detail.value?.interviews.some((x) => x.status === 'RUNNING')
+  const partialRunning = () => !!detail.value?.interviews.some((x) => x.partialRunning)
   const extractRunning = () => (attachmentSummary.value?.running || 0) > 0 || !!detail.value?.attachments?.some((x) => x.status === 'RUNNING')
   usePolling(async () => {
     await refresh()
     const q = questionRunning()
     const x = extractRunning()
+    const pr = partialRunning()
+    if (was.partial && !pr) ui.toast('고른 질문을 다시 만들었습니다. 고르지 않은 질문과 사전 리포트는 그대로입니다.', 'ok')
+    was.partial = pr
     if (was.question && !q) ui.toast(summary.value?.check ? `질문과 사전 리포트를 다시 만들었습니다. 확인이 필요한 지원자가 ${summary.value.check}명 남았습니다.` : '질문과 사전 리포트를 다시 만들었습니다. 모든 지원자의 질문이 정상입니다.', 'ok')
     if (was.extract && !x) ui.toast(attachmentSummary.value?.check ? `첨부파일을 다시 추출했습니다. 확인이 필요한 지원자가 ${attachmentSummary.value.check}명 남았습니다.` : '첨부파일을 다시 추출했습니다. 모든 첨부파일이 정상입니다.', 'ok')
     was.question = q
     was.extract = x
-  }, { interval: 1500, when: () => was.question || was.extract || questionRunning() || extractRunning() })
+  }, { interval: 1500, when: () => was.question || was.extract || was.partial || questionRunning() || extractRunning() || partialRunning() })
 
   // kind: 끝났을 때 "다 만들었습니다"를 알릴 것('question' | 'extract'). 접수만 하고 돌지 않는 일(예약)은 'none'.
   // rethrow: 실패를 알린 뒤 부른 쪽에도 던진다(창을 닫지 않게)
@@ -76,6 +80,12 @@ export function useQuestionCheck({ list, loadList, idOf, api }) {
       if (openId.value === id) detail.value = d
     }
   })
+  /** 팝업의 "고른 질문 다시 만들기": 보고 있는 면접 종류에서 고른 질문 · 예상 꼬리 질문만 */
+  const regeneratePicked = ({ interviewType, questionIds }) => run(async () => {
+    const id = openId.value
+    const d = await api.regenerate(id, interviewType, questionIds)
+    if (openId.value === id) detail.value = d
+  }, 'partial')
   /** 제목 줄의 "질문 n명 다시 만들기"(확인이 필요한 지원자 모두) */
   // startAt("HH:mm". 신입만): 주면 지금 만들지 않고 그 시각으로 예약한다. 실패하면 던진다(창이 닫히지 않게)
   const regenerateCheck = (startAt) => run(async () => {
@@ -121,5 +131,5 @@ export function useQuestionCheck({ list, loadList, idOf, api }) {
     if (next) open(next)
   }
 
-  return { summary, attachmentSummary, onlyCheck, busy, openId, detail, openIndex, open, close, prev: () => step(-1), next: () => step(1), regenerateRow, regenerateOne, regenerateCheck, reextractOne, reextractCheck }
+  return { summary, attachmentSummary, onlyCheck, busy, openId, detail, openIndex, open, close, prev: () => step(-1), next: () => step(1), regenerateRow, regenerateOne, regeneratePicked, regenerateCheck, reextractOne, reextractCheck }
 }

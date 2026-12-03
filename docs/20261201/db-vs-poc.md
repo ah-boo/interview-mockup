@@ -45,7 +45,7 @@
 | 14 | 쉼표로 이은 목록 | `JOB_CODES`, `BLINDED_FIELDS`, `EXCLUDED_FIELDS`, `FIELD_KEYS`, `REASONS` | `regeneration_reasons`, `referenced_information` 둘만 |
 | 15 | 블라인드 칸 | 받은 뒤 버리고, 버린 칸 이름을 `BLINDED_FIELDS` 에 적는다 | 처음부터 읽지 않는다. 버린 칸 이름도 적지 않는다(정해진 칸이라서) |
 | 16 | 채용 시즌 | `IV_RECRUITMENT` 가 있고 지원자 · 면접이 `RECRUITMENT_ID` 를 가진다 | **나누지 않는다**(신입은 한 묶음) |
-| 17 | 지우기 | 규칙 없음 | 지난 것을 남기기로 정한 곳(사전 리포트 · 질문 묶음)만 남기고 나머지는 실제로 지운다. 권한은 만료되면 지운다(2026-12-02) |
+| 17 | 지우기 | 규칙 없음 | 지난 것을 남기기로 정한 곳(사전 리포트 · 질문 묶음)만 남기고 나머지는 실제로 지운다. 권한은 만료되면 지운다(2026-12-02). 신입 기본사항과 신입 면접 일정 표 셋은 "신규 채용" 때 줄을 지우지 않고 삭제 유무 · 삭제일을 적는다(2026-12-03) |
 | 18 | 제약 이름 | `UK_IV_...`, `IX_IV_...`(30자 맞춤 약어) | `표_칸_unique`, `표_칸_index`(약어 없음. 19c는 128자) |
 | 19 | 스키마를 만드는 법 | 엔티티 → Hibernate가 `schema.sql` 생성, 앱은 `ddl-auto=validate` | 설계 문서 → `build-oracle-ddl.js` 가 스크립트 생성. **개발팀 엔티티를 이 스크립트에 맞춰 고쳐야 `validate` 가 통과한다** |
 | 20 | 시간대 | 업무 시간대(Asia/Seoul)의 값을 시간대 없이 저장(`database.md` 에 적힘) | 같은 방식으로 쓸 것이나 아직 설계 문서에 적지 않았다 |
@@ -128,7 +128,7 @@ PoC에 근거가 전혀 없는 표는 `pre_interview_report_attachment`(사전 �
 | 파일 내용을 JSON 한 칸에 통째로 | 받은 DB 구조(`docs/schema-newgrad-applicant.sql`)대로 칸마다 |
 | `EDITED_AT/BY`, `EDIT_COUNT`(화면에서 고친 기록) | 없음(원본은 화면에서 고치지 않는다) |
 | `KEPT_COUNT` | `kept_applicant_count` |
-| 올린 범위 없음 | `applicant_type_scope`(유형을 골라 올리면 그 유형만 바꾼다) |
+| 올린 범위 없음 | 올린 범위 칸 없음(2026-12-03에 `applicant_type_scope` 를 뺌. 파일의 유형 값을 읽어 파일에 든 유형의 줄만 바꾼다) |
 | 줄마다 출처 없음 | 줄마다 `upload_id`(어느 올리기에서 왔나) |
 
 **경력** `IV_EX_TABLE`(표 종류마다 한 줄, `ROWS_JSON`) → 경력 원본 6표
@@ -238,8 +238,8 @@ PoC에 근거가 전혀 없는 표는 `pre_interview_report_attachment`(사전 �
 
 | PoC | 새 설계 |
 |---|---|
-| 조 코드 · 면접일(`DATE`)만 | 기본 키 조 코드, `interview_at`(TIMESTAMP), `version`(함께 고치기 막기), 마지막으로 바꾼 올리기 |
-| 지원자 · 면접위원의 조 배정은 `IV_NG_FILE` 의 일정 파일 JSON 안(`SCHEDULE_APPLICANT` · `SCHEDULE_INTERVIEWER`) | `new_grad_applicant_schedule`(지원자 → 조 · 순번 · 오전/오후), `new_grad_interviewer_schedule`(조 → 사번 · 녹스아이디) |
+| 조 코드 · 면접일(`DATE`)만 | 기본 키 `id`, 조 코드(지워지지 않은 조끼리 겹치지 않는다), `interview_at`(TIMESTAMP), `version`(함께 고치기 막기), 마지막으로 바꾼 올리기, 삭제 유무 · 삭제일(신규 채용. 2026-12-03) |
+| 지원자 · 면접위원의 조 배정은 `IV_NG_FILE` 의 일정 파일 JSON 안(`SCHEDULE_APPLICANT` · `SCHEDULE_INTERVIEWER`) | `new_grad_applicant_schedule`(지원자 → 조 · 순번 · 오전/오후), `new_grad_interviewer_schedule`(조 → 사번 · 녹스아이디). 둘 다 기본 키 `id`, 삭제 유무 · 삭제일을 가진다 |
 | 올린 기록 없음 | `new_grad_schedule_upload`(파일 올리기 · 조 고치기마다 한 줄) |
 
 `IV_EX_INTERVIEW` → `experienced_interview_schedule` + `experienced_interview_schedule_interviewer`

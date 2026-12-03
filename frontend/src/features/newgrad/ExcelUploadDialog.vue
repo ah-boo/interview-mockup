@@ -5,7 +5,7 @@
 //  - 한 정보에 파일은 하나다. 요청 한 번에 파일 하나씩, kinds 의 순서대로 올린다. 한 파일이 실패해도 나머지는 계속 올린다.
 //  - 이미 올린 정보의 파일을 다시 올리면 그 정보 전체가 바뀐다. 무엇이 바뀌는지 보여 주고 확인을 받은 뒤에만 올린다(kinds 의 existing).
 //  - 실제 서비스에서는 서버가 엑셀의 첫 행(열 이름)을 읽어 어느 정보인지 확인한다. 목업은 파일 내용을 읽지 않는다.
-//  - 올릴 범위(scopes. 지원자 파일과 일정 파일이 쓴다): 전체 또는 유형 하나. 유형 하나를 고르면 그 유형의 줄만 바뀌고 다른 유형의 줄은 그대로다. 고른 범위는 함께 올리는 모든 파일에 적용한다.
+//  - 올릴 범위(scopes. 일정 파일만 쓴다. 지원자 파일은 2026-12-03 사용자 결정으로 범위를 고르지 않는다 — byFileType: 서버가 파일의 유형 값을 읽어 파일에 든 유형의 줄만 바꾼다): 전체 또는 유형 하나. 유형 하나를 고르면 그 유형의 줄만 바뀌고 다른 유형의 줄은 그대로다. 고른 범위는 함께 올리는 모든 파일에 적용한다.
 //  - 2026-11-29 사용자 지시: 여러 유형의 줄이 이미 있는데 범위 "전체"로 다시 올리면 모든 유형의 줄이 바뀐다. 올리기 전에 어느 유형 몇 명의 줄이 바뀌는지 적어 한 번 묻는다(typeCounts 를 받은 때에만).
 // [디자인 시안 2026-11-29] 다시 올릴 때의 경고와 실패 까닭을 색 면 대신 왼쪽 세로선으로 바꿨다. 동작과 데이터는 그대로다.
 import { computed, ref, watch } from 'vue'
@@ -19,6 +19,7 @@ const props = defineProps({
   kinds: { type: Array, required: true }, // [{ key, name, keywords[], existing?: { fileName, rows, edits } }]. existing 은 이미 올린 파일(없으면 처음 올리는 것)
   hint: { type: String, default: '' }, // 끌어다 놓는 자리 아래의 한 줄
   notes: { type: Array, default: () => [] }, // 안내 글
+  byFileType: Boolean, // 지원자 파일: 범위를 고르지 않고, 파일의 유형 값으로 바꿀 줄이 정해진다(다시 올릴 때의 안내 글이 달라진다)
   scopes: { type: Array, default: () => [] }, // 올릴 범위 [{ value('' = 전체), label(단추 글), name(유형 이름. 전체는 '') }]. 비어 있으면 범위를 고르는 줄이 없다
   initialScope: { type: String, default: '' }, // 창을 열 때 골라져 있는 범위
   scopeRule: { type: String, default: '' }, // 유형을 골랐을 때 덧붙이는 설명. 비어 있으면 지원자 파일의 설명(유형 칸)을 쓴다
@@ -140,12 +141,12 @@ const close = () => !busy.value && emit('close')
       </div>
       <!-- (맨 위에 둔다: 파일이 많으면 아래쪽은 스크롤해야 보인다) 다시 올리는 정보: 무엇이 바뀌는지 보여 주고 확인을 받는다 -->
       <div v-if="replacing.length" class="space-y-2 border-l-2 border-warn pl-3.5 text-[0.9rem] text-warn" role="alert">
-        <p class="flex items-start gap-2 font-semibold"><TriangleAlert :size="16" class="mt-0.5 shrink-0" /><span v-if="scopeName">이미 올린 정보 {{ replacing.length }}개에서 {{ scopeName }} 지원자의 줄이 새 파일의 내용으로 바뀝니다. 새 파일에 없는 {{ scopeName }} 지원자의 줄은 없어집니다. {{ otherNames }}의 줄은 그대로입니다.</span><span v-else>이미 올린 정보 {{ replacing.length }}개가 새 파일의 내용으로 통째로 바뀝니다. 새 파일에 없는 줄은 없어집니다.</span></p>
+        <p class="flex items-start gap-2 font-semibold"><TriangleAlert :size="16" class="mt-0.5 shrink-0" /><span v-if="scopeName">이미 올린 정보 {{ replacing.length }}개에서 {{ scopeName }} 지원자의 줄이 새 파일의 내용으로 바뀝니다. 새 파일에 없는 {{ scopeName }} 지원자의 줄은 없어집니다. {{ otherNames }}의 줄은 그대로입니다.</span><span v-else-if="byFileType">이미 올린 정보 {{ replacing.length }}개에서, 새 파일에 든 유형(공채 · 인턴 · 장학생)의 지원자 줄이 새 파일의 내용으로 바뀝니다. 그 유형인데 새 파일에 없는 지원자의 줄은 없어집니다. 새 파일에 없는 유형의 줄은 그대로입니다.</span><span v-else>이미 올린 정보 {{ replacing.length }}개가 새 파일의 내용으로 통째로 바뀝니다. 새 파일에 없는 줄은 없어집니다.</span></p>
         <ul class="space-y-0.5 pl-6 text-sub">
-          <li v-for="k in replacing" :key="k.key" class="tabular-nums">· <b>{{ k.name }}</b>: 지금 <template v-if="scopeName">모든 유형을 합쳐 </template>{{ k.existing.rows }}행({{ k.existing.fileName }})<template v-if="k.existing.edits"> · <b>화면에서 고친 {{ k.existing.edits }}번이 사라집니다</b></template></li>
+          <li v-for="k in replacing" :key="k.key" class="tabular-nums">· <b>{{ k.name }}</b>: 지금 <template v-if="scopeName || byFileType">모든 유형을 합쳐 </template>{{ k.existing.rows }}행({{ k.existing.fileName }})<template v-if="k.existing.edits"> · <b>화면에서 고친 {{ k.existing.edits }}번이 사라집니다</b></template></li>
         </ul>
         <label class="flex cursor-pointer items-center gap-2 pl-6 font-semibold text-ink">
-          <input v-model="agreed" type="checkbox" class="h-4 w-4 accent-[rgb(var(--brand))]" />{{ scopeName ? `새 파일이 ${scopeName} 지원자 모두를 담고 있는 것을 확인했습니다` : '새 파일이 전체 내용을 담고 있는 것을 확인했습니다' }}
+          <input v-model="agreed" type="checkbox" class="h-4 w-4 accent-[rgb(var(--brand))]" />{{ scopeName ? `새 파일이 ${scopeName} 지원자 모두를 담고 있는 것을 확인했습니다` : byFileType ? '새 파일이 그 유형의 지원자 모두를 담고 있는 것을 확인했습니다' : '새 파일이 전체 내용을 담고 있는 것을 확인했습니다' }}
         </label>
       </div>
       <label
@@ -206,7 +207,7 @@ const close = () => !busy.value && emit('close')
             <span v-else-if="j.state === 'DONE'" class="shrink-0 text-[0.84rem] tabular-nums text-sub" :title="j.kept ? '면접일이 지난 지원자의 정보는 바꾸지 않습니다' : ''"><template v-if="j.keptOther"><b class="text-ok">{{ Math.max(0, j.rows - j.keptOther) }}</b>행 바꿈 · 전체 {{ j.rows }}행</template><template v-else><b class="text-ok">{{ j.rows }}</b>행 올림</template><template v-if="j.kept"> · 면접일이 지난 {{ j.kept }}명은 그대로 둠</template></span>
             <span v-else class="shrink-0 text-[0.84rem] font-semibold text-bad">올리지 못함</span>
           </div>
-          <p v-if="j.state === 'DONE' && j.keptOther" class="border-t border-line px-3 py-1.5 text-[0.86rem] tabular-nums text-sub">다른 유형의 {{ j.keptOther }}줄은 그대로 두었습니다.</p>
+          <p v-if="j.state === 'DONE' && j.keptOther" class="border-t border-line px-3 py-1.5 text-[0.86rem] tabular-nums text-sub">{{ byFileType ? '파일에 없는 유형' : '다른 유형' }}의 {{ j.keptOther }}줄은 그대로 두었습니다.</p>
           <p v-if="j.state === 'FAILED'" class="border-l-2 border-t border-l-bad border-t-line px-3 py-2 text-[0.88rem] text-bad">{{ j.error }}</p>
         </li>
       </ul>

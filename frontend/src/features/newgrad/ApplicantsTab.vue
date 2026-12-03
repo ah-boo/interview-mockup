@@ -7,9 +7,13 @@
 // 2026-11-29 사용자 지시: (1) 목록을 읽지 못했으면 "등록된 지원자가 없습니다" 대신 읽지 못했다는 것과 "다시 읽기"를 보여 주고, 그동안 "지원자 파일 올리기"를 잠근다.
 //   (2) 1366 화면에서는 오른쪽 카드가 목록 아래로 내려가 파일 경고(아직 올리지 않은 파일, 기본사항 없음, 기본사항에 없는 접수번호)가 첫 화면에 없었다. 그 경고를 목록 위에도 적는다.
 //   (3) 파일 올리기 창에 유형별 지원자 수를 넘긴다(범위 "전체"로 다시 올리기 전에 묻는 데 쓴다. type-counts.js).
+// 2026-12-03 사용자 지시: 목록의 검색 줄을 "유형 셀렉트 박스 - 지원부문 셀렉트 박스 - 지원자명 입력 - 확인 필요만" 순서로 바꿨다. 유형은 탭이었고, 지원부문으로 거르는 것은 새로 생겼다.
+//   지원부문의 고를 값은 서버가 목록 응답에 함께 준다(applyDivisions. 지원자 전체에서 모은 값).
+// 2026-12-03 사용자 지시: 파일 올리기 창에서 "올릴 범위"를 뺐다. 올리는 파일에 유형 값이 있어, 서버가 그 값을 읽어 파일에 든 유형의 줄만 바꾼다(위 (3)의 유형별 지원자 수도 더는 넘기지 않는다).
+// 2026-12-03 사용자 지시: "신규 채용" 단추를 더했다. 지원자가 있을 때만 보이고, 누르면 안내 창(NewRecruitmentDialog.vue)을 띄운 뒤 지금 있는 지원자를 모두 지운다(실제로는 삭제 유무 Y · 삭제일을 적는다). 면접 일정(조 · 면접위원)도 함께 모두 지운다.
 // 질문 확인 부분은 기존 목업의 "질문 생성" 탭(생성 결과, 확인 필요, 줄의 다시 만들기, 확인 필요 n명 다시 만들기)과 "면접자 팝업"의 질문 탭을 본보기로 썼다. 경력 탭과 같은 부품을 쓴다.
 import { computed, onMounted, ref, watch } from 'vue'
-import { ChevronRight, CircleCheckBig, CircleOff, Download, Lock, RefreshCw, TriangleAlert, Upload, Users } from 'lucide-vue-next'
+import { ChevronRight, CircleCheckBig, CircleOff, Download, ListRestart, Lock, RefreshCw, TriangleAlert, Upload, Users } from 'lucide-vue-next'
 import NewGradHead from './NewGradHead.vue'
 import ExcelUploadDialog from './ExcelUploadDialog.vue'
 import QuestionExportDialog from './QuestionExportDialog.vue'
@@ -17,13 +21,12 @@ import CardHead from '@/components/CardHead.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import LoadFailed from '@/components/LoadFailed.vue'
 import SearchBox from '@/components/SearchBox.vue'
-import FilterTabs from '@/components/FilterTabs.vue'
 import Pager from '@/components/Pager.vue'
 import QuestionResultBadges from '@/components/QuestionResultBadges.vue'
 import QuestionStatusCard from '@/components/QuestionStatusCard.vue'
 import ApplicantQuestionDialog from '@/components/ApplicantQuestionDialog.vue'
 import RegenerateAllDialog from './RegenerateAllDialog.vue'
-import { applicantTypeCounts } from './type-counts.js'
+import NewRecruitmentDialog from './NewRecruitmentDialog.vue'
 import { newGradApi, systemApi } from '@/api/index.js'
 import { useQuestionCheck } from '@/lib/question-check.js'
 import { useUi } from '@/stores/ui.js'
@@ -37,16 +40,11 @@ const loaded = ref(false)
 const failed = ref(false) // 파일 목록이나 지원자 목록을 읽지 못했다
 const q = ref('')
 const type = ref('')
+const division = ref('') // 지원부문(기본사항의 apply_division). '' 이면 전체
 const page = ref(0)
 const SIZE = 50
 const dialog = ref(false)
-// 파일 올리기 창을 열 때 유형별 지원자 수를 센다(범위 "전체"로 다시 올리기 전에 묻는 데 쓴다)
-const typeCounts = ref([])
-function openUpload() {
-  typeCounts.value = []
-  dialog.value = true
-  applicantTypeCounts().then((x) => (typeCounts.value = x))
-}
+const openUpload = () => (dialog.value = true)
 // "질문 n명 다시 만들기": 지금 바로 / 시각을 정해 고르는 창과, 예약해 둔 것(2026-11-29 사용자 지시)
 const regenOpen = ref(false)
 const plan = ref(null) // { startAt, requestedAt, requestedBy }. 예약이 없으면 startAt 이 null
@@ -77,7 +75,7 @@ async function loadFiles() {
   files.value = await newGradApi.applicantFiles()
 }
 // ---- 면접 질문: 제대로 만들어졌는지 보고, 필요한 지원자만 다시 만든다(lib/question-check.js) ----
-const { summary, onlyCheck, busy, openId, detail, openIndex, open, close, prev, next, regenerateRow, regenerateOne, regenerateCheck } = useQuestionCheck({
+const { summary, onlyCheck, busy, openId, detail, openIndex, open, close, prev, next, regenerateRow, regenerateOne, regeneratePicked, regenerateCheck } = useQuestionCheck({
   list, loadList, idOf: (a) => a.applicantNo,
   api: { detail: newGradApi.applicant, regenerate: newGradApi.regenerateQuestions, regenerateCheck: newGradApi.regenerateCheckQuestions },
 })
@@ -85,7 +83,7 @@ const { summary, onlyCheck, busy, openId, detail, openIndex, open, close, prev, 
 let listSeq = 0
 async function loadList() {
   const my = ++listSeq
-  const r = await newGradApi.applicants({ q: q.value.trim(), applicantType: type.value, questionState: onlyCheck.value ? 'CHECK' : '', page: page.value, size: SIZE })
+  const r = await newGradApi.applicants({ q: q.value.trim(), applicantType: type.value, applyDivision: division.value, questionState: onlyCheck.value ? 'CHECK' : '', page: page.value, size: SIZE })
   if (my === listSeq) list.value = r
 }
 async function reload() {
@@ -118,11 +116,51 @@ async function loadNight() {
     nightFailed.value = true
   }
 }
+// ---- 신규 채용(2026-12-03 사용자 지시): 지금 있는 지원자를 모두 지우고 새 채용의 지원자를 받는다 ----
+// 단추를 누르면 서버가 센 것(유형별 인원, 면접이 남은 지원자)을 읽어 안내 창을 띄운다. 읽는 동안 단추를 잠근다
+const recruit = ref(null) // 안내 창에 보일 것. null 이면 창이 닫혀 있다
+const recruitReading = ref(false)
+async function openRecruit() {
+  if (recruitReading.value) return
+  recruitReading.value = true
+  try {
+    const r = await newGradApi.newRecruitmentInfo()
+    // 그 사이 다른 관리자가 먼저 지웠으면 창을 띄우지 않고 화면만 새로 읽는다
+    if (r.applicants) recruit.value = r
+    else reload()
+  } catch (e) {
+    ui.fail(e)
+  } finally {
+    recruitReading.value = false
+  }
+}
+async function startRecruit() {
+  try {
+    const r = await newGradApi.startNewRecruitment()
+    recruit.value = null
+    // 거르던 것을 풀고 처음부터 다시 읽는다
+    q.value = ''
+    type.value = ''
+    division.value = ''
+    onlyCheck.value = false
+    page.value = 0
+    await Promise.all([reload(), loadPlan()])
+    ui.toast(r.groups ? `지원자 ${r.deleted}명의 정보와 면접 일정을 지웠습니다. 새 채용의 지원자 파일을 올려 주세요.` : `지원자 ${r.deleted}명의 정보를 지웠습니다. 새 채용의 지원자 파일을 올려 주세요.`, 'ok')
+  } catch (e) {
+    ui.fail(e)
+    throw e
+  }
+}
 onMounted(reload)
 onMounted(loadPlan)
 onMounted(loadNight)
-// 검색 · 유형 · "확인 필요만"을 바꾸면 첫 쪽부터 다시 읽는다
-watch([q, type, () => onlyCheck.value], () => {
+// 지원부문의 고를 값: 서버가 지원자 전체에서 모아 준다. 파일을 다시 올려 고른 지원부문이 없어지면 "전체"로 되돌린다
+const divisions = computed(() => list.value.applyDivisions || [])
+watch(divisions, (d) => {
+  if (division.value && !d.includes(division.value)) division.value = ''
+})
+// 유형 · 지원부문 · 검색 · "확인 필요만"을 바꾸면 첫 쪽부터 다시 읽는다
+watch([q, type, division, () => onlyCheck.value], () => {
   page.value = 0
   readList()
 })
@@ -144,9 +182,8 @@ const fileWarnings = computed(() => [
   ...(!baseMissing.value && files.value?.orphanRows ? [`기본사항에 없는 접수번호의 줄이 ${files.value.orphanRows}개 있습니다. 그 줄은 어느 지원자에게도 붙지 않습니다.`] : []),
 ])
 
-// 올릴 범위: 전체(그 정보의 줄 전체가 바뀐다) 또는 유형 하나(그 유형의 줄만 바뀐다). 창을 열 때 보고 있던 유형 탭이 미리 골라진다
-const SCOPES = TYPE_TABS.map((t) => ({ value: t.value, name: t.value ? t.label : '', label: t.value ? `${t.label}만` : '전체' }))
-const upload = (table, file, applicantType) => newGradApi.uploadApplicantFile(table, file, applicantType)
+// 올릴 범위는 고르지 않는다(2026-12-03 사용자 결정). 파일의 유형 값으로 바꿀 줄이 정해진다
+const upload = (table, file) => newGradApi.uploadApplicantFile(table, file)
 function uploaded({ ok = 1, failed = 0 } = {}) {
   reload()
   if (failed) ui.toast(`지원자 파일 ${ok}개를 올렸고 ${failed}개는 올리지 못했습니다. 팝업에서 다시 올릴 수 있습니다. 목록을 새로 읽었습니다.`)
@@ -180,6 +217,7 @@ const infoSummary = (a) => {
         <div class="flex flex-wrap items-center justify-end gap-2">
         <button v-if="summary?.check" type="button" class="btn" :disabled="busy" title="질문이 정상적으로 만들어지지 않은 지원자 모두의 질문을 다시 만듭니다. 지금 바로 만들지, 시각을 정할지 고릅니다" @click="regenOpen = true"><RefreshCw :size="16" />질문 {{ summary.check }}명 다시 만들기</button>
         <button v-if="total" type="button" class="btn" :disabled="!okSets" :title="okSets ? '정상적으로 만들어진 면접 질문을 엑셀 파일로 받습니다' : '정상적으로 만들어진 질문이 없습니다'" @click="exportOpen = true"><Download :size="16" />질문 엑셀 내려받기</button>
+        <button v-if="total" type="button" class="btn" :disabled="recruitReading || failed" title="지금 있는 지원자의 정보를 모두 지우고 새 채용의 지원자를 받습니다" @click="openRecruit"><ListRestart :size="16" />신규 채용</button>
         <button class="btn" :class="{ 'btn-primary': loaded && !failed && !total }" :disabled="!files || failed" @click="openUpload"><Upload :size="16" />지원자 파일 올리기</button>
         </div>
       </template>
@@ -215,8 +253,14 @@ const infoSummary = (a) => {
     <div class="grid items-start gap-4 min-[1400px]:grid-cols-[minmax(0,1fr)_380px]">
       <section class="card min-w-0">
         <div class="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
-          <SearchBox v-model="q" placeholder="지원자 이름 또는 접수번호" />
-          <FilterTabs v-model="type" :options="TYPE_TABS" label="유형" />
+          <select v-model="type" class="input h-9 w-[124px] shrink-0" aria-label="유형">
+            <option v-for="t in TYPE_TABS" :key="t.value || 'all'" :value="t.value">{{ t.value ? t.label : '유형 전체' }}</option>
+          </select>
+          <select v-model="division" class="input h-9 w-[176px] shrink-0" aria-label="지원부문">
+            <option value="">지원부문 전체</option>
+            <option v-for="d in divisions" :key="d" :value="d">{{ d }}</option>
+          </select>
+          <SearchBox v-model="q" placeholder="지원자명 또는 접수번호" />
           <button type="button" class="btn btn-sm" :aria-pressed="onlyCheck" :class="onlyCheck ? 'border-ink bg-sunken' : ''" :disabled="!summary?.check && !onlyCheck" title="질문이 정상적으로 만들어지지 않은 지원자만 봅니다" @click="onlyCheck = !onlyCheck">확인 필요만<span v-if="summary?.check" class="tabular-nums">{{ summary.check }}</span></button>
           <span v-if="!failed" class="ml-auto pr-1 text-[0.88rem] tabular-nums text-faint">{{ list.total }}명</span>
         </div>
@@ -274,10 +318,10 @@ const infoSummary = (a) => {
           <Pager v-model:page="page" :size="SIZE" :total="list.total" unit="명" />
         </template>
         <template v-else-if="loaded">
-          <EmptyState v-if="total && onlyCheck && !q && !type" title="확인이 필요한 지원자가 없습니다" hint="모든 지원자의 질문이 정상적으로 만들어졌습니다.">
+          <EmptyState v-if="total && onlyCheck && !q && !type && !division" title="확인이 필요한 지원자가 없습니다" hint="모든 지원자의 질문이 정상적으로 만들어졌습니다.">
             <template #icon><CircleCheckBig :size="22" /></template>
           </EmptyState>
-          <EmptyState v-else-if="total" title="찾는 지원자가 없습니다" hint="이름이나 접수번호, 유형을 다시 확인해 주세요.">
+          <EmptyState v-else-if="total" title="찾는 지원자가 없습니다" hint="유형과 지원부문, 지원자명을 다시 확인해 주세요.">
             <template #icon><Users :size="22" /></template>
           </EmptyState>
           <EmptyState v-else title="등록된 지원자가 없습니다" :hint="baseMissing ? '기본사항 파일을 올려야 지원자가 목록에 나옵니다.' : '지원자 파일 올리기를 눌러 엑셀 파일 8개를 올려 주세요.'">
@@ -308,7 +352,7 @@ const infoSummary = (a) => {
           </ul>
           <p v-if="baseMissing" class="flex items-start gap-2 text-[0.84rem] leading-snug text-warn"><TriangleAlert :size="15" class="mt-0.5 shrink-0" />기본사항 파일이 없어 지원자가 목록에 나오지 않습니다. 기본사항을 올려 주세요.</p>
           <p v-else-if="files.orphanRows" class="flex items-start gap-2 text-[0.84rem] leading-snug text-warn"><TriangleAlert :size="15" class="mt-0.5 shrink-0" />기본사항에 없는 접수번호의 줄이 {{ files.orphanRows }}개 있습니다. 그 줄은 어느 지원자에게도 붙지 않습니다.</p>
-          <p class="text-[0.78rem] leading-snug text-faint">같은 정보의 파일을 다시 올리면 그 정보 전체가 새 파일의 내용으로 바뀝니다. 올릴 때 유형 하나만 고르면 그 유형의 줄만 바뀝니다. 다른 정보는 그대로입니다.</p>
+          <p class="text-[0.78rem] leading-snug text-faint">같은 정보의 파일을 다시 올리면 파일에 든 유형(공채 · 인턴 · 장학생)의 지원자 줄이 새 파일의 내용으로 바뀝니다. 파일에 없는 유형의 줄과 다른 정보는 그대로입니다.</p>
         </div>
       </section>
       </div>
@@ -319,16 +363,15 @@ const infoSummary = (a) => {
       title="지원자 파일 올리기"
       :kinds="kinds"
       hint="파일 8개를 한 번에 고를 수 있습니다 · 파일 하나가 정보 하나 · 첫 행은 열 이름"
-      :notes="['모든 파일은 접수번호로 이어집니다. 기본사항에 있는 지원자가 목록에 나옵니다.', '여덟 개를 한 번에 올리지 않아도 됩니다. 빠진 정보는 나중에 그 파일만 올리면 됩니다.']"
-      :scopes="SCOPES"
-      :initial-scope="type"
-      :type-counts="typeCounts"
+      :notes="['모든 파일은 접수번호로 이어집니다. 기본사항에 있는 지원자가 목록에 나옵니다.', '파일의 유형 값(공채 · 인턴 · 장학생)을 읽어 그 유형 지원자의 줄만 바꿉니다. 파일에 없는 유형의 줄은 그대로 둡니다.', '여덟 개를 한 번에 올리지 않아도 됩니다. 빠진 정보는 나중에 그 파일만 올리면 됩니다.']"
+      by-file-type
       :upload="upload"
       @uploaded="uploaded"
       @close="dialog = false"
     />
 
     <QuestionExportDialog v-if="exportOpen" @close="exportOpen = false" />
+    <NewRecruitmentDialog v-if="recruit" :info="recruit" :submit="startRecruit" @close="recruit = null" />
     <RegenerateAllDialog v-if="regenOpen" :count="summary?.check || 0" :submit="regenerateAll" @close="regenOpen = false" />
 
     <ApplicantQuestionDialog
@@ -343,6 +386,7 @@ const infoSummary = (a) => {
       @prev="prev"
       @next="next"
       @regenerate="regenerateOne"
+      @regenerate-picked="regeneratePicked"
       @close="close"
     />
   </div>

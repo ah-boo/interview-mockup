@@ -11,7 +11,7 @@
 //   - 코드를 더할 때 이름과 코드 값을 적는다(2026-12-03 사용자 결정 "코드도 직접 입력할 수 있도록". 그 전에는 서버가 "그룹 코드_번호"로 붙였다). 코드 값은 더한 뒤에 바꾸지 않는다.
 //   - 단추의 자리(2026-12-03 사용자 지시): "그룹 추가"는 제목 줄 오른쪽, "코드 추가"는 고른 그룹의 이름이 보이는 카드 머리 오른쪽.
 //   - 코드는 지우지 않고 사용을 끈다. 이미 저장된 값의 이름이 계속 보여야 하기 때문이다.
-//   - 배지의 색은 화면에서 고치지 않고 보기만 한다(색은 뜻이 있어 화면마다 같아야 한다).
+//   - 배지의 색은 이 화면에 보이지 않고 고치지도 않는다(색은 뜻이 있어 화면마다 같아야 한다). 색을 보여 주던 "화면 모양" 열은 2026-12-03 사용자 지시로 뺐다. 값(tone)은 데이터에 남아 있다.
 // API는 명세에 없는 제안이다(api/index.js 의 codeApi).
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -63,7 +63,6 @@ const shown = computed(() => {
 // 고른 그룹은 주소의 ?group= 에 남긴다(없으면 보이는 첫 그룹)
 const sel = computed(() => groups.value.find((g) => g.groupCode === route.query.group) || shown.value[0] || null)
 const pick = (g) => router.replace({ name: 'admin', query: { tab: 'codes', group: g.groupCode } })
-const hasTone = computed(() => !!sel.value?.codes.some((c) => c.tone))
 const put = (g) => (groups.value = groups.value.map((x) => (x.groupCode === g.groupCode ? g : x)))
 // 추가 내용은 세 칸이다(코드 표의 extra_value_1 ~ 3)
 const EXTRA = [0, 1, 2]
@@ -232,8 +231,7 @@ function add() {
             <thead>
               <tr class="border-b border-line">
                 <th class="th w-[92px] whitespace-nowrap pl-4">순서</th>
-                <th class="th whitespace-nowrap" :class="hasTone ? 'w-[190px]' : 'w-[250px]'">이름</th>
-                <th v-if="hasTone" class="th w-[132px] whitespace-nowrap">화면 모양</th>
+                <th class="th w-[250px] whitespace-nowrap">이름</th>
                 <th class="th whitespace-nowrap">설명 · 추가 내용</th>
                 <th class="th w-[60px] whitespace-nowrap">사용</th>
                 <th class="th w-11" />
@@ -250,10 +248,6 @@ function add() {
                 <td class="td" :class="c.enabled ? '' : 'opacity-60'">
                   <span class="block truncate font-semibold" :title="c.name">{{ c.name }}</span>
                   <span class="block truncate text-[0.82rem] tabular-nums text-faint" :title="c.code">{{ c.code }}</span>
-                </td>
-                <td v-if="hasTone" class="td">
-                  <span v-if="c.tone" class="badge" :class="`tone-${c.tone}`">{{ c.name }}</span>
-                  <span v-else class="text-[0.88rem] text-faint">글자만</span>
                 </td>
                 <td class="td text-[0.88rem] leading-snug">
                   <span v-if="c.description" class="line-clamp-2 text-sub" :title="c.description">{{ c.description }}</span>

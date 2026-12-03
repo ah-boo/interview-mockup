@@ -111,7 +111,7 @@
 
 ### 4단계 · 신입 지원자 원본 (`newgrad`)
 
-- `NewGradFile`(`IV_NG_FILE`, JSON) → `new_grad_applicant_upload` + 8표(`new_grad_applicant` …). 일정 파일 2종은 7단계에서 옮긴다.
+- `NewGradFile`(`IV_NG_FILE`, JSON) → `new_grad_applicant_upload` + 8표(`new_grad_applicant` …). 일정 파일 2종은 7단계에서 옮긴다. 옮기는 기본사항 줄은 삭제 유무(`is_deleted`)를 `N`, 삭제일(`deleted_date`)을 NULL로 넣는다(2026-12-03에 더한 칸. `db-design.md` 3.5).
 - `ExcelNewGradFileReader` 는 줄을 JSON 대신 8표의 엔티티로 만든다. 블라인드 칸은 읽지 않는다. 순번이 없는 입력과목 · 어학및자격은 파일의 줄 순서대로 순번을 매긴다.
 - **올리기 규칙**: 한 트랜잭션에서 올린 기록 한 줄 → 바꿀 줄 지우기 → 새 줄 넣기. 면접일이 지난 지원자의 줄은 남기고, **새 파일에 있는 그 지원자의 줄은 버린다**(그러지 않으면 기본 키가 부딪힌다). 유형을 골라 올리면 그 유형만.
 - 기본사항을 올리면 3단계의 `applicant` · `interview` 를 맞춘다(빠진 지원자 · 유형이 바뀐 지원자는 설계 문서의 지우는 순서대로).
@@ -135,6 +135,7 @@
 | (없음) | `pre_interview_report_attachment` | 경력 사전 리포트를 만들 때 첨부파일마다 한 줄 |
 
 - **지금 쓰는 줄 바꾸기**: 새 줄은 `RUNNING` 으로 넣고, 다 만들면 한 트랜잭션에서 새 줄 `is_current = Y`, 앞 줄 `N`. 실패하면 앞 줄을 그대로 쓴다.
+- 옮기는 묶음은 다시 만든 범위(`regeneration_scope`)를 `ALL`, 바탕 묶음(`base_question_set_id`)과 질문의 옮겨 온 줄(`copied_from_question_id`)을 NULL로 넣는다. PoC에는 고른 질문만 다시 만들기가 없다(2026-12-03에 더한 칸. `db-design.md` 3.26의 6번).
 - `MyQuestionSet.QUESTIONS_JSON` 은 `interview_question` 줄로 푼다. 면접위원 화면은 "내 지금 묶음, 없으면 기본 묶음".
 - AI 작업 실행(`AiJobService`)은 10단계까지 그대로 쓰고, 결과만 새 표에 쓴다.
 - 영향: 질문 응답 모양은 유지한다. "만든 수 / 목표"는 `target_question_count` 로 계산한다.
@@ -149,6 +150,7 @@
 
 - 일정이 바뀌면 `interview.interview_at` 과 `interview_interviewer` 를 맞춘다. 면접일이 지났거나 면접 방을 시작한 면접은 바꾸지 않는다.
 - 조 고치기는 `version` 으로 함께 고치기를 막는다(409 `SCHEDULE_CHANGED`).
+- 신입 일정 표 셋(`new_grad_interviewer_group` · `new_grad_applicant_schedule` · `new_grad_interviewer_schedule`)은 기본 키가 번호 칸 `id` 이고 삭제 유무 · 삭제일 칸이 있다(2026-12-03. `db-design.md` 3.32 ~ 3.34). 옮기는 줄은 삭제 유무(`is_deleted`)를 `N`, 삭제일(`deleted_date`)을 NULL로 넣는다. 일정을 읽는 곳은 모두 `is_deleted = 'N'` 을 건다.
 - 일정을 떼어 낼 때는 `interview_id` NULL과 함께 `match_status` 를 `NO_APPLICANT` 로 바꾸고, 유형이 바뀐 지원자는 새 면접 줄을 만든 뒤 다시 맞춘다(점검 ①).
 
 ### 8단계 · 권한 (`user`, `auth`)

@@ -92,7 +92,8 @@ export const experiencedApi = {
   applicants: (params) => http.get('/experienced/applicants', params),
   applicant: (applicantId) => http.get(`/experienced/applicants/${applicantId}`), // 지원자 팝업: { applicant, brief, interviews[면접 종류마다 생성 결과와 질문], questionState, attachments[첨부파일마다 추출 결과와 뽑힌 글], attachmentState }
   // 그 지원자의 질문을 다시 만든다. interviewType 을 주면 그 면접 종류(정상이어도), 안 주면 확인이 필요한 면접 종류 모두. 답은 applicant 와 같은 모양
-  regenerateQuestions: (applicantId, interviewType) => http.post(`/experienced/applicants/${applicantId}/questions/regenerate`, interviewType ? { interviewType } : {}),
+  // questionIds 를 주면 고른 질문 · 예상 꼬리 질문만 다시 만든다(사전 리포트는 그대로. 2026-12-03 사용자 지시)
+  regenerateQuestions: (applicantId, interviewType, questionIds) => http.post(`/experienced/applicants/${applicantId}/questions/regenerate`, interviewType ? { interviewType, ...(questionIds?.length ? { questionIds } : {}) } : {}),
   regenerateCheckQuestions: () => http.post('/experienced/questions/regenerate-check'), // 확인이 필요한 지원자 모두 → { applicants, sets }
   // 첨부파일의 글자를 다시 추출한다. seq 를 주면 그 파일(정상이어도), 안 주면 그 지원자의 확인이 필요한 파일 모두. 답은 applicant 와 같은 모양
   reextractAttachments: (applicantId, seq) => http.post(`/experienced/applicants/${applicantId}/attachments/re-extract`, seq ? { seq } : {}),
@@ -105,18 +106,23 @@ export const experiencedApi = {
 // 신입: 지원자 파일 8개(테이블마다 하나)와 면접 일정 파일 2개(지원자 · 면접위원). API 명세에 아직 없는 제안이다(docs/dev-reference-v2.md 18절).
 export const newGradApi = {
   applicantFiles: () => http.get('/new-grad/applicant-files'),
-  // applicantType(선택. OPEN · INTERN · SCHOLARSHIP): 주면 그 유형의 줄만 바뀐다. 없으면 그 칸을 보내지 않고, 그 정보의 줄 전체가 바뀐다. 답에 applicantType · keptOtherRows(다른 유형이라 그대로 둔 앞 줄 수)
-  uploadApplicantFile: (table, file, applicantType) => http.upload('/new-grad/applicant-files', fileForm(applicantType ? { table, applicantType } : { table }, file)),
-  applicants: (params) => http.get('/new-grad/applicants', params), // { q, applicantType, questionState(CHECK 면 확인이 필요한 지원자만), page, size } → 줄마다 questions[] · questionState, 응답에 questionSummary
+  // 올릴 범위는 보내지 않는다(2026-12-03 사용자 결정). 서버가 파일의 유형 값을 읽어 파일에 든 유형의 지원자 줄만 바꾸고, 파일에 없는 유형의 줄은 그대로 둔다.
+  // 답에 applicantTypes(파일에 들어 있던 유형) · keptOtherRows(파일에 없는 유형이라 그대로 둔 앞 줄 수). 유형이 빈 줄은 400 APPLICANT_TYPE_REQUIRED, 알 수 없는 값은 400 APPLICANT_TYPE_INVALID
+  uploadApplicantFile: (table, file) => http.upload('/new-grad/applicant-files', fileForm({ table }, file)),
+  applicants: (params) => http.get('/new-grad/applicants', params), // { q, applicantType, applyDivision(지원부문. 같은 값만), questionState(CHECK 면 확인이 필요한 지원자만), page, size } → 줄마다 questions[] · questionState, 응답에 questionSummary · applyDivisions[지원부문 셀렉트 박스에 넣을 값. 지원자 전체에서 모은 것]
   applicant: (applicantNo) => http.get(`/new-grad/applicants/${applicantNo}`), // 지원자 팝업: { applicant, brief, interviews[면접 종류마다 생성 결과와 질문], questionState }
   // 그 지원자의 질문을 다시 만든다. interviewType 을 주면 그 면접 종류(정상이어도), 안 주면 확인이 필요한 면접 종류 모두. 답은 applicant 와 같은 모양
-  regenerateQuestions: (applicantNo, interviewType) => http.post(`/new-grad/applicants/${applicantNo}/questions/regenerate`, interviewType ? { interviewType } : {}),
+  // questionIds 를 주면 고른 질문 · 예상 꼬리 질문만 다시 만든다(사전 리포트는 그대로. 2026-12-03 사용자 지시)
+  regenerateQuestions: (applicantNo, interviewType, questionIds) => http.post(`/new-grad/applicants/${applicantNo}/questions/regenerate`, interviewType ? { interviewType, ...(questionIds?.length ? { questionIds } : {}) } : {}),
   regenerateCheckQuestions: (startAt) => http.post('/new-grad/questions/regenerate-check', startAt ? { startAt } : undefined), // 확인이 필요한 지원자 모두 → { applicants, sets, startAt }. startAt("HH:mm")을 주면 그 시각으로 예약한다
   regeneratePlan: () => http.get('/new-grad/questions/regenerate-plan'), // 예약한 "모두 다시 만들기" → { startAt, requestedAt, requestedBy }(없으면 모두 null)
   cancelRegeneratePlan: () => http.del('/new-grad/questions/regenerate-plan'),
   // 면접 질문 엑셀 내려받기(정상으로 만들어진 질문만, 한 줄에 질문 하나). { date(없으면 전체), interviewTypes('PERSONALITY,JOB'), followUps('Y'|'N'), countOnly('Y' 면 줄 없이 수만) }
   // → { date, days[{ date, applicants }], applicants, questions, excluded{ check, running, other }, fileName, sheetName, columns, rows, widths }. 목업은 줄을 받아 화면에서 엑셀 파일로 만든다(실제로는 서버가 파일을 준다)
   questionExport: (params) => http.get('/new-grad/questions/export', params),
+  // 신규 채용(2026-12-03): 지금 있는 신입 지원자를 모두 지우고 새 채용의 지원자를 받는다. 실제로 지우지 않고 삭제 유무(Y) · 삭제일(YYYYMMDD)을 적는다. 목록에는 삭제 유무가 N인 지원자만 나온다
+  newRecruitmentInfo: () => http.get('/new-grad/new-recruitment'), // 안내 창에 보일 것 → { applicants, byType[{ applicantType, count }], scheduled(조에 들어 있는 지원자 수), upcoming(면접일이 오늘이거나 뒤인 지원자 수), lastInterviewDate, groups(함께 지워질 조의 수), interviewers(조에 든 면접위원 수) }
+  startNewRecruitment: () => http.post('/new-grad/new-recruitment'), // → { deleted, deletedDate('YYYYMMDD'), groups(지운 조의 수) }. 면접 일정(조 · 조의 지원자 · 조의 면접위원)도 모두 지운다(일정도 실제로 지우지 않고 삭제 유무 · 삭제일을 적는다). 지울 지원자가 없으면 409 NO_APPLICANTS
   scheduleFiles: () => http.get('/new-grad/schedule-files'),
   uploadScheduleFile: (kind, file, applicantType) => http.upload('/new-grad/schedule-files', fileForm(applicantType ? { kind, applicantType } : { kind }, file)),
   schedule: () => http.get('/new-grad/schedule'), // { items[조: groupCode, date, locked(면접일이 지나 고칠 수 없는가), applicants, interviewers], unassigned[조가 없는 지원자], summary }
