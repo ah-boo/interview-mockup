@@ -128,12 +128,13 @@ export const newGradApi = {
   // 면접 종류는 파일을 넣은 칸이 정한다(파일 안의 열이 아니다). 올릴 범위는 보내지 않는다: 서버가 파일에 든 지원자의 유형으로 바꿀 줄을 정한다
   uploadScheduleFile: (interviewType, kind, file) => http.upload('/new-grad/schedule-files', fileForm({ interviewType, kind }, file)),
   // 면접 종류 하나의 조. { interviewType, kinds[{ interviewType, name, groups }], grantedInterviewers(두 면접 종류를 합친 권한 받은 사람), items[조: interviewType, groupCode, date, locked, applicants, interviewers], unassigned[그 면접 종류에서 조가 없는 지원자], summary }
-  schedule: (interviewType) => http.get('/new-grad/schedule', { interviewType }),
+  schedule: (interviewType) => http.get('/new-grad/schedule', { interviewType }), // interviewType: PERSONALITY · JOB · ALL(두 면접 종류를 함께. 2026-12-03). unassigned[].missingKinds = 그 지원자가 조가 없는 면접 종류
   // 면접 일정을 화면에서 고치기(면접일이 지난 조는 409 SCHEDULE_LOCKED). 조는 면접 종류 + 평가위원조로 가린다
-  scheduleMembers: (q, interviewType, groupCode) => http.get('/new-grad/schedule/members', { q, interviewType, groupCode }), // 넣을 면접위원 찾기 → { items[{ employeeNo, name, department, knoxId, sameDay[같은 날 같은 면접 종류의 다른 조] }] }
+  scheduleMembers: (q, interviewType, groupCode) => http.get('/new-grad/schedule/members', { q, interviewType, groupCode }), // 넣을 면접위원 찾기 → { items[{ employeeNo, name, department, company, knoxId }] }. 한 면접위원이 여러 조에 들어가도 된다(2026-12-03 현업 요청)
   scheduleApplicants: (q, interviewType, groupCode) => http.get('/new-grad/schedule/applicants', { q, interviewType, groupCode }), // 넣을 지원자 찾기 → { items[{ applicantNo, name, jobCategory, …, groupCode(그 면접 종류에서 지금 조 | null), order, locked }] }
   saveScheduleGroup: (interviewType, groupCode, body) => http.put(`/new-grad/schedule/groups/${interviewType}/${encodeURIComponent(groupCode)}`, body), // { version(schedule 에서 읽은 값), interviewers[{ employeeNo }], applicants[접수번호] } → 고친 조. 그 사이에 다른 사람이 고쳤으면 409 SCHEDULE_CHANGED
   // 엑셀 내려받기: 그 면접 종류의 두 파일, 올리는 양식과 같은 열. date 가 없으면 전체. 목업은 줄({ files[{ kind, fileName, columns, rows }] })을 받아 화면에서 엑셀 파일로 만든다(실제로는 서버가 파일을 준다)
+  // interviewType 이 ALL 이면 네 파일. files[]마다 interviewType 이 있다
   scheduleExport: (interviewType, date) => http.get('/new-grad/schedule/export', date ? { interviewType, date } : { interviewType }),
 }
 
