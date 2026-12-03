@@ -2,7 +2,7 @@
 // 면접위원 > 신입 > 조 면접: 면접 중에 쓰는 화면. 한 조의 지원자를 순번대로 넘기며 사전 리포트와 미리 만든 질문을 보고, 물은 질문을 표시한다.
 // 2026-12-03 사용자 지시("준비 화면과 면접 화면의 분리"): 준비할 때의 일(질문 다시 만들기 · 처음 질문으로)은 조 준비 화면(GroupPrepPage.vue)으로 옮기고, 이 화면은 면접 중의 일만 둔다.
 //   기존 조 면접 화면의 모양(왼쪽 메뉴, 맨 위 "← 조 준비", 제목 줄)을 그대로 쓴다. 제목 줄: 면접 종류 배지 · "(조) 조 면접" · 면접일 · 면접위원, 오른쪽 질문 창 시안 고르기 · "질문 창 띄우기" · "조 면접 마치기".
-//   주소: /interviewer/new-grad/groups/:season/:kind/:code/room (group-room). 보고 있는 지원자는 ?applicant=접수번호(조 준비와 같다). "조 면접 마치기"와 ←는 조 준비로 돌아간다.
+//   주소: /interviewer/new-grad/groups/:season/:kind/:code/room (group-room). 보고 있는 지원자는 ?applicant=접수번호(조 준비와 같다). ←는 조 준비로 돌아가고, "조 면접 마치기"는 신입 면접 목록으로 간다(2026-12-03 사용자 지시 "조 면접 마치기 하면 목록으로 가게").
 // 가져온 곳: 기존 목업(interview-mockup-2026-w53.html)의 "질문 화면"(녹음을 쓰지 않는 면접의 면접 방) — 왼쪽 지원자 요약, 가운데 질문과 예상 꼬리 질문,
 //            질문을 누르면 "물었음". 개발팀 원본의 면접 방(features/room)은 면접 한 건 · 녹음 기준이라 모양만 참고해 새로 썼다.
 // 바꾼 것(4차 미팅):
@@ -17,16 +17,16 @@
 //   - 면접일이 지난 조(group.locked. 면접일 다음 날부터)는 볼 수만 있다(지금은 임시로 질문 창을 열어 두었다. 아래 PAST_OPEN).
 // 가져오지 않은 것: 내 메모, 진행 시간, 면접일 전에 시작하지 못하게 막는 것.
 // API는 명세에 없는 제안이다(api/index.js 의 myApi.newGradGroup · newGradGroupApplicant). 데이터 읽기는 조 준비와 같이 쓴다(useNewGradGroup.js).
-import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeft, ArrowRight, Check, CornerDownRight, FileText, Flag, Info, ListChecks, Lock, PictureInPicture2, RefreshCw, Users } from 'lucide-vue-next'
+import { ArrowLeft, ArrowRight, Check, FileText, Flag, Info, ListChecks, Lock, PictureInPicture2, RefreshCw, Users } from 'lucide-vue-next'
 import BriefCard from '@/components/BriefCard.vue'
 import RegenBand from './RegenBand.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import FloatModePick from '@/components/FloatModePick.vue'
 import { useNewGradGroup } from './useNewGradGroup.js'
 import { useUi } from '@/stores/ui.js'
-import { openFloatWindow } from '@/lib/floatWindow.js'
+import { openFloatWindow, takeFloat } from '@/lib/floatWindow.js'
 import { agentLabel } from '@/lib/labels.js'
 
 const props = defineProps({ season: { type: String, required: true }, kind: { type: String, required: true }, code: { type: String, required: true } })
@@ -65,7 +65,7 @@ watch(asked, () => {
 
 const key = (q) => `${currentNo.value}:${q.id}`
 const askedCount = computed(() => questions.value.filter((q) => asked[key(q)]).length)
-// 예상 꼬리 질문의 표시. 질문을 먼저 눌러야(물었음) 고를 수 있다
+// 예상 꼬리 질문의 표시. 꼬리 질문을 누르면 그 질문도 함께 물었음이 된다(2026-12-03 "직관적으로 보이도록". 전에는 질문을 먼저 눌러야 했다)
 const fkey = (q, i) => `${key(q)}#${i}`
 const followCount = computed(() => questions.value.reduce((sum, q) => sum + q.followUps.filter((_, i) => asked[fkey(q, i)]).length, 0))
 function toggle(q) {
@@ -73,7 +73,10 @@ function toggle(q) {
   // 질문의 표시를 풀면 그 질문의 꼬리 질문 표시도 함께 푼다
   if (!asked[key(q)]) q.followUps.forEach((_, i) => delete asked[fkey(q, i)])
 }
-const toggleFollow = (q, i) => asked[key(q)] && (asked[fkey(q, i)] = !asked[fkey(q, i)])
+function toggleFollow(q, i) {
+  if (!asked[key(q)]) asked[key(q)] = true
+  asked[fkey(q, i)] = !asked[fkey(q, i)]
+}
 // 조의 지원자 탭에 붙는 작은 표시: 그 지원자에게 물은 질문이 하나라도 있는가
 const touched = (no) => Object.keys(asked).some((k) => k.startsWith(`${no}:`) && asked[k])
 const regen = computed(() => interview.value?.regen || null)
@@ -101,6 +104,10 @@ async function openFloat() {
     ui.toast('질문 창을 띄우지 못했습니다. 주소창에서 팝업 차단을 풀고 ‘질문 창 띄우기’를 다시 눌러 주세요.', 'bad')
     return
   }
+  attachFloat(f)
+}
+// 띄운 창에 질문을 옮겨 그린다. 조 준비의 "조 면접 입장"이 띄워 맡긴 창도 여기로 받는다(2026-12-03 사용자 지시)
+function attachFloat(f) {
   floatTab.value = 'brief'
   float.value = f
   // 사용자가 창을 직접 닫으면 질문을 본문으로 되돌린다
@@ -116,18 +123,30 @@ async function closeFloat() {
   f.win.close()
 }
 onBeforeUnmount(() => float.value?.win.close())
+onMounted(() => {
+  const f = takeFloat()
+  if (!f) return
+  if (floatClosed.value) f.win.close() // 질문 창을 열 수 없는 조(지난 조. 지금은 PAST_OPEN 으로 열어 둠)
+  else attachFloat(f)
+})
 
-// 조 면접 마치기 · ←: 질문 창을 닫고 조 준비로 돌아간다(보고 있던 지원자를 고른 채). 면접위원 각자의 화면이라 마칠 때 알리지 않는다(2026-11-27 사용자 결정)
-async function finish() {
+// ←: 질문 창을 닫고 조 준비로 돌아간다(보고 있던 지원자를 고른 채)
+async function back() {
   await closeFloat()
   router.push({ name: 'group-prep', params: params(), query: currentNo.value ? { applicant: currentNo.value } : {} })
+}
+// 조 면접 마치기: 질문 창을 닫고 신입 면접 목록으로 간다(2026-12-03 사용자 지시 "조 면접 마치기 하면 목록으로 가게").
+// 면접위원 각자의 화면이라 마칠 때 알리지 않는다(2026-11-27 사용자 결정)
+async function finish() {
+  await closeFloat()
+  router.push({ name: 'iv-newgrad' })
 }
 </script>
 
 <template>
   <div class="space-y-4">
     <!-- 기존 조 면접 화면의 모양 그대로(왼쪽 메뉴, 맨 위 돌아가기, 제목 줄과 오른쪽 단추). 2026-12-03 나눌 때 바꿨다가 사용자 지시 "기존 디자인은 유지"로 되돌렸다 -->
-    <button type="button" class="flex items-center gap-1.5 text-[0.9rem] font-semibold text-sub hover:text-ink" @click="finish"><ArrowLeft :size="16" />조 준비</button>
+    <button type="button" class="flex items-center gap-1.5 text-[0.9rem] font-semibold text-sub hover:text-ink" @click="back"><ArrowLeft :size="16" />조 준비</button>
     <div v-if="group" class="flex flex-wrap items-end justify-between gap-3">
       <div class="flex min-w-0 flex-wrap items-baseline gap-x-3">
         <span class="badge tone-brand self-center">{{ group.interviewTypeName }}</span>
@@ -140,10 +159,11 @@ async function finish() {
         <template v-if="floatClosed" />
         <button v-else-if="float" type="button" class="btn" title="질문 창을 닫고 질문을 이 화면에서 봅니다" @click="closeFloat"><PictureInPicture2 :size="16" />질문 창 닫기</button>
         <button v-else type="button" class="btn btn-primary" :disabled="!applicants.length" title="누르면 질문과 꼬리 질문이 다른 화면 위에 늘 떠 있는 작은 창으로 뜹니다" @click="openFloat"><PictureInPicture2 :size="16" />질문 창 띄우기</button>
-        <!-- 조 면접 마치기: 늘 보인다(2026-11-27 사용자 지시). 질문 창을 닫고 조 준비로 돌아간다 -->
-        <button type="button" class="btn" title="질문 창을 닫고 조 준비 화면으로 돌아갑니다" @click="finish"><Flag :size="15" />조 면접 마치기</button>
+        <!-- 조 면접 마치기: 늘 보인다(2026-11-27 사용자 지시). 질문 창을 닫고 신입 면접 목록으로 간다(2026-12-03 사용자 지시) -->
+        <button type="button" class="btn" title="질문 창을 닫고 신입 면접 목록으로 갑니다" @click="finish"><Flag :size="15" />조 면접 마치기</button>
       </div>
     </div>
+
 
     <div>
       <div v-if="!group" class="space-y-2"><div v-for="n in 4" :key="n" class="h-14 animate-pulse rounded-md bg-sunken" /></div>
@@ -214,7 +234,7 @@ async function finish() {
             <section v-show="!float || floatTab === 'questions'" class="min-w-0" :class="float ? 'card' : ''">
               <div class="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
                 <h2 class="h-sec flex items-center gap-2 px-1"><ListChecks :size="17" class="text-brand" />질문과 예상 꼬리 질문</h2>
-                <span class="ml-auto text-[0.88rem] tabular-nums text-faint">물은 것 {{ askedCount }} / {{ questions.length }}<template v-if="followCount"> · 꼬리 질문 {{ followCount }}</template></span>
+                <span class="ml-auto text-[0.88rem] tabular-nums text-faint">물은 것 <b class="font-semibold" :class="askedCount ? 'text-ok' : 'text-faint'">{{ askedCount }}</b> / {{ questions.length }}<template v-if="followCount"> · 꼬리 질문 {{ followCount }}</template></span>
               </div>
 
               <div v-if="detailError" class="flex flex-col items-center gap-2 px-4 py-10 text-center" role="alert">
@@ -237,10 +257,14 @@ async function finish() {
                   <template #icon><ListChecks :size="22" /></template>
                 </EmptyState>
                 <ol v-else>
+                  <!-- 2026-12-03 사용자 지시("내가 질문했다를 체크하는 것과 체크가 되었다는 것을 직관적으로" → "우리 디자인 구성에 비해 과한데" → "질문앞에 체크박스 식으로"):
+                       질문 앞에 체크박스를 두고, 체크하면 물었음이다(체크 색은 초록. 경력 면접 방과 같다). 줄(라벨) 어디를 눌러도 체크된다. 배지 · 색 면 · 글 흐림은 없다.
+                       모양은 조 준비의 질문 줄과 같다(체크박스 → 번호 → 질문, 꼬리 질문도 체크박스) -->
                   <li v-for="q in questions" :key="q.id" class="row-line px-4 py-3">
-                    <button type="button" class="flex w-full items-start gap-3 text-left" :aria-pressed="!!asked[key(q)]" @click="toggle(q)">
-                      <span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[0.86rem] font-bold tabular-nums" :class="asked[key(q)] ? 'bg-ok-soft text-ok' : 'bg-sunken text-sub'"><Check v-if="asked[key(q)]" :size="15" /><template v-else>{{ q.order }}</template></span>
-                      <span class="min-w-0 flex-1" :class="asked[key(q)] ? 'opacity-60' : ''">
+                    <label class="flex cursor-pointer items-start gap-3">
+                      <input type="checkbox" class="mt-1.5 h-4 w-4 shrink-0 cursor-pointer accent-[rgb(var(--ok))]" :checked="!!asked[key(q)]" :aria-label="`${q.order}번 질문 물었음`" @change="toggle(q)" />
+                      <span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sunken text-[0.86rem] font-bold tabular-nums text-sub">{{ q.order }}</span>
+                      <span class="min-w-0 flex-1">
                         <span class="block text-[1.05rem] font-semibold leading-snug">{{ q.text }}</span>
                         <span class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.82rem] text-faint">
                           <span class="badge tone-neutral">{{ q.typeName }}</span>
@@ -249,23 +273,21 @@ async function finish() {
                           <span v-if="q.fallback" class="badge tone-warn">대체 질문</span>
                         </span>
                       </span>
-                      <span class="mt-0.5 w-[62px] shrink-0 text-right text-[0.82rem] font-semibold" :class="asked[key(q)] ? 'text-ok' : 'text-faint'">{{ asked[key(q)] ? '물었음' : '' }}</span>
-                    </button>
-                    <!-- 예상 꼬리 질문: 질문을 누른 뒤에 고를 수 있다 -->
-                    <ul v-if="q.followUps.length" class="ml-10 mt-2" :aria-label="`${q.order}번 질문의 예상 꼬리 질문`">
+                    </label>
+                    <!-- 예상 꼬리 질문: 체크하면 물었음(위 질문도 함께 체크된다) -->
+                    <ul v-if="q.followUps.length" class="ml-[4.25rem] mt-2" :aria-label="`${q.order}번 질문의 예상 꼬리 질문`">
                       <li v-for="(fu, i) in q.followUps" :key="i">
-                        <button type="button" class="flex w-full items-start gap-1.5 rounded-r-md border-l-2 px-2 py-1 text-left text-[0.93rem] leading-snug transition-colors" :disabled="!asked[key(q)]" :aria-pressed="!!asked[fkey(q, i)]" :title="asked[key(q)] ? '' : '질문을 먼저 누르면 꼬리 질문을 고를 수 있습니다'" :class="!asked[key(q)] ? 'cursor-default border-line text-sub' : asked[fkey(q, i)] ? 'border-ok bg-ok-soft/40 text-ink' : 'border-line text-ink hover:bg-sunken'" @click="toggleFollow(q, i)">
-                          <component :is="asked[fkey(q, i)] ? Check : CornerDownRight" :size="15" class="mt-0.5 shrink-0" :class="asked[fkey(q, i)] ? 'text-ok' : 'text-faint'" />
+                        <label class="flex cursor-pointer items-start gap-1.5 border-l-2 border-line px-2 py-1 text-[0.93rem] leading-snug" :title="asked[key(q)] ? undefined : '체크하면 위 질문도 함께 물었음이 됩니다'">
+                          <input type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[rgb(var(--ok))]" :checked="!!asked[fkey(q, i)]" :aria-label="`${q.order}번 질문의 예상 꼬리 ${i + 1} 물었음`" @change="toggleFollow(q, i)" />
                           <span class="min-w-0 flex-1"><span class="mr-1.5 text-[0.8rem] font-semibold text-faint">예상 꼬리 {{ i + 1 }}</span>{{ fu }}</span>
-                          <span class="w-[62px] shrink-0 text-right text-[0.8rem] font-semibold text-ok">{{ asked[fkey(q, i)] ? '물었음' : '' }}</span>
-                        </button>
+                        </label>
                       </li>
                     </ul>
                   </li>
                 </ol>
                 <p class="flex gap-2 border-t border-line px-4 py-2.5 text-[0.8rem] leading-snug text-faint">
                   <Info :size="14" class="mt-0.5 shrink-0" />
-                  <span>질문을 누르면 ‘물었음’으로 표시합니다(다시 누르면 풀립니다). 질문을 누른 뒤에는 그 아래 예상 꼬리 질문도 눌러 표시할 수 있습니다. 질문을 다시 만들려면 조 면접을 마치고 조 준비 화면에서 합니다. 표시는 이 브라우저 창에만 남습니다. 새로 고쳐도 남고, 창을 닫으면 사라집니다.</span>
+                  <span>물은 질문은 앞의 체크박스를 체크합니다(줄을 눌러도 됩니다. 다시 누르면 풀립니다). 예상 꼬리 질문을 체크하면 위 질문도 함께 체크됩니다. 질문을 다시 만들려면 조 면접을 마치고 조 준비 화면에서 합니다. 표시는 이 브라우저 창에만 남습니다. 새로 고쳐도 남고, 창을 닫으면 사라집니다.</span>
                 </p>
               </template>
             </section>

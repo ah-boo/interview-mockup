@@ -104,6 +104,7 @@ async function onSaved() {
           </thead>
           <tbody>
             <!-- 꺼 둔 페르소나는 글만 흐리게 한다(스위치와 단추는 그대로 또렷하게: 다시 켜는 곳이므로) -->
+            <!-- 줄 안의 칸은 모두 위에 맞춘다(2026-12-03 디자인 점검: 질문 길이는 위, 스위치 · 연필은 가운데라 어긋나 보였다) -->
             <tr v-for="p in personas" :key="p.id" class="row-line">
               <td class="td py-3 pl-4 align-top" :class="p.enabled ? '' : 'opacity-60'">
                 <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -114,8 +115,8 @@ async function onSaved() {
                 <p class="mt-0.5 truncate text-[0.82rem] leading-snug text-faint" :title="p.interviewStyle">면접 스타일: {{ p.interviewStyle }}</p>
               </td>
               <td class="td whitespace-nowrap py-3 align-top text-[0.9rem]" :class="p.enabled ? '' : 'opacity-60'">{{ lengthOf(p.questionLength) }}</td>
-              <td class="td"><ToggleSwitch :model-value="p.enabled" :label="`${p.name} 사용`" :disabled="busy === p.id" @update:model-value="(v) => setEnabled(p, v)" /></td>
-              <td class="td whitespace-nowrap text-right">
+              <td class="td py-3 align-top"><ToggleSwitch :model-value="p.enabled" :label="`${p.name} 사용`" :disabled="busy === p.id" @update:model-value="(v) => setEnabled(p, v)" /></td>
+              <td class="td whitespace-nowrap py-3 align-top text-right">
                 <button class="btn btn-ghost btn-icon btn-sm" :aria-label="`${p.name} 편집`" title="편집" @click="dialog = { persona: p }"><Pencil :size="15" /></button>
               </td>
             </tr>

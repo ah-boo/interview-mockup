@@ -1,6 +1,7 @@
 <script setup>
 // [시안] 질문 창을 어떤 창으로 띄울지 고른다: 항상 위 창(세로는 화면의 80%쯤까지) / 일반 창(세로를 꽉 채우지만 다른 화면에 가려진다).
 // 2026-11-29 사용자 지시 "일반 창으로 바꾸는 시안도 목업에 우선". 가짜 데이터로 도는 화면(목업)에서만 보인다. 정해지면 이 부품은 없앤다.
+// 2026-12-03 사용자 지시("질문창 시안이라는 글자만 지우라는 거였어. 뒤의 버튼 및 기능은 남겨두고"): 앞의 글자 "질문 창 시안"만 뺐다. 단추 둘과 기능은 그대로다.
 import { isMock } from '@/api/http.js'
 import { floatMode, setFloatMode } from '@/lib/floatWindow.js'
 
@@ -13,8 +14,7 @@ const MODES = [
 </script>
 
 <template>
-  <div v-if="isMock" class="flex items-center gap-1.5" role="group" aria-label="질문 창 방식(시안)">
-    <span class="text-[0.8rem] font-semibold text-faint">질문 창 시안</span>
+  <div v-if="isMock" class="flex w-fit items-center gap-1.5" role="group" aria-label="질문 창 방식(시안)">
     <div class="flex overflow-hidden rounded-md border border-line">
       <button
         v-for="m in MODES"

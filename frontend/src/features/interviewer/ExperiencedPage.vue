@@ -12,7 +12,7 @@
 //   (2) 다음 면접이 오늘이 아니면 큰 글자를 시각이 아니라 날짜로 적는다(시각만 크면 오늘 그 시각으로 읽힌다). 시각과 "n일 뒤"는 그 아래 줄에 적는다.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowRight, CalendarClock, Clock, FileText, MapPin, Mic, Users } from 'lucide-vue-next'
+import { CalendarClock, ChevronRight, Clock, FileText, MapPin, Mic, Users } from 'lucide-vue-next'
 import EmptyState from '@/components/EmptyState.vue'
 import LoadFailed from '@/components/LoadFailed.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
@@ -187,7 +187,7 @@ const go = (it) => router.push({ name: ended(it) ? 'review' : it.status === 'IN_
                     <span class="block truncate text-[0.84rem] text-faint">{{ kindName(it.interviewType, it.interviewTypeName) }} · {{ it.room }} · {{ it.applicant.applyDeptName }}</span>
                   </span>
                   <StatusBadge :map="INTERVIEW_STATUS" :value="it.status" />
-                  <span class="flex w-[104px] items-center justify-end gap-1 text-[0.88rem] font-semibold text-brand">{{ action(it) }}<ArrowRight :size="15" /></span>
+                  <span class="flex w-[104px] items-center justify-end gap-1 text-[0.88rem] font-semibold text-brand">{{ action(it) }}<ChevronRight :size="16" /></span>
                 </button>
               </li>
             </template>

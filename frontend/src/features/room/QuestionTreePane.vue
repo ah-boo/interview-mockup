@@ -10,9 +10,12 @@
 //   - 추천 한 줄에 출처 배지를 붙인다: "미리 만든 질문"(회색) / "답변에서 만듦"(파랑). 아래 안내 글도 기존 목업의 글(한 번에 n개, 질문 하나에 m번)로 쓴다.
 //   - "질문 직접 추가" 칸이 없다(기존 목업에서 숨겨 둔 기능).
 //   - 질문 아래 한 줄을 "질문 유형 · 참고한 지원자 정보"로 쓴다. 대체 질문이면 주황 배지.
+//   - [2026-12-03 사용자 지시 "여기도 디자인 맞출까?" → "바꿔줘"] 질문 줄을 신입 조 면접(interviewer/GroupRoomPage.vue)과 같게: 체크박스 → 번호 동그라미 → 질문(굵게),
+//     아래 줄은 질문 유형 배지 · 우선순위 · 참고한 지원자 정보. 물은 질문도 흐리게 하지 않는다. 물었음 체크는 두 화면 모두 초록.
+//     지금 질문 표시 · 추천 가지 · 남은 것만 · 꼬리 질문 지금 만들기 · 말로 물으면 저절로 체크는 그대로.
 //   - float: 질문 창(항상 위 창) 안에 그릴 때. "남은 것만"을 두지 않는다(2026-11-27 사용자 지시: 팝업에는 남은 것만 단추를 두지 않는다).
 import { computed, nextTick, ref, watch } from 'vue'
-import { Check, CornerDownRight, ListTree, Sparkles } from 'lucide-vue-next'
+import { ListTree, Sparkles } from 'lucide-vue-next'
 import { flattenBranches, questionTree } from './room-state.js'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { FOLLOW_UP_ORIGIN } from '@/lib/labels.js'
@@ -50,7 +53,6 @@ const hotkeyOf = (f) => {
   const i = props.followUps[0]?.items.findIndex((x) => x.id === f.id) ?? -1
   return i >= 0 && i < 3 ? i + 1 : null
 }
-const meta = (q) => [q.category, q.intent].filter(Boolean).join(' · ')
 
 // 지금 묻고 있는 질문이 바뀌면 그 질문이 보이게 스크롤한다
 const scrollTo = (id) => nextTick(() => box.value?.querySelector(`[data-qid="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
@@ -84,22 +86,24 @@ watch(
         class="border-b border-l-2 border-b-line transition-colors last:border-b-0"
         :class="n.q.id === tree.currentId ? 'border-l-brand bg-brand-soft/40' : 'border-l-transparent'"
       >
-        <button type="button" class="flex w-full gap-3 py-3 pl-3.5 pr-4 text-left" :disabled="readonly" :aria-pressed="n.q.asked" @click="emit('toggle', n.q)">
-          <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border text-[0.8rem] font-bold tabular-nums" :class="n.q.asked ? 'border-ok bg-ok text-white' : 'border-line text-faint'">
-            <Check v-if="n.q.asked" :size="15" :stroke-width="3" /><template v-else>{{ n.no }}</template>
-          </span>
+        <!-- 신입 조 면접과 같은 줄: 체크박스 → 번호 → 질문. 줄(라벨) 어디를 눌러도 체크된다. 물은 질문도 흐리게 하지 않는다 -->
+        <label class="flex w-full items-start gap-3 py-3 pl-3.5 pr-4" :class="readonly ? '' : 'cursor-pointer'">
+          <input type="checkbox" class="mt-1.5 h-4 w-4 shrink-0 cursor-pointer accent-[rgb(var(--ok))] disabled:cursor-default" :checked="n.q.asked" :disabled="readonly" :aria-label="`${n.no}번 질문 물었음`" @change="emit('toggle', n.q)" />
+          <span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sunken text-[0.86rem] font-bold tabular-nums text-sub">{{ n.no }}</span>
           <span class="min-w-0 flex-1">
-            <span class="block leading-snug" :class="n.q.id === tree.currentId ? 'text-[1.2rem] font-bold tracking-[-0.01em]' : n.q.asked ? 'text-[1.08rem] text-sub' : 'text-[1.08rem] font-semibold'">{{ n.q.text }}</span>
-            <span class="mt-1 flex items-center gap-2 text-[0.78rem] text-faint">
-              <span class="min-w-0 truncate" :title="meta(n.q)">{{ meta(n.q) }}</span>
-              <span v-if="n.q.fallback" class="badge tone-warn shrink-0">대체 질문</span>
+            <span class="block leading-snug" :class="n.q.id === tree.currentId ? 'text-[1.2rem] font-bold tracking-[-0.01em]' : 'text-[1.08rem] font-semibold'">{{ n.q.text }}</span>
+            <span class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.82rem] text-faint">
+              <span v-if="n.q.category" class="badge tone-neutral">{{ n.q.category }}</span>
+              <span v-if="n.q.priority">우선순위 {{ n.q.priority }}</span>
+              <span v-if="n.q.intent">· {{ n.q.intent }}</span>
+              <span v-if="n.q.fallback" class="badge tone-warn">대체 질문</span>
             </span>
           </span>
           <span v-if="n.q.id === tree.currentId" class="badge tone-brand shrink-0 self-start">지금 질문</span>
-        </button>
+        </label>
 
         <!-- 가지: 예상 꼬리 질문, 추천된 꼬리 질문, 채택한 꼬리 질문 -->
-        <ul v-if="n.branches.length" class="mb-3 ml-[26px] mr-4 space-y-1 border-l pl-3" :class="n.q.id === tree.currentId ? 'border-brand/50' : 'border-line'">
+        <ul v-if="n.branches.length" class="mb-3 ml-[80px] mr-4 space-y-1 border-l pl-3" :class="n.q.id === tree.currentId ? 'border-brand/50' : 'border-line'">
           <li
             v-for="(c, i) in n.branches"
             :key="c.key"
@@ -108,16 +112,14 @@ watch(
             :class="c.depth ? 'border-l border-line pl-2' : ''"
             :style="c.depth ? { marginLeft: `${c.depth * 20}px` } : null"
           >
-            <!-- 질문 목록에 있는 가지(예상 꼬리 질문, 채택한 꼬리 질문): 누르면 물었음 -->
-            <button v-if="c.kind === 'question'" type="button" class="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-sunken" :disabled="readonly" :aria-pressed="c.q.asked" @click="emit('toggle', c.q)">
-              <span class="mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded border" :class="c.q.asked ? 'border-ok bg-ok text-white' : 'border-line text-faint'">
-                <Check v-if="c.q.asked" :size="12" :stroke-width="3" /><CornerDownRight v-else :size="11" />
-              </span>
+            <!-- 질문 목록에 있는 가지(예상 꼬리 질문, 채택한 꼬리 질문): 체크하면 물었음(조 면접의 꼬리 질문과 같은 체크박스) -->
+            <label v-if="c.kind === 'question'" class="flex w-full items-start gap-2 rounded-md px-2 py-1.5" :class="readonly ? '' : 'cursor-pointer hover:bg-sunken'">
+              <input type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[rgb(var(--ok))] disabled:cursor-default" :checked="c.q.asked" :disabled="readonly" :aria-label="`${n.no}번 질문의 꼬리 질문 물었음`" @change="emit('toggle', c.q)" />
               <span class="min-w-0">
-                <span class="block text-[0.97rem] leading-snug" :class="c.q.asked ? 'text-sub' : 'font-medium'">{{ c.q.text }}</span>
+                <span class="block text-[0.97rem] font-medium leading-snug">{{ c.q.text }}</span>
                 <span v-if="c.spoken" class="mt-0.5 block text-[0.76rem] font-semibold text-ok">말로 물어 자동으로 채택됨</span>
               </span>
-            </button>
+            </label>
             <!-- 아직 채택하지 않은 추천: 누르면 질문 목록에 올린다 -->
             <button v-else type="button" class="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-sunken" :disabled="readonly || c.f.used" title="누르면 질문 목록에 올립니다" @click="emit('adopt', c.f)">
               <span v-if="hotkeyOf(c.f)" class="kbd mt-0.5 shrink-0">{{ hotkeyOf(c.f) }}</span>
@@ -139,9 +141,9 @@ watch(
       <div v-if="tree.loose.length" class="px-4 py-3">
         <p class="label mb-1 px-2">질문과 이어지지 않은 꼬리 질문</p>
         <template v-for="c in flattenBranches(tree.loose)" :key="c.key">
-          <button v-if="c.kind === 'question'" type="button" class="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-[0.95rem] hover:bg-sunken" :disabled="readonly" @click="emit('toggle', c.q)">
-            <span class="mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded border" :class="c.q.asked ? 'border-ok bg-ok text-white' : 'border-line text-faint'"><Check v-if="c.q.asked" :size="12" :stroke-width="3" /></span>{{ c.q.text }}
-          </button>
+          <label v-if="c.kind === 'question'" class="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-[0.95rem]" :class="readonly ? '' : 'cursor-pointer hover:bg-sunken'">
+            <input type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[rgb(var(--ok))] disabled:cursor-default" :checked="c.q.asked" :disabled="readonly" aria-label="꼬리 질문 물었음" @change="emit('toggle', c.q)" />{{ c.q.text }}
+          </label>
           <button v-else type="button" class="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-[0.95rem] font-semibold text-brand hover:bg-sunken" :disabled="readonly || c.f.used" @click="emit('adopt', c.f)">
             <Sparkles :size="15" class="mt-1 shrink-0 text-faint" />{{ c.f.text }}
           </button>
@@ -153,7 +155,7 @@ watch(
     </div>
 
     <p v-if="!readonly" class="shrink-0 border-t border-line px-4 py-2 text-[0.78rem] leading-snug text-faint">
-      <template v-if="locked">질문을 누르면 ‘물었음’으로 표시합니다.<template v-if="roots.some((n) => n.branches.length)"> 가지는 면접 전에 만든 예상 꼬리 질문입니다.</template></template>
+      <template v-if="locked">물은 질문은 앞의 체크박스를 체크합니다(줄을 눌러도 됩니다).<template v-if="roots.some((n) => n.branches.length)"> 가지는 면접 전에 만든 예상 꼬리 질문입니다.</template></template>
       <template v-else>
         질문은 어느 순서로 물어도 됩니다. 답변이 끝나면 미리 만든 꼬리 질문과 답변에서 만든 꼬리 질문 가운데 맞는 것을 {{ pick }}개까지 그 질문 아래에 추천합니다.
         <template v-if="max">질문 하나에 최대 {{ max }}번까지 자동으로 추천합니다.</template><template v-else>이 면접은 자동 추천을 하지 않습니다. 필요하면 ‘꼬리 질문 지금 만들기’를 누릅니다.</template>

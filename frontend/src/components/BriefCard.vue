@@ -46,7 +46,7 @@ defineProps({
         </div>
         <div v-if="brief.checks.length">
           <p class="label mb-1">확인할 점</p>
-          <ul class="space-y-1 rounded-md bg-warn-soft p-3 text-[0.88rem] leading-snug text-warn">
+          <!-- 2026-12-03 디자인 점검: 경고는 색 면이 아니라 왼쪽 세로선으로(규칙) --><ul class="space-y-1 border-l-2 border-warn py-0.5 pl-3.5 text-[0.88rem] leading-snug text-ink">
             <li v-for="(x, i) in brief.checks" :key="i">{{ x }}</li>
           </ul>
         </div>

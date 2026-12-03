@@ -8,7 +8,7 @@
 // 2026-11-29 사용자 지시: 읽지 못했으면 빈 카드 대신 읽지 못했다는 것과 "다시 읽기"를 보여 준다.
 // [디자인 시안 2026-11-29] 위쪽에는 확인이 필요한 건수만 크게(빨간 왼쪽 세로선) 두고 나머지 숫자는 작은 한 줄로 낮췄다(리포트 · 메일은 "끝난 것 / 만들 것"으로). 목록은 AI 리포트 → 메일 발송을 화살표로 이어 진행을 보이고, 확인이 필요한 줄에 왼쪽 세로선을 그었다. 동작과 데이터는 그대로다.
 import { computed, onMounted, ref, watch } from 'vue'
-import { ArrowRight, ChevronRight, CircleCheckBig, CircleOff, FileText, RefreshCw, TriangleAlert, Workflow } from 'lucide-vue-next'
+import { ChevronRight, CircleCheckBig, CircleOff, FileText, RefreshCw, TriangleAlert, Workflow } from 'lucide-vue-next'
 import ExperiencedHead from './ExperiencedHead.vue'
 import ReportDialog from './ReportDialog.vue'
 import CardHead from '@/components/CardHead.vue'
@@ -118,7 +118,7 @@ const reportNote = (r) => {
                 <th class="th w-[150px] whitespace-nowrap border-l-2 border-transparent">지원자</th>
                 <th class="th w-[190px] whitespace-nowrap">면접</th>
                 <th class="th w-[230px] whitespace-nowrap">AI 리포트</th>
-                <th class="th whitespace-nowrap"><span class="flex items-center gap-2"><ArrowRight :size="14" aria-hidden="true" />메일 발송</span></th>
+                <th class="th whitespace-nowrap">메일 발송</th>
                 <th class="th w-[110px] whitespace-nowrap">상태</th>
                 <th class="th w-8" />
               </tr>
@@ -137,10 +137,9 @@ const reportNote = (r) => {
                   <StatusBadge :map="REPORT_JOB" :value="x.report.status" />
                   <span v-if="reportNote(x.report)" class="ml-1.5 text-[0.82rem] tabular-nums" :class="x.report.status === 'FAILED' ? 'text-bad' : 'text-faint'">{{ reportNote(x.report) }}</span>
                 </td>
-                <!-- 리포트 → 메일: 화살표는 리포트가 만들어져 메일 단계로 넘어갔을 때만 진하게 -->
+                <!-- 메일 발송: 2026-12-03 디자인 점검으로 앞의 화살표(리포트 → 메일)를 뺐다. 리포트를 기다리는 동안은 흐린 글로 적는다 -->
                 <td class="td whitespace-nowrap text-[0.9rem] tabular-nums">
                   <span class="flex items-center gap-2">
-                    <ArrowRight :size="14" class="shrink-0" :class="x.report.status === 'SUCCEEDED' ? 'text-sub' : 'text-line'" aria-hidden="true" />
                     <span v-if="x.state === 'SKIPPED'" class="text-faint">{{ labelOf(MAIL_JOB, 'SKIPPED') }}</span>
                     <span v-else-if="x.report.status !== 'SUCCEEDED' && !x.mail.sent" class="text-faint">리포트를 기다리는 중</span>
                     <span v-else>

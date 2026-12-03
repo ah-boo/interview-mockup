@@ -177,7 +177,7 @@ function regenerate() {
           <button v-else-if="canRegen && !confirming && !running && !partialRunning" type="button" class="btn btn-sm ml-auto" :class="{ 'btn-primary': set.check }" :disabled="busy || running" :title="othersLabel ? `${kindName(type, set.interviewTypeName)} 질문을 만들고, 질문이 없는 ${othersLabel} 질문도 이어서 만듭니다` : undefined" @click="regenerate"><RefreshCw :size="14" />{{ set.questions.length ? '전체 다시 만들기' : othersLabel ? `질문 만들기 (${kindName(type, set.interviewTypeName)} · ${othersLabel})` : '질문 만들기' }}</button>
         </div>
         <!-- 지워지는 질문이 있을 때 한 번 더 묻는다 -->
-        <div v-if="confirming" class="flex flex-wrap items-center gap-2 border-b border-line bg-warn-soft px-4 py-2.5 text-[0.88rem] text-warn">
+        <div v-if="confirming" class="flex flex-wrap items-center gap-2 border-b border-l-2 border-line border-l-warn px-4 py-2.5 text-[0.88rem] text-warn">
           <span class="min-w-0 flex-1 font-medium">{{ kindName(type, set.interviewTypeName) }} 질문 {{ set.questions.length }}개를 지우고 새로 만듭니다. 사전 리포트도 함께 다시 만듭니다. 되돌릴 수 없습니다.</span>
           <button type="button" class="btn btn-sm" @click="confirming = false">취소</button>
           <button type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="regenerate">지우고 다시 만들기</button>

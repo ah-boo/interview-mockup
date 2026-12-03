@@ -200,9 +200,10 @@ const infoSummary = (a) => {
           <table class="w-full">
             <thead>
               <tr class="border-b border-line">
+                <!-- 2026-12-03 디자인 점검: 지원부서 · 학력 · 대표 경력이 대부분 잘려 두 칸을 넓혔다(질문 칸이 남는 폭을 쓴다) -->
                 <th class="th w-[128px] whitespace-nowrap border-l-2 border-transparent">지원자</th>
-                <th class="th w-[140px] whitespace-nowrap">유형 · 지원부서</th>
-                <th class="th w-[136px] whitespace-nowrap">학력 · 대표 경력</th>
+                <th class="th w-[200px] whitespace-nowrap">유형 · 지원부서</th>
+                <th class="th w-[220px] whitespace-nowrap">학력 · 대표 경력</th>
                 <th class="th w-[88px] whitespace-nowrap">가져온 정보</th>
                 <th class="th w-[76px] whitespace-nowrap">첨부파일</th>
                 <th class="th whitespace-nowrap">질문</th>
@@ -218,12 +219,12 @@ const infoSummary = (a) => {
                 </td>
                 <td class="td">
                   <span class="block whitespace-nowrap">{{ labelOf(APPLICANT_TYPE, a.applicantType) }}</span>
-                  <span class="block max-w-[116px] truncate text-[0.84rem] text-faint" :title="a.applyDeptName">{{ a.applyDeptName }}</span>
+                  <span class="block max-w-[184px] truncate text-[0.84rem] text-faint" :title="a.applyDeptName">{{ a.applyDeptName }}</span>
                 </td>
                 <td class="td">
-                  <span v-if="a.finalEducation" class="block max-w-[112px] truncate" :title="educationOf(a)">{{ educationOf(a) }}</span>
+                  <span v-if="a.finalEducation" class="block max-w-[204px] truncate" :title="educationOf(a)">{{ educationOf(a) }}</span>
                   <span v-else class="block text-[0.86rem] text-faint">학력 없음</span>
-                  <span v-if="a.mainCareer" class="block max-w-[112px] truncate text-[0.84rem] text-faint" :title="`${a.mainCareer.companyName} · ${a.mainCareer.jobDuty}`">{{ a.mainCareer.companyName }} · {{ a.mainCareer.jobDuty }}{{ a.mainCareer.employed ? ' (재직 중)' : '' }}</span>
+                  <span v-if="a.mainCareer" class="block max-w-[204px] truncate text-[0.84rem] text-faint" :title="`${a.mainCareer.companyName} · ${a.mainCareer.jobDuty}`">{{ a.mainCareer.companyName }} · {{ a.mainCareer.jobDuty }}{{ a.mainCareer.employed ? ' (재직 중)' : '' }}</span>
                   <span v-else class="block text-[0.84rem] text-faint">근무경력 없음</span>
                 </td>
                 <td class="td whitespace-nowrap text-[0.86rem] tabular-nums" :title="infoSummary(a).title">
@@ -250,7 +251,7 @@ const infoSummary = (a) => {
           </EmptyState>
           <EmptyState v-else title="가져온 지원자가 없습니다" hint="지원자 정보 가져오기를 눌러 채용 시스템에서 경력 지원자 정보를 가져와 주세요.">
             <template #icon><Users :size="22" /></template>
-            <button type="button" class="btn btn-primary" :disabled="syncing" @click="runSync"><RefreshCw :size="16" :class="{ 'animate-spin': syncing }" />{{ syncing ? '가져오는 중…' : '지원자 정보 가져오기' }}</button>
+            <button type="button" class="btn" :disabled="syncing" @click="runSync"><RefreshCw :size="16" :class="{ 'animate-spin': syncing }" />{{ syncing ? '가져오는 중…' : '지원자 정보 가져오기' }}</button>
           </EmptyState>
         </template>
         <p v-if="!failed && list.items.length" class="border-t border-line px-4 py-2.5 text-[0.8rem] leading-snug text-faint">‘지원자 기본’에 있는 지원자가 목록에 나옵니다. ‘가져온 정보’는 나머지 여섯 정보 가운데 그 지원자의 줄이 있는 정보의 수입니다(마우스를 올리면 줄 수가 보입니다). 대표 경력은 근무경력 가운데 대표경력으로 표시된 줄입니다. ‘첨부파일’은 글자를 추출한 첨부파일의 수이고, 잘못 추출된 파일이 있으면 ‘확인 n’으로 나옵니다. ‘질문’은 면접 종류마다 만들어진 질문의 수이고, 지원자를 누르면 사전 리포트와 질문, 첨부파일에서 추출된 글이 보입니다.</p>

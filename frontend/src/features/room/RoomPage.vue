@@ -380,9 +380,9 @@ async function closeFloat() {
       </div>
     </header>
 
-    <p v-if="notice" class="flex shrink-0 items-center gap-2 bg-warn-soft px-4 py-1.5 text-[0.88rem] font-medium text-warn" role="status"><TriangleAlert :size="15" />{{ notice }}</p>
+    <p v-if="notice" class="flex shrink-0 items-center gap-2 border-b border-l-2 border-line border-l-warn px-4 py-1.5 text-[0.88rem] font-medium text-warn" role="status"><TriangleAlert :size="15" />{{ notice }}</p>
     <!-- 마이크를 맡은 면접위원의 연결이 끊겼을 때: 듣기 전용 단말 가운데 한 사람이 이어 받는다 -->
-    <p v-if="live && !locked && audioFree" class="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-warn-soft px-4 py-1.5 text-[0.88rem] font-medium text-warn" role="status">
+    <p v-if="live && !locked && audioFree" class="flex shrink-0 flex-wrap items-center gap-2 border-b border-l-2 border-line border-l-warn px-4 py-1.5 text-[0.88rem] font-medium text-warn" role="status">
       <MicOff :size="15" />지금 마이크를 맡은 면접위원이 없습니다. 대화를 받아 적으려면 한 사람이 마이크를 이어 받아 주세요.
       <button type="button" class="btn btn-sm ml-2" @click="takeOver"><Mic :size="14" />이 노트북의 마이크로 이어 받기</button>
     </p>
@@ -464,8 +464,8 @@ async function closeFloat() {
                 <span class="badge tone-warn shrink-0">{{ labelOf(SPEAKER, role) }}의 말로 기록 중</span>
                 <span class="min-w-0 truncate">자동으로 돌리려면 Alt+1</span>
               </p>
-              <p v-if="notice" class="flex shrink-0 items-start gap-2 rounded-md bg-warn-soft px-3 py-1.5 text-[0.84rem] font-medium leading-snug text-warn" role="status"><TriangleAlert :size="15" class="mt-0.5 shrink-0" />{{ notice }}</p>
-              <p v-if="live && !locked && audioFree" class="flex shrink-0 flex-wrap items-center gap-2 rounded-md bg-warn-soft px-3 py-1.5 text-[0.84rem] font-medium leading-snug text-warn" role="status">
+              <p v-if="notice" class="flex shrink-0 items-start gap-2 border-l-2 border-warn py-1 pl-3 text-[0.84rem] font-medium leading-snug text-warn" role="status"><TriangleAlert :size="15" class="mt-0.5 shrink-0" />{{ notice }}</p>
+              <p v-if="live && !locked && audioFree" class="flex shrink-0 flex-wrap items-center gap-2 border-l-2 border-warn py-1 pl-3 text-[0.84rem] font-medium leading-snug text-warn" role="status">
                 <MicOff :size="15" class="shrink-0" />마이크를 맡은 면접위원이 없습니다.
                 <button type="button" class="btn btn-sm" @click="takeOver"><Mic :size="14" />이 노트북의 마이크로 이어 받기</button>
               </p>

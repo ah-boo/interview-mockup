@@ -263,14 +263,14 @@ function uploaded({ ok = 1, failed = 0 } = {}) {
     </NewGradHead>
 
     <!-- 면접 종류 고르기(2026-12-03): 전체 · 인성 면접 · 직무 면접. 아래 모두가 고른 면접 종류의 것이다(전체는 둘 다) -->
-    <div class="flex flex-wrap items-center gap-3">
-      <span class="text-[0.9rem] font-semibold text-sub">면접 종류</span>
-      <span class="flex items-center gap-0.5 rounded-md bg-sunken p-1" role="radiogroup" aria-label="면접 종류">
-        <button v-for="k in TABS" :key="k.code" type="button" role="radio" :aria-checked="kind === k.code" class="flex h-8 items-center gap-2 rounded border px-3.5 text-[0.93rem] font-semibold transition-colors" :class="kind === k.code ? 'border-line bg-surface text-ink' : 'border-transparent text-sub hover:text-ink'" @click="setKind(k.code)">
-          {{ k.name }}<span class="text-[0.82rem] font-medium tabular-nums" :class="kind === k.code ? 'text-sub' : 'text-faint'">{{ groupCountOf(k.code) ? `조 ${groupCountOf(k.code)}개` : '일정 없음' }}</span>
+    <!-- 2026-12-03 디자인 점검: 고르는 것은 채운 버튼 묶음이 아니라 밑줄 탭(규칙). 면접 종류마다 조 수를 흐리게 붙인다 -->
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line">
+      <nav class="flex" role="tablist" aria-label="면접 종류">
+        <button v-for="k in TABS" :key="k.code" type="button" role="tab" :aria-selected="kind === k.code" class="tab" :class="{ 'tab-on': kind === k.code }" @click="setKind(k.code)">
+          {{ k.name }}<span class="text-[0.82rem] font-medium tabular-nums text-faint">{{ groupCountOf(k.code) ? `조 ${groupCountOf(k.code)}개` : '일정 없음' }}</span>
         </button>
-      </span>
-      <span class="text-[0.82rem] text-faint">인성 면접과 직무 면접은 조를 따로 짭니다. 같은 조 이름이라도 다른 조입니다.<template v-if="all"> 전체에서는 조 이름 앞에 면접 종류를 붙입니다.</template></span>
+      </nav>
+      <span class="ml-auto text-[0.82rem] text-faint">인성 면접과 직무 면접은 조를 따로 짭니다. 같은 조 이름이라도 다른 조입니다.<template v-if="all"> 전체에서는 조 이름 앞에 면접 종류를 붙입니다.</template></span>
     </div>
 
     <!-- 숫자 줄: 먼저 알아야 하는 것은 "확인할 곳이 있는가"다. 확인할 것이 있을 때만 그것을 크게 그리고, 0 이면 작은 한 줄에 적는다 -->
@@ -299,9 +299,10 @@ function uploaded({ ok = 1, failed = 0 } = {}) {
         <span v-for="k in halfKinds" :key="k.code" class="flex items-center gap-1.5 text-warn"><TriangleAlert :size="15" />{{ k.name }} 파일 1개를 아직 올리지 않았습니다</span>
         <span v-if="data.summary?.unknownApplicants" class="flex items-center gap-1.5 text-warn"><TriangleAlert :size="15" />지원자 목록에 없는 접수번호 {{ data.summary.unknownApplicants }}명</span>
         <span v-if="edited" class="whitespace-nowrap text-sub" title="일정 파일을 올린 뒤 이 화면에서 고친 횟수입니다"><span class="font-semibold">화면에서 고침</span> <span class="tabular-nums">{{ edited.edits }}번 · {{ mdhm(edited.editedAt) }} · {{ edited.editedBy }}</span></span>
-        <span v-if="days.length" class="ml-auto flex items-center gap-0.5 rounded-md bg-sunken p-1" role="radiogroup" aria-label="보기">
-          <button v-for="v in VIEWS" :key="v.key" type="button" role="radio" :aria-checked="view === v.key" class="flex h-7 items-center gap-1.5 rounded border px-2.5 text-[0.86rem] font-semibold transition-colors" :class="view === v.key ? 'border-line bg-surface text-ink' : 'border-transparent text-sub hover:text-ink'" @click="setView(v.key)"><component :is="v.icon" :size="14" />{{ v.label }}</button>
-        </span>
+        <!-- 보기 고르기도 밑줄 탭(2026-12-03 디자인 점검) -->
+        <nav v-if="days.length" class="-mb-2.5 ml-auto flex self-end" role="tablist" aria-label="보기">
+          <button v-for="v in VIEWS" :key="v.key" type="button" role="tab" :aria-selected="view === v.key" class="tab h-9" :class="{ 'tab-on': view === v.key }" @click="setView(v.key)"><component :is="v.icon" :size="14" />{{ v.label }}</button>
+        </nav>
       </div>
 
       <template v-if="days.length">
@@ -471,7 +472,7 @@ function uploaded({ ok = 1, failed = 0 } = {}) {
       <LoadFailed v-else-if="failed" title="면접 일정을 불러오지 못했습니다" @retry="reload" />
       <EmptyState v-else-if="loaded" :title="`등록된 ${kindText} 일정이 없습니다`" :hint="`일정 파일 올리기에서 ${all ? '인성 면접 · 직무 면접' : kindName} 줄에 지원자 일정 파일과 면접위원 파일을 올려 주세요.`">
         <template #icon><CalendarDays :size="22" /></template>
-        <button type="button" class="btn btn-primary" :disabled="closed" @click="openUpload"><Upload :size="16" />일정 파일 올리기</button>
+        <button type="button" class="btn" :disabled="closed" @click="openUpload"><Upload :size="16" />일정 파일 올리기</button>
       </EmptyState>
     </section>
 

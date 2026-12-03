@@ -332,7 +332,7 @@ const infoSummary = (a) => {
           </EmptyState>
           <EmptyState v-else title="등록된 지원자가 없습니다" :hint="closed ? '마감한 채용 시즌이라 지원자 파일을 올릴 수 없습니다. 올리려면 제목 옆의 &quot;다시 열기&quot;를 눌러 주세요.' : baseMissing ? '기본사항 파일을 올려야 지원자가 목록에 나옵니다.' : '지원자 파일 올리기를 눌러 엑셀 파일 8개를 올려 주세요.'">
             <template #icon><Users :size="22" /></template>
-            <button type="button" class="btn btn-primary" :disabled="closed" @click="openUpload"><Upload :size="16" />지원자 파일 올리기</button>
+            <button type="button" class="btn" :disabled="closed" @click="openUpload"><Upload :size="16" />지원자 파일 올리기</button>
           </EmptyState>
         </template>
         <p v-if="!failed && list.items.length" class="border-t border-line px-4 py-2.5 text-[0.8rem] leading-snug text-faint">기본사항 파일에 있는 지원자가 목록에 나옵니다. ‘올라온 정보’는 나머지 일곱 파일 가운데 그 지원자의 줄이 있는 파일의 수입니다(마우스를 올리면 줄 수가 보입니다). ‘질문’은 면접 종류마다 만들어진 질문의 수이고, 지원자를 누르면 사전 리포트와 질문이 보입니다.</p>

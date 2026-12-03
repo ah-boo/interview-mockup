@@ -13,12 +13,13 @@
 //   - 관리자 목록 화면과 같은 모양으로 바꿨다: 왼쪽 카드(도구 줄: 조 탭 · 인원 → 고른 조의 면접위원 · 입장 단추 → 지원자 표, 줄 끝 화살표), 오른쪽 380px 카드 "내 면접일"(CardHead).
 //   - 위 박스는 고른 면접일과 그날의 요약만 크게 보인다. "조 면접 입장"은 고른 조의 이름을 단추에 적어 카드 안으로 옮겼다.
 //   - 지원자 찾기는 같은 날 사용자 지시("지원자 검색기능도빼")로 뺐다. 한 조가 다섯 명 안팎이라 탭으로 고르면 충분하다.
-// 지원자 줄과 "조 면접 입장"을 누르면 조 면접 화면(GroupRoomPage.vue)으로 간다. 면접 진행(질문 창 띄우기)은 그 화면에서 한다.
+// 지원자 줄과 "조 준비"를 누르면 조 준비 화면(GroupPrepPage.vue)으로 간다. 조 면접(질문 창 띄우기)은 조 준비의 "조 면접 입장"으로 들어간다.
+// 2026-12-03 사용자 지시("여기도 조 준비만 내버려두자"): 이 화면의 "조 면접 입장" 단추를 뺐다.
 // API는 명세에 없는 제안이다(api/index.js 의 myApi.newGradGroups).
 // 2026-11-29 사용자 지시: 목록을 읽지 못했으면 "맡은 신입 면접이 없습니다" 대신 읽지 못했다는 것과 "다시 읽기"를 보여 준다.
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { CalendarClock, CalendarDays, ChevronRight, DoorOpen, Users } from 'lucide-vue-next'
+import { CalendarClock, CalendarDays, ChevronRight, FileText, Users } from 'lucide-vue-next'
 import CardHead from '@/components/CardHead.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import LoadFailed from '@/components/LoadFailed.vue'
@@ -95,11 +96,6 @@ async function load() {
 }
 onMounted(load)
 
-const stats = computed(() => [
-  { label: '면접일', value: `${days.value.length}일` },
-  { label: '맡은 조', value: `${groups.value.length}개` },
-  { label: '지원자', value: `${count(groups.value)}명` },
-])
 // 큰 날짜 아래의 작은 제목: 오늘 면접 / 다음 면접일 / 지난 면접일
 const when = (d) => (isToday(d) ? '오늘 면접' : isPast(d) ? '지난 면접일' : '다음 면접일')
 // 면접일까지 남은 날: '내일', '4일 뒤', '2일 전'. 오늘이거나 날짜가 없으면 빈 글
@@ -109,22 +105,17 @@ function away(d) {
   return n === 1 ? '내일' : n > 0 ? `${n}일 뒤` : n === -1 ? '어제' : `${-n}일 전`
 }
 // 지원자 줄 → 조 준비(그 지원자를 고른 채), "(조) 면접 입장" → 조 면접(첫 번째 지원자부터). 2026-12-03 준비와 면접을 나눴다
-const open = (x, applicantNo) => router.push({ name: applicantNo ? 'group-prep' : 'group-room', params: { season: String(x.seasonId), kind: x.interviewType, code: x.groupCode }, query: applicantNo ? { applicant: applicantNo } : {} })
+// 조 준비(면접 전): 지원자를 주면 그 지원자부터, 안 주면 첫 번째 지원자부터. 조 면접(면접 중)은 첫 번째 지원자부터.
+// 2026-12-03 디자인 점검으로 "조 준비" · "조 면접 입장" 두 단추를 두었다가, 같은 날 사용자 지시로 "조 준비"만 남겼다
+const params = (x) => ({ season: String(x.seasonId), kind: x.interviewType, code: x.groupCode })
+const openPrep = (x, applicantNo) => router.push({ name: 'group-prep', params: params(x), query: applicantNo ? { applicant: applicantNo } : {} })
 </script>
 
 <template>
   <div class="space-y-5">
-    <header class="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <p class="text-[0.9rem] font-medium text-sub">{{ md(new Date().toISOString()) }}</p>
-        <h1 class="h-page">{{ auth.user?.name }}님의 신입 면접</h1>
-      </div>
-      <dl v-if="groups.length" class="flex">
-        <div v-for="s in stats" :key="s.label" class="flex items-baseline gap-1.5 border-l border-line px-4 first:border-0 first:pl-0 last:pr-0">
-          <dt class="text-[0.86rem] text-sub">{{ s.label }}</dt>
-          <dd class="text-[1.05rem] font-bold tabular-nums">{{ s.value }}</dd>
-        </div>
-      </dl>
+    <!-- 2026-12-03 디자인 점검: 같은 값을 여러 번 적지 않는다. 제목 위의 오늘 날짜(아래 큰 날짜와 겹침)와 제목 줄의 숫자(오른쪽 "내 면접일" 머리와 겹침)를 뺐다 -->
+    <header>
+      <h1 class="h-page">{{ auth.user?.name }}님의 신입 면접</h1>
     </header>
 
     <div v-if="loading" class="space-y-2"><div v-for="n in 4" :key="n" class="h-14 animate-pulse rounded-md bg-sunken" /></div>
@@ -143,7 +134,7 @@ const open = (x, applicantNo) => router.push({ name: applicantNo ? 'group-prep' 
         <p class="text-[2.4rem] font-bold leading-none tabular-nums tracking-[-0.04em]" :class="isPast(day.date) ? 'text-faint' : ''">{{ dayLabel(day.date) }}</p>
         <div>
           <p class="text-[0.95rem] font-semibold" :class="isPast(day.date) ? 'text-faint' : 'text-brand'">{{ when(day.date) }}<template v-if="away(day.date)"> · {{ away(day.date) }}</template></p>
-          <p class="mt-0.5 text-[0.9rem] tabular-nums text-sub">조 {{ day.groups.length }}개 · 지원자 {{ day.applicants }}명 · {{ day.groups.map(groupName).join(', ') }}</p>
+          <p class="mt-0.5 text-[0.9rem] tabular-nums text-sub">조 {{ day.groups.length }}개 · 지원자 {{ day.applicants }}명</p>
         </div>
       </section>
 
@@ -162,7 +153,9 @@ const open = (x, applicantNo) => router.push({ name: applicantNo ? 'group-prep' 
                 <p class="text-[1.02rem] font-bold tabular-nums"><template v-if="manySeasons">{{ g.seasonName }} · </template>{{ g.interviewTypeName }} {{ g.groupCode }} 조</p>
                 <p class="mt-0.5 flex min-w-0 items-center gap-1.5 text-[0.86rem] text-sub"><Users :size="15" class="shrink-0 text-faint" /><span class="truncate">면접위원 {{ g.interviewers.map((m) => m.name).join(', ') }}</span></p>
               </div>
-              <button class="btn btn-primary" :disabled="!g.applicants.length" :title="`${groupName(g)} 면접 화면으로 들어갑니다`" @click="open(g)"><DoorOpen :size="17" />{{ groupName(g) }} 면접 입장</button>
+              <div class="flex flex-wrap items-center gap-2">
+                <button class="btn" :disabled="!g.applicants.length" :title="`${groupName(g)}의 사전 리포트와 질문을 면접 전에 읽어 둡니다`" @click="openPrep(g)"><FileText :size="16" />조 준비</button>
+              </div>
             </div>
 
             <table v-if="list.length" class="w-full">
@@ -175,7 +168,7 @@ const open = (x, applicantNo) => router.push({ name: applicantNo ? 'group-prep' 
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="a in list" :key="a.applicantNo" class="row-line cursor-pointer" tabindex="0" title="눌러서 조 준비 화면에서 이 지원자의 사전 리포트와 질문 보기" @click="open(g, a.applicantNo)" @keydown.enter="open(g, a.applicantNo)">
+                <tr v-for="a in list" :key="a.applicantNo" class="row-line cursor-pointer" tabindex="0" title="눌러서 조 준비 화면에서 이 지원자의 사전 리포트와 질문 보기" @click="openPrep(g, a.applicantNo)" @keydown.enter="openPrep(g, a.applicantNo)">
                   <td class="td pl-4"><span class="flex h-7 w-7 items-center justify-center rounded-full bg-sunken text-[0.86rem] font-bold tabular-nums text-sub">{{ a.order }}</span></td>
                   <td class="td">
                     <span class="block truncate font-semibold">{{ a.name }}</span>
@@ -190,7 +183,7 @@ const open = (x, applicantNo) => router.push({ name: applicantNo ? 'group-prep' 
               <template #icon><Users :size="22" /></template>
             </EmptyState>
           </template>
-          <p class="border-t border-line px-4 py-2.5 text-[0.8rem] leading-snug text-faint">탭에서 조를 고르면 그 조의 지원자만 순번대로 보입니다. 지원자를 누르면 조 준비 화면에서 그 지원자의 사전 리포트와 질문을 미리 봅니다. 면접 중에는 ‘면접 입장’으로 조 면접 화면을 엽니다. 신입 면접은 조 단위로 진행하고, 평가는 이 시스템에 입력하지 않습니다.</p>
+          <p class="border-t border-line px-4 py-2.5 text-[0.8rem] leading-snug text-faint">탭에서 조를 고르면 그 조의 지원자만 순번대로 보입니다. ‘조 준비’나 지원자를 누르면 사전 리포트와 질문을 미리 보고, 그 화면의 ‘조 면접 입장’으로 조 면접을 엽니다. 신입 면접은 조 단위로 진행하고, 평가는 이 시스템에 입력하지 않습니다.</p>
         </section>
 
         <!-- 내 면접일: 면접일마다 한 줄, 그날의 조를 모두 적는다. 고른 날은 왼쪽 세로선으로 표시한다 -->

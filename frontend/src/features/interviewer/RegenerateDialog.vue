@@ -1,5 +1,6 @@
 <script setup>
 // 면접위원 > 신입 > 조 면접과 경력 > 사전 리포트(면접 전)의 "질문 다시 만들기" 팝업: 페르소나를 고르고, 다시 만드는 이유를 고르거나 적는다(2026-11-27 사용자 결정).
+// 2026-12-03: 신입 조 준비의 "페르소나 적용하기"(personaRequired)에서는 이유 · 직접 쓰기 칸을 뺐다(사용자 지시). 페르소나만 고른다.
 // 다시 만든 질문은 그 면접위원의 화면에만 적용된다. 같은 조(경력은 같은 면접)의 다른 면접위원에게는 처음 질문이 그대로 보인다.
 // 이유는 꼭 넣지 않아도 된다(입력 부담을 줄인다). 고른 이유와 적은 글은 AI가 질문을 다시 만들 때 참고한다.
 // 2026-12-03 사용자 지시("전체 다시 만들기는 페르소나 적용하기로 질문을 생성"): 신입 조 준비는 personaRequired 로 연다. 제목 · 단추가 "페르소나 적용하기"가 되고,
@@ -31,7 +32,8 @@ const REASONS = Object.entries(REGEN_REASON).map(([key, v]) => ({ key, label: v.
 const options = computed(() => (props.personaRequired ? props.personas : [{ id: null, name: '페르소나 없이', tone: 'neutral', description: '에이전트가 만드는 표현 그대로 다시 만듭니다.' }, ...props.personas]))
 const ready = computed(() => !props.personaRequired || picked.value != null)
 const toggle = (k) => (reasons.value = reasons.value.includes(k) ? reasons.value.filter((x) => x !== k) : [...reasons.value, k])
-const submit = () => !props.busy && ready.value && emit('submit', { personaId: picked.value, reasons: reasons.value, note: note.value.trim() })
+// 페르소나 적용하기는 이유 · 직접 쓰기를 받지 않으므로 빈 값으로 보낸다
+const submit = () => !props.busy && ready.value && emit('submit', props.personaRequired ? { personaId: picked.value, reasons: [], note: '' } : { personaId: picked.value, reasons: reasons.value, note: note.value.trim() })
 </script>
 
 <template>
@@ -50,7 +52,8 @@ const submit = () => !props.busy && ready.value && emit('submit', { personaId: p
         <p class="mt-1 text-[0.82rem] leading-snug" :class="personaRequired && !ready ? 'text-warn' : 'text-faint'">{{ personaRequired ? (ready ? '고른 페르소나의 말투와 접근 방식으로 질문을 모두 새로 만듭니다.' : '페르소나를 하나 골라 주세요.') : '고른 페르소나의 말투와 접근 방식으로 질문을 다시 만듭니다.' }}</p>
       </div>
 
-      <div>
+      <!-- 다시 만드는 이유 · 직접 쓰기: 신입 조 준비의 "페르소나 적용하기"에는 없다(2026-12-03 사용자 지시 "페르소나 적용하기 해당 부분 삭제"). 경력 사전 리포트에만 -->
+      <div v-if="!personaRequired">
         <p class="label mb-1">다시 만드는 이유 <span class="font-medium">(선택)</span></p>
         <div class="flex flex-wrap gap-1.5" aria-label="다시 만드는 이유">
           <button v-for="x in REASONS" :key="x.key" type="button" :aria-pressed="reasons.includes(x.key)" :disabled="busy" class="flex h-8 items-center gap-1 rounded-md border px-3 text-[0.88rem] font-medium transition-colors" :class="reasons.includes(x.key) ? 'border-ink bg-sunken text-ink' : 'border-line text-sub hover:bg-sunken'" @click="toggle(x.key)"><Check v-if="reasons.includes(x.key)" :size="14" class="shrink-0" />{{ x.label }}</button>
