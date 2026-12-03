@@ -1,6 +1,6 @@
 -- DSInterview DB 생성 스크립트 (Oracle 19c)
 -- 이 파일은 손으로 고치지 않는다. docs/20261201/db-design.md 를 고친 뒤 node tools/db/build-oracle-ddl.js 로 다시 만든다.
--- 표 52개. 번호 칸(id)이 있는 표는 표마다 시퀀스(표_sequence)로 번호를 매긴다. 사내 유저 · 부서 표로는 외래 키를 걸지 않는다.
+-- 표 53개. 번호 칸(id)이 있는 표는 표마다 시퀀스(표_sequence)로 번호를 매긴다. 사내 유저 · 부서 표로는 외래 키를 걸지 않는다.
 
 -- permission: 권한
 CREATE SEQUENCE permission_sequence START WITH 1 INCREMENT BY 50;
@@ -80,6 +80,9 @@ CREATE TABLE new_grad_recruitment (
   is_deleted                   VARCHAR2(1 CHAR) NOT NULL,
   deleted_date                 VARCHAR2(8 CHAR),
   deleted_by                   VARCHAR2(30 CHAR),
+  regeneration_scheduled_at    TIMESTAMP,
+  regeneration_requested_at    TIMESTAMP,
+  regeneration_requested_by    VARCHAR2(30 CHAR),
   created_at                   TIMESTAMP NOT NULL,
   created_by                   VARCHAR2(30 CHAR) NOT NULL,
   updated_at                   TIMESTAMP,
@@ -90,7 +93,8 @@ CREATE TABLE new_grad_recruitment (
   CONSTRAINT new_grad_recruitment_status_check CHECK (status IN ('OPEN', 'CLOSED')),
   CONSTRAINT new_grad_recruitment_closed_check CHECK ((status = 'OPEN' AND closed_at IS NULL AND closed_by IS NULL) OR (status = 'CLOSED' AND closed_at IS NOT NULL)),
   CONSTRAINT new_grad_recruitment_is_deleted_check CHECK (is_deleted IN ('Y', 'N')),
-  CONSTRAINT new_grad_recruitment_deleted_check CHECK ((is_deleted = 'N' AND deleted_date IS NULL AND deleted_by IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$') AND deleted_by IS NOT NULL))
+  CONSTRAINT new_grad_recruitment_deleted_check CHECK ((is_deleted = 'N' AND deleted_date IS NULL AND deleted_by IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$') AND deleted_by IS NOT NULL)),
+  CONSTRAINT new_grad_recruitment_regeneration_schedule_check CHECK ((regeneration_scheduled_at IS NULL AND regeneration_requested_at IS NULL AND regeneration_requested_by IS NULL) OR (regeneration_scheduled_at IS NOT NULL AND regeneration_requested_at IS NOT NULL AND regeneration_requested_by IS NOT NULL))
 );
 CREATE INDEX new_grad_recruitment_status_closed_at_index ON new_grad_recruitment (status, closed_at);
 CREATE UNIQUE INDEX new_grad_recruitment_recruitment_name_unique ON new_grad_recruitment (CASE WHEN is_deleted = 'N' THEN recruitment_name END);
@@ -105,6 +109,9 @@ COMMENT ON COLUMN new_grad_recruitment.closed_by IS '마감한 관리자의 사�
 COMMENT ON COLUMN new_grad_recruitment.is_deleted IS '삭제 유무. Y = 지운 시즌, N = 지금 시즌. 만들 때 N 으로 넣는다';
 COMMENT ON COLUMN new_grad_recruitment.deleted_date IS '삭제일. ''YYYYMMDD'' 여덟 자리(예 ''20261203''). 삭제 유무가 N 이면 NULL';
 COMMENT ON COLUMN new_grad_recruitment.deleted_by IS '지운 관리자의 사번. 삭제 유무가 N 이면 NULL (임시)';
+COMMENT ON COLUMN new_grad_recruitment.regeneration_scheduled_at IS '예약한 "확인 필요 모두 다시 만들기"를 시작할 때. 예약이 없으면 NULL(규칙 13)';
+COMMENT ON COLUMN new_grad_recruitment.regeneration_requested_at IS '그 예약을 한 때';
+COMMENT ON COLUMN new_grad_recruitment.regeneration_requested_by IS '그 예약을 한 관리자의 사번';
 COMMENT ON COLUMN new_grad_recruitment.created_at IS '등록일. 만든 때';
 COMMENT ON COLUMN new_grad_recruitment.created_by IS '등록자. 만든 관리자의 사번';
 COMMENT ON COLUMN new_grad_recruitment.updated_at IS '마지막으로 고친 때. 아래 "고친 일시"의 일들';
@@ -778,8 +785,6 @@ CREATE TABLE interview_question_set (
   pre_interview_report_id      NUMBER(19),
   regeneration_scope           VARCHAR2(20 CHAR) NOT NULL,
   base_question_set_id         NUMBER(19),
-  regeneration_reasons         VARCHAR2(200 CHAR),
-  regeneration_note            VARCHAR2(1000 CHAR),
   target_question_count        NUMBER(2) NOT NULL,
   generation_result            VARCHAR2(20 CHAR) NOT NULL,
   failure_reason               VARCHAR2(1000 CHAR),
@@ -815,8 +820,6 @@ COMMENT ON COLUMN interview_question_set.persona_id IS '만들 때 쓴 페르소
 COMMENT ON COLUMN interview_question_set.pre_interview_report_id IS '만들 때 쓴 사전 리포트 → pre_interview_report.id. 사전 리포트를 못 만들었으면 NULL';
 COMMENT ON COLUMN interview_question_set.regeneration_scope IS '다시 만든 범위. ALL(전체. 처음 만든 것과 저녁 자동 생성도) · SELECTED(고른 질문만. 3.26의 6번)';
 COMMENT ON COLUMN interview_question_set.base_question_set_id IS '고른 질문만 다시 만들었을 때 바탕이 된 묶음 → interview_question_set.id. ALL 이면 NULL';
-COMMENT ON COLUMN interview_question_set.regeneration_reasons IS '면접위원이 고른 다시 만드는 이유. 코드를 쉼표로 잇는다(NOT_FIT · TOO_GENERAL · ALREADY_KNOWN · GO_DEEPER · TONE). AI에 참고로 넘기는 값이다';
-COMMENT ON COLUMN interview_question_set.regeneration_note IS '면접위원이 적은 메모';
 COMMENT ON COLUMN interview_question_set.target_question_count IS '목표 질문 수. 만들기 시작할 때 질문 준비의 최대 질문 수(1~10)를 옮겨 적는다';
 COMMENT ON COLUMN interview_question_set.generation_result IS '만든 결과. RUNNING(만드는 중) · OK(정상) · SHORT(개수 부족) · FALLBACK(대체 질문이 들어감) · FAILED(실패)';
 COMMENT ON COLUMN interview_question_set.failure_reason IS '실패 · 개수 부족의 까닭';
@@ -837,6 +840,7 @@ CREATE TABLE interview_question (
   parent_question_id           NUMBER(19),
   question_type_id             NUMBER(19),
   question_type_name           VARCHAR2(100 CHAR),
+  question_type_priority       NUMBER(10),
   copied_from_question_id      NUMBER(19),
   sequence_number              NUMBER(3) NOT NULL,
   question_text                VARCHAR2(1000 CHAR) NOT NULL,
@@ -853,8 +857,9 @@ COMMENT ON TABLE interview_question IS '면접 질문';
 COMMENT ON COLUMN interview_question.id IS '기본 키. 표의 시퀀스(표_sequence)로 매긴다';
 COMMENT ON COLUMN interview_question.interview_question_set_id IS '어느 묶음의 질문인가 → interview_question_set.id';
 COMMENT ON COLUMN interview_question.parent_question_id IS '예상 꼬리 질문이면 위 질문 → interview_question.id. 준비된 질문은 NULL';
-COMMENT ON COLUMN interview_question.question_type_id IS '어느 질문 유형으로 만들었나 → question_type.id. 예상 꼬리 질문이거나 질문 유형이 지워졌으면 NULL';
+COMMENT ON COLUMN interview_question.question_type_id IS '어느 질문 유형으로 만들었나 → question_type.id. 예상 꼬리 질문이거나, 질문 유형 없이 지원자 정보만 보고 만들었거나(3.28의 만든 결과 기준 5), 질문 유형이 지워졌으면 NULL';
 COMMENT ON COLUMN interview_question.question_type_name IS '만든 때의 질문 유형 이름. 질문 유형을 고치거나 지워도 남는다';
+COMMENT ON COLUMN interview_question.question_type_priority IS '만든 때의 질문 유형 우선순위. 화면의 "우선순위 n"이다(2026-12-03. 면접위원 묶음에는 판단 결과가 없어 여기에 옮겨 적는다). 예상 꼬리 질문이거나 질문 유형 없이 만들었으면 NULL. 고른 질문만 다시 만들 때 옮겨 적는 줄은 바탕 줄의 값을 그대로 쓴다';
 COMMENT ON COLUMN interview_question.copied_from_question_id IS '고른 질문만 다시 만들 때 바탕 묶음에서 그대로 옮겨 적은 줄이면 그 줄 → interview_question.id. NULL = 이 묶음에서 AI가 만든 줄(2026-12-03. 3.26의 6번)';
 COMMENT ON COLUMN interview_question.sequence_number IS '순서. 준비된 질문은 묶음 안, 예상 꼬리 질문은 위 질문 안에서 1부터';
 COMMENT ON COLUMN interview_question.question_text IS '질문 글';
@@ -933,7 +938,7 @@ CREATE TABLE new_grad_interviewer_group (
   upload_id                    NUMBER(19) NOT NULL,
   interview_kind_code          VARCHAR2(30 CHAR) NOT NULL,
   group_code                   VARCHAR2(30 CHAR) NOT NULL,
-  interview_at                 TIMESTAMP NOT NULL,
+  interview_at                 TIMESTAMP,
   version                      NUMBER(10) NOT NULL,
   created_at                   TIMESTAMP NOT NULL,
   created_by                   VARCHAR2(30 CHAR) NOT NULL,
@@ -947,7 +952,7 @@ COMMENT ON COLUMN new_grad_interviewer_group.recruitment_id IS '채용 시즌 �
 COMMENT ON COLUMN new_grad_interviewer_group.upload_id IS '이 조를 마지막으로 바꾼 올리기 · 고치기 → new_grad_schedule_upload.id';
 COMMENT ON COLUMN new_grad_interviewer_group.interview_kind_code IS '면접 종류 코드. PERSONALITY(인성 면접) · JOB(직무 면접). 일정 파일을 넣은 칸이 정한다(파일 안의 열이 아니다. 2026-12-03 사용자 결정). 기본 키';
 COMMENT ON COLUMN new_grad_interviewer_group.group_code IS '평가위원조 코드. 기본 키. 같은 채용 시즌 · 같은 면접 종류 안에서 겹치지 않는다(인성 A1과 직무 A1은 따로 있다. 다른 시즌은 같은 조 코드를 다시 쓴다)';
-COMMENT ON COLUMN new_grad_interviewer_group.interview_at IS '면접일. 날짜만 쓰고 시각은 00:00이다';
+COMMENT ON COLUMN new_grad_interviewer_group.interview_at IS '면접일. 날짜만 쓰고 시각은 00:00이다. 면접위원 파일만 들어와 아직 모르면 NULL(2026-12-03 사용자가 권장안대로 정함)';
 COMMENT ON COLUMN new_grad_interviewer_group.version IS '고칠 때마다 1씩 늘린다. 두 사람이 같은 조를 함께 고치는 것을 막는다(409 SCHEDULE_CHANGED)';
 COMMENT ON COLUMN new_grad_interviewer_group.created_at IS '등록일. 처음 들어온 때';
 COMMENT ON COLUMN new_grad_interviewer_group.created_by IS '등록자. 처음 올린 관리자의 사번';
@@ -963,6 +968,7 @@ CREATE TABLE new_grad_applicant_schedule (
   group_code                   VARCHAR2(30 CHAR) NOT NULL,
   interview_order              NUMBER(5) NOT NULL,
   time_slot                    VARCHAR2(10 CHAR),
+  file_applicant_name          VARCHAR2(50 CHAR),
   created_at                   TIMESTAMP NOT NULL,
   created_by                   VARCHAR2(30 CHAR) NOT NULL,
   CONSTRAINT new_grad_applicant_schedule_primary_key PRIMARY KEY (recruitment_id, interview_kind_code, applicant_number),
@@ -978,6 +984,7 @@ COMMENT ON COLUMN new_grad_applicant_schedule.applicant_number IS '접수번호.
 COMMENT ON COLUMN new_grad_applicant_schedule.group_code IS '평가위원조 코드';
 COMMENT ON COLUMN new_grad_applicant_schedule.interview_order IS '평가조. 조 안의 순번(1부터)';
 COMMENT ON COLUMN new_grad_applicant_schedule.time_slot IS '시간. AM(오전) · PM(오후). 저장하고 엑셀로 돌려주기만 하고 화면에는 내지 않는다(2026-11-27 사용자 지시)';
+COMMENT ON COLUMN new_grad_applicant_schedule.file_applicant_name IS '일정 파일에 적힌 이름. 신입 기본사항에 그 접수번호가 없을 때만 화면 · 내려받는 엑셀에 쓴다(2026-12-03 사용자가 권장안대로 정함). 조 고치기로 새로 넣은 지원자는 기본사항에서 고르므로 NULL';
 COMMENT ON COLUMN new_grad_applicant_schedule.created_at IS '등록일. 넣은 때';
 COMMENT ON COLUMN new_grad_applicant_schedule.created_by IS '등록자. 올리거나 고친 관리자의 사번';
 
@@ -1289,6 +1296,7 @@ CREATE TABLE experienced_applicant_import (
   removed_applicant_count      NUMBER(10),
   locked_applicant_count       NUMBER(10),
   changed_attachment_count     NUMBER(10),
+  received_schedule_count      NUMBER(10),
   schedule_alert_count         NUMBER(10),
   finished_at                  TIMESTAMP,
   created_at                   TIMESTAMP NOT NULL,
@@ -1308,6 +1316,7 @@ COMMENT ON COLUMN experienced_applicant_import.unchanged_applicant_count IS '그
 COMMENT ON COLUMN experienced_applicant_import.removed_applicant_count IS '이번에 오지 않아 지운 지원자 수';
 COMMENT ON COLUMN experienced_applicant_import.locked_applicant_count IS '면접일이 지나 바꾸지 않은 지원자 수';
 COMMENT ON COLUMN experienced_applicant_import.changed_attachment_count IS '새로 오거나 지문이 바뀌어 추출하는 첨부파일 수';
+COMMENT ON COLUMN experienced_applicant_import.received_schedule_count IS '받은 면접 일정 수(화면 알림 "면접 일정 N건". 2026-12-03 목업과 맞춤)';
 COMMENT ON COLUMN experienced_applicant_import.schedule_alert_count IS '면접 일정에서 알린 건수(맞는 면접이 없거나 둘 옴, 3.46)';
 COMMENT ON COLUMN experienced_applicant_import.finished_at IS '끝난 때. 가져오는 중이면 NULL';
 COMMENT ON COLUMN experienced_applicant_import.created_at IS '등록일. 시작한 때';
@@ -1448,6 +1457,7 @@ CREATE TABLE follow_up_recommendation (
   prepared_question_id         NUMBER(19),
   recommendation_text          VARCHAR2(1000 CHAR) NOT NULL,
   rationale                    VARCHAR2(500 CHAR),
+  agent_recommendation_key     VARCHAR2(50 CHAR),
   created_at                   TIMESTAMP NOT NULL,
   created_by                   VARCHAR2(30 CHAR),
   CONSTRAINT follow_up_recommendation_primary_key PRIMARY KEY (id),
@@ -1455,6 +1465,7 @@ CREATE TABLE follow_up_recommendation (
   CONSTRAINT follow_up_recommendation_prepared_question_check CHECK ((origin_kind = 'PREPARED' AND prepared_question_id IS NOT NULL) OR (origin_kind = 'ANSWER' AND prepared_question_id IS NULL))
 );
 CREATE INDEX follow_up_recommendation_interview_session_id_index ON follow_up_recommendation (interview_session_id);
+CREATE UNIQUE INDEX follow_up_recommendation_agent_key_unique ON follow_up_recommendation (CASE WHEN agent_recommendation_key IS NOT NULL THEN interview_session_id END, agent_recommendation_key);
 COMMENT ON TABLE follow_up_recommendation IS '실시간 꼬리 질문 추천';
 COMMENT ON COLUMN follow_up_recommendation.id IS '기본 키';
 COMMENT ON COLUMN follow_up_recommendation.interview_session_id IS '어느 방의 추천인가 → interview_session.id';
@@ -1464,6 +1475,7 @@ COMMENT ON COLUMN follow_up_recommendation.origin_kind IS '출처. PREPARED(미�
 COMMENT ON COLUMN follow_up_recommendation.prepared_question_id IS '추천한 예상 꼬리 질문 → interview_question.id. PREPARED 일 때만 채운다';
 COMMENT ON COLUMN follow_up_recommendation.recommendation_text IS '추천한 질문 글';
 COMMENT ON COLUMN follow_up_recommendation.rationale IS '추천한 까닭(예: 판단한 근거의 수치 확인)';
+COMMENT ON COLUMN follow_up_recommendation.agent_recommendation_key IS 'Agent가 실시간 이벤트에 붙인 추천 번호(예 f-3-1-0). 화면은 이 번호로 추천을 받고 채택할 때 이 번호로 서버의 줄을 찾는다(2026-12-03. 목업 clientId). Agent가 번호를 주지 않으면 NULL';
 COMMENT ON COLUMN follow_up_recommendation.created_at IS '등록일. 추천한 때';
 COMMENT ON COLUMN follow_up_recommendation.created_by IS '등록자. 면접위원이 "꼬리 질문 지금 만들기"를 눌렀으면 그 사번, 저절로 추천했으면 NULL';
 
@@ -1532,6 +1544,38 @@ COMMENT ON COLUMN interviewer_memo.created_by IS '등록자. 쓴 면접위원의
 COMMENT ON COLUMN interviewer_memo.updated_at IS '마지막으로 저장한 때';
 COMMENT ON COLUMN interviewer_memo.updated_by IS '마지막으로 저장한 사람의 사번(쓴 면접위원)';
 
+-- interview_evaluation: 면접 평가
+CREATE SEQUENCE interview_evaluation_sequence START WITH 1 INCREMENT BY 50;
+CREATE TABLE interview_evaluation (
+  id                           NUMBER(19) DEFAULT interview_evaluation_sequence.NEXTVAL NOT NULL,
+  interview_id                 NUMBER(19) NOT NULL,
+  employee_number              VARCHAR2(30 CHAR) NOT NULL,
+  report_item_id               NUMBER(19),
+  report_item_name             VARCHAR2(100 CHAR) NOT NULL,
+  report_item_sort_order       NUMBER(10) NOT NULL,
+  evaluation_text              VARCHAR2(1000 CHAR) NOT NULL,
+  created_at                   TIMESTAMP NOT NULL,
+  created_by                   VARCHAR2(30 CHAR) NOT NULL,
+  updated_at                   TIMESTAMP,
+  updated_by                   VARCHAR2(30 CHAR),
+  CONSTRAINT interview_evaluation_primary_key PRIMARY KEY (id)
+);
+CREATE INDEX interview_evaluation_interview_employee_index ON interview_evaluation (interview_id, employee_number);
+CREATE INDEX interview_evaluation_report_item_id_index ON interview_evaluation (report_item_id);
+CREATE UNIQUE INDEX interview_evaluation_item_unique ON interview_evaluation (CASE WHEN report_item_id IS NOT NULL THEN interview_id END, CASE WHEN report_item_id IS NOT NULL THEN employee_number END, report_item_id);
+COMMENT ON TABLE interview_evaluation IS '면접 평가';
+COMMENT ON COLUMN interview_evaluation.id IS '기본 키. 표의 시퀀스(표_sequence)로 매긴다(리포트 항목이 지워지면 아래 키에 NULL이 생겨 받은 키로 쓸 수 없다)';
+COMMENT ON COLUMN interview_evaluation.interview_id IS '어느 면접의 평가인가 → interview.id';
+COMMENT ON COLUMN interview_evaluation.employee_number IS '적은 면접위원의 사번';
+COMMENT ON COLUMN interview_evaluation.report_item_id IS '어느 리포트 항목의 평가인가 → report_item.id. 관리자가 그 항목을 지우면 NULL';
+COMMENT ON COLUMN interview_evaluation.report_item_name IS '처음 적은 때의 리포트 항목 이름. 항목을 지워도 지난 평가를 이 이름으로 보인다';
+COMMENT ON COLUMN interview_evaluation.report_item_sort_order IS '처음 적은 때의 리포트 항목 순서. 지운 항목의 평가를 늘어놓을 때 쓴다';
+COMMENT ON COLUMN interview_evaluation.evaluation_text IS '평가 글(목업과 같이 1,000자까지)';
+COMMENT ON COLUMN interview_evaluation.created_at IS '등록일. 처음 저장한 때';
+COMMENT ON COLUMN interview_evaluation.created_by IS '등록자. 적은 면접위원의 사번';
+COMMENT ON COLUMN interview_evaluation.updated_at IS '마지막으로 고친 때';
+COMMENT ON COLUMN interview_evaluation.updated_by IS '마지막으로 고친 사람의 사번(적은 면접위원)';
+
 -- interview_report: AI 리포트
 CREATE TABLE interview_report (
   interview_id                 NUMBER(19) NOT NULL,
@@ -1542,13 +1586,15 @@ CREATE TABLE interview_report (
   attempt_count                NUMBER(3) NOT NULL,
   next_attempt_at              TIMESTAMP,
   failure_reason               VARCHAR2(1000 CHAR),
+  skip_reason                  VARCHAR2(30 CHAR),
   generated_at                 TIMESTAMP,
   created_at                   TIMESTAMP NOT NULL,
   created_by                   VARCHAR2(30 CHAR),
   CONSTRAINT interview_report_primary_key PRIMARY KEY (interview_id),
   CONSTRAINT interview_report_report_status_check CHECK (report_status IN ('PENDING', 'RUNNING', 'RETRY', 'SUCCEEDED', 'FAILED', 'SKIPPED')),
   CONSTRAINT interview_report_attempt_count_check CHECK (attempt_count >= 0),
-  CONSTRAINT interview_report_retry_check CHECK (report_status <> 'RETRY' OR next_attempt_at IS NOT NULL)
+  CONSTRAINT interview_report_retry_check CHECK (report_status <> 'RETRY' OR next_attempt_at IS NOT NULL),
+  CONSTRAINT interview_report_skip_reason_check CHECK ((report_status = 'SKIPPED' AND skip_reason IN ('NO_AGENT', 'AGENT_OFF', 'LIVE_OFF')) OR (report_status <> 'SKIPPED' AND skip_reason IS NULL))
 );
 CREATE INDEX interview_report_report_status_index ON interview_report (report_status, next_attempt_at);
 COMMENT ON TABLE interview_report IS 'AI 리포트';
@@ -1560,6 +1606,7 @@ COMMENT ON COLUMN interview_report.ai_model_name IS '만들 때 쓴 AI 모델 �
 COMMENT ON COLUMN interview_report.attempt_count IS '시도한 횟수. 처음 0';
 COMMENT ON COLUMN interview_report.next_attempt_at IS '다음에 다시 시도할 때. RETRY 일 때만 채운다';
 COMMENT ON COLUMN interview_report.failure_reason IS '마지막 실패 까닭';
+COMMENT ON COLUMN interview_report.skip_reason IS '만들지 않은 까닭. SKIPPED 일 때만 채운다: NO_AGENT(맞는 에이전트 없음) · AGENT_OFF(에이전트 사용 여부 N) · LIVE_OFF(면접 AI 사용 여부 N이라 녹음하지 않음). 그때의 설정으로 정해 남긴다(나중에 설정을 바꿔도 남게. 2026-12-03 목업과 맞춤)';
 COMMENT ON COLUMN interview_report.generated_at IS '다 만든 때';
 COMMENT ON COLUMN interview_report.created_at IS '등록일. 면접 방이 끝나 넣은 때';
 COMMENT ON COLUMN interview_report.created_by IS '등록자. 시스템이 넣으므로 NULL';
@@ -1714,6 +1761,8 @@ ALTER TABLE follow_up_adoption ADD CONSTRAINT follow_up_adoption_follow_up_recom
 ALTER TABLE question_asked_mark ADD CONSTRAINT question_asked_mark_interview_question_id_foreign_key FOREIGN KEY (interview_question_id) REFERENCES interview_question(id);
 ALTER TABLE question_asked_mark ADD CONSTRAINT question_asked_mark_follow_up_recommendation_id_foreign_key FOREIGN KEY (follow_up_recommendation_id) REFERENCES follow_up_recommendation(id);
 ALTER TABLE interviewer_memo ADD CONSTRAINT interviewer_memo_interview_id_foreign_key FOREIGN KEY (interview_id) REFERENCES interview(id);
+ALTER TABLE interview_evaluation ADD CONSTRAINT interview_evaluation_interview_id_foreign_key FOREIGN KEY (interview_id) REFERENCES interview(id);
+ALTER TABLE interview_evaluation ADD CONSTRAINT interview_evaluation_report_item_id_foreign_key FOREIGN KEY (report_item_id) REFERENCES report_item(id);
 ALTER TABLE interview_report ADD CONSTRAINT interview_report_interview_id_foreign_key FOREIGN KEY (interview_id) REFERENCES interview(id);
 ALTER TABLE mail_delivery ADD CONSTRAINT mail_delivery_interview_report_id_foreign_key FOREIGN KEY (interview_report_id) REFERENCES interview_report(interview_id);
 ALTER TABLE common_code ADD CONSTRAINT common_code_group_code_foreign_key FOREIGN KEY (group_code) REFERENCES common_code_group(group_code);
@@ -1738,9 +1787,11 @@ INSERT INTO interview_kind (applicant_type_id, interview_kind_code, interview_ki
 INSERT INTO question_generation_setting (interview_kind_id, max_question_count, expected_follow_up_count, created_at) SELECT id, 5, 2, SYSTIMESTAMP FROM interview_kind;
 INSERT INTO follow_up_setting (interview_kind_id, generation_guide, recommendation_count, use_persona_tone, banned_question, created_at) SELECT k.id, '답변에서 구체적이지 않은 부분을 찾아 사실과 본인의 역할을 확인하는 질문을 만든다.', 2, 'Y', CASE t.track WHEN 'EXPERIENCED' THEN '전 직장의 영업 비밀에 해당하는 내용은 묻지 않는다.' END, SYSTIMESTAMP FROM interview_kind k JOIN applicant_type t ON t.id = k.applicant_type_id;
 INSERT INTO report_setting (interview_kind_id, include_good, include_weak, include_unknown, include_quote, writing_guide, created_at) SELECT id, 'Y', 'Y', 'N', 'Y', '점수나 등급은 매기지 않는다. 리포트 항목마다 잘 드러난 부분과 미흡했던 부분을 서술하고 근거가 된 답변을 인용한다. 합격 여부 판단은 쓰지 않는다.', SYSTIMESTAMP FROM interview_kind;
-INSERT INTO report_item (report_setting_id, sort_order, item_name, description, created_at) SELECT r.interview_kind_id, 1, '직무 역량', '직무 지식과 경험을 구체적 사례로 설명하는가', SYSTIMESTAMP FROM report_setting r JOIN interview_kind k ON k.id = r.interview_kind_id JOIN applicant_type t ON t.id = k.applicant_type_id WHERE k.interview_kind_code = 'JOB';
-INSERT INTO report_item (report_setting_id, sort_order, item_name, description, created_at) SELECT r.interview_kind_id, 2, '문제 해결', '문제의 원인을 파악하고 해결한 과정이 논리적인가', SYSTIMESTAMP FROM report_setting r JOIN interview_kind k ON k.id = r.interview_kind_id JOIN applicant_type t ON t.id = k.applicant_type_id WHERE k.interview_kind_code = 'JOB';
-INSERT INTO report_item (report_setting_id, sort_order, item_name, description, created_at) SELECT r.interview_kind_id, 3, '협업과 소통', '함께 일하는 상황에서 본인의 역할과 행동이 드러나는가', SYSTIMESTAMP FROM report_setting r JOIN interview_kind k ON k.id = r.interview_kind_id JOIN applicant_type t ON t.id = k.applicant_type_id WHERE k.interview_kind_code = 'JOB';
+INSERT INTO report_item (report_setting_id, sort_order, item_name, description, created_at) SELECT r.interview_kind_id, 1, '직무 역량', '직무 지식과 경험을 구체적 사례로 설명하는가', SYSTIMESTAMP FROM report_setting r JOIN interview_kind k ON k.id = r.interview_kind_id JOIN applicant_type t ON t.id = k.applicant_type_id WHERE k.interview_kind_code = 'JOB' AND t.track = 'NEW_GRAD';
+INSERT INTO report_item (report_setting_id, sort_order, item_name, description, created_at) SELECT r.interview_kind_id, 2, '문제 해결', '문제의 원인을 파악하고 해결한 과정이 논리적인가', SYSTIMESTAMP FROM report_setting r JOIN interview_kind k ON k.id = r.interview_kind_id JOIN applicant_type t ON t.id = k.applicant_type_id WHERE k.interview_kind_code = 'JOB' AND t.track = 'NEW_GRAD';
+INSERT INTO report_item (report_setting_id, sort_order, item_name, description, created_at) SELECT r.interview_kind_id, 3, '협업과 소통', '함께 일하는 상황에서 본인의 역할과 행동이 드러나는가', SYSTIMESTAMP FROM report_setting r JOIN interview_kind k ON k.id = r.interview_kind_id JOIN applicant_type t ON t.id = k.applicant_type_id WHERE k.interview_kind_code = 'JOB' AND t.track = 'NEW_GRAD';
+INSERT INTO report_item (report_setting_id, sort_order, item_name, description, created_at) SELECT r.interview_kind_id, 1, 'Job Description', '공고의 직무 내용과 지원자의 경력 · 경험이 맞는가', SYSTIMESTAMP FROM report_setting r JOIN interview_kind k ON k.id = r.interview_kind_id JOIN applicant_type t ON t.id = k.applicant_type_id WHERE k.interview_kind_code = 'JOB' AND t.track = 'EXPERIENCED';
+INSERT INTO report_item (report_setting_id, sort_order, item_name, description, created_at) SELECT r.interview_kind_id, 2, '보유역량 FIT', '업무 경험/성과, 전문지식', SYSTIMESTAMP FROM report_setting r JOIN interview_kind k ON k.id = r.interview_kind_id JOIN applicant_type t ON t.id = k.applicant_type_id WHERE k.interview_kind_code = 'JOB' AND t.track = 'EXPERIENCED';
 INSERT INTO report_item (report_setting_id, sort_order, item_name, description, created_at) SELECT r.interview_kind_id, 1, '협업과 소통', '갈등 상황에서 본인의 역할과 행동이 드러나는가', SYSTIMESTAMP FROM report_setting r JOIN interview_kind k ON k.id = r.interview_kind_id JOIN applicant_type t ON t.id = k.applicant_type_id WHERE k.interview_kind_code = 'PERSONALITY' AND t.track = 'NEW_GRAD';
 INSERT INTO report_item (report_setting_id, sort_order, item_name, description, created_at) SELECT r.interview_kind_id, 2, '태도와 책임감', '맡은 일을 끝까지 해내고 결과에 책임지는 모습이 보이는가', SYSTIMESTAMP FROM report_setting r JOIN interview_kind k ON k.id = r.interview_kind_id JOIN applicant_type t ON t.id = k.applicant_type_id WHERE k.interview_kind_code = 'PERSONALITY' AND t.track = 'NEW_GRAD';
 INSERT INTO report_item (report_setting_id, sort_order, item_name, description, created_at) SELECT r.interview_kind_id, 3, '가치관', '중요하게 여기는 원칙이 실제 선택과 행동으로 이어졌는가', SYSTIMESTAMP FROM report_setting r JOIN interview_kind k ON k.id = r.interview_kind_id JOIN applicant_type t ON t.id = k.applicant_type_id WHERE k.interview_kind_code = 'PERSONALITY' AND t.track = 'NEW_GRAD';

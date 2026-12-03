@@ -64,6 +64,8 @@ const CONSTRAINTS = {
       { name: 'closed_check', check: "(status = 'OPEN' AND closed_at IS NULL AND closed_by IS NULL) OR (status = 'CLOSED' AND closed_at IS NOT NULL)" },
       { name: 'is_deleted_check', check: "is_deleted IN ('Y', 'N')" },
       { name: 'deleted_check', check: "(is_deleted = 'N' AND deleted_date IS NULL AND deleted_by IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$') AND deleted_by IS NOT NULL)" },
+      // "확인 필요 모두 다시 만들기" 예약 칸 셋은 함께 채우거나 함께 비운다(문서 3.2a의 13번, 2026-12-03)
+      { name: 'regeneration_schedule_check', check: '(regeneration_scheduled_at IS NULL AND regeneration_requested_at IS NULL AND regeneration_requested_by IS NULL) OR (regeneration_scheduled_at IS NOT NULL AND regeneration_requested_at IS NOT NULL AND regeneration_requested_by IS NOT NULL)' },
     ],
     // 자동 마감 작업과 목록의 30일 숨김이 쓴다
     indexes: [{ name: 'status_closed_at_index', columns: ['status', 'closed_at'] }],
@@ -159,9 +161,11 @@ const CONSTRAINTS = {
   report_item: {
     unique: [{ name: 'item_name_unique', columns: ['report_setting_id', 'item_name'] }],
     foreignKeys: [{ name: 'report_setting_id_foreign_key', columns: ['report_setting_id'], references: 'report_setting(interview_kind_id)' }],
-    // 면접 종류 · 구분마다 세 항목(목업 mocks/data.js 의 reportDefault)
+    // 면접 종류 · 구분마다 두세 항목(목업 mocks/data.js 의 reportDefault)
     seed: [
-      ['JOB', null, [['직무 역량', '직무 지식과 경험을 구체적 사례로 설명하는가'], ['문제 해결', '문제의 원인을 파악하고 해결한 과정이 논리적인가'], ['협업과 소통', '함께 일하는 상황에서 본인의 역할과 행동이 드러나는가']]],
+      ['JOB', 'NEW_GRAD', [['직무 역량', '직무 지식과 경험을 구체적 사례로 설명하는가'], ['문제 해결', '문제의 원인을 파악하고 해결한 과정이 논리적인가'], ['협업과 소통', '함께 일하는 상황에서 본인의 역할과 행동이 드러나는가']]],
+      // 경력 직무 면접은 글로벌인재포털의 평가 항목(2026-12-03 사용자 결정)
+      ['JOB', 'EXPERIENCED', [['Job Description', '공고의 직무 내용과 지원자의 경력 · 경험이 맞는가'], ['보유역량 FIT', '업무 경험/성과, 전문지식']]],
       ['PERSONALITY', 'NEW_GRAD', [['협업과 소통', '갈등 상황에서 본인의 역할과 행동이 드러나는가'], ['태도와 책임감', '맡은 일을 끝까지 해내고 결과에 책임지는 모습이 보이는가'], ['가치관', '중요하게 여기는 원칙이 실제 선택과 행동으로 이어졌는가']]],
       ['PERSONALITY', 'EXPERIENCED', [['협업과 소통', '이해관계가 다른 상대와 일할 때 본인의 역할과 행동이 드러나는가'], ['이직 동기', '회사를 옮긴 기준이 일관되고 이번 지원과 이어지는가'], ['조직 적응', '새 조직의 방식에 맞추고 필요한 변화를 제안한 경험이 있는가']]],
     ].flatMap(([kind, track, items]) => items.map(([name, description], i) =>
@@ -427,6 +431,8 @@ const CONSTRAINTS = {
       { name: 'prepared_question_id_foreign_key', columns: ['prepared_question_id'], references: 'interview_question(id)' },
     ],
     indexes: [{ name: 'interview_session_id_index', columns: ['interview_session_id'] }],
+    // 한 방 안에서 Agent의 추천 번호는 겹치지 않는다. 번호가 NULL인 줄은 막지 않는다(부분 NULL 복합 유니크는 Oracle이 견주므로 함수 인덱스로. 문서 3.52, 2026-12-03)
+    extra: ["CREATE UNIQUE INDEX follow_up_recommendation_agent_key_unique ON follow_up_recommendation (CASE WHEN agent_recommendation_key IS NOT NULL THEN interview_session_id END, agent_recommendation_key);"],
   },
   follow_up_adoption: {
     primaryKey: ['follow_up_recommendation_id', 'employee_number'],
@@ -455,12 +461,27 @@ const CONSTRAINTS = {
     primaryKey: ['interview_id', 'employee_number'],
     foreignKeys: [{ name: 'interview_id_foreign_key', columns: ['interview_id'], references: 'interview(id)' }],
   },
+  // 경력 면접 평가(문서 3.55a, 2026-12-03 사용자 결정)
+  interview_evaluation: {
+    foreignKeys: [
+      { name: 'interview_id_foreign_key', columns: ['interview_id'], references: 'interview(id)' },
+      { name: 'report_item_id_foreign_key', columns: ['report_item_id'], references: 'report_item(id)' },
+    ],
+    indexes: [
+      { name: 'interview_employee_index', columns: ['interview_id', 'employee_number'] },
+      { name: 'report_item_id_index', columns: ['report_item_id'] },
+    ],
+    // 면접 × 면접위원 × 리포트 항목마다 한 줄. 항목이 지워져 NULL인 줄은 막지 않는다
+    extra: ["CREATE UNIQUE INDEX interview_evaluation_item_unique ON interview_evaluation (CASE WHEN report_item_id IS NOT NULL THEN interview_id END, CASE WHEN report_item_id IS NOT NULL THEN employee_number END, report_item_id);"],
+  },
   interview_report: {
     primaryKey: ['interview_id'],
     check: [
       { name: 'report_status_check', check: `report_status IN (${list(JOB_STATES)})` },
       { name: 'attempt_count_check', check: 'attempt_count >= 0' },
       { name: 'retry_check', check: "report_status <> 'RETRY' OR next_attempt_at IS NOT NULL" },
+      // 만들지 않은 까닭은 SKIPPED 일 때만(문서 3.56, 2026-12-03)
+      { name: 'skip_reason_check', check: "(report_status = 'SKIPPED' AND skip_reason IN ('NO_AGENT', 'AGENT_OFF', 'LIVE_OFF')) OR (report_status <> 'SKIPPED' AND skip_reason IS NULL)" },
     ],
     foreignKeys: [{ name: 'interview_id_foreign_key', columns: ['interview_id'], references: 'interview(id)' }],
     indexes: [{ name: 'report_status_index', columns: ['report_status', 'next_attempt_at'] }],
