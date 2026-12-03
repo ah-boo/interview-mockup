@@ -259,6 +259,9 @@ export const SCHEDULE_COLUMNS = {
 
 /** 면접위원 파일의 행: 번호, 평가위원조, 평가위원번호, 평가위원아이디, 구분, 사번, 이름, 생년월일, 회사명, 부서명, 최종로그아웃, 마감여부, 녹스아이디(파일의 직급명 칸은 읽지 않는다).
  * 직무 면접은 면접위원을 30명 밀어서 짠다(인성 조와 다른 사람이 든다) */
+// 견본: 로그인하는 면접위원 박준호(E1002)는 오늘(둘째 면접일) 인성 B2 · 인성 B5 조에도 든다(셋째 자리). 원래 든 직무 B8 조와 함께 오늘 조가 셋이다.
+// 한 면접위원이 같은 날 여러 조에 들어가도 된다(2026-12-03 현업 요청). 면접위원 화면에서 하루에 조가 여럿인 모양을 보이려고 넣었다
+const KNOWN_TODAY = { PERSONALITY: [1, 4] } // 면접 종류 → 박준호를 넣는 오늘의 조 번호 - 1
 export function scheduleInterviewerRows(interviewType = 'PERSONALITY') {
   const shift = interviewType === 'JOB' ? 30 : 0
   let no = 0
@@ -268,7 +271,7 @@ export function scheduleInterviewerRows(interviewType = 'PERSONALITY') {
       const group = `${LETTERS[day]}${g + 1}`
       for (let k = 0; k < MEMBERS_PER_GROUP; k += 1) {
         // 하루에 한 사람은 한 조에만 든다. 날이 바뀌면 조가 달라진다
-        const x = MEMBERS[(g * MEMBERS_PER_GROUP + k + day * 7 + shift) % MEMBER_COUNT]
+        const x = day === 1 && k === 2 && (KNOWN_TODAY[interviewType] || []).includes(g) ? MEMBERS[0] : MEMBERS[(g * MEMBERS_PER_GROUP + k + day * 7 + shift) % MEMBER_COUNT]
         rows.push({ no: ++no, interview_type: interviewType, group_code: group, member_no: k + 1, member_id: `${group}-${k + 1}`, category: '', employee_no: x[0], name: x[1], birth_date: '', company: '삼성전자', department: x[2], last_logout: '', closed: 'N', knox_id: x[3] })
       }
     }
