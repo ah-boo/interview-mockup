@@ -200,7 +200,8 @@ export const myApi = {
   newGradGroups: () => http.get('/me/new-grad/groups'), // { items[{ seasonId, seasonName, interviewType, interviewTypeName, groupCode, date, interviewers, applicants }] }
   newGradGroup: (season, type, code) => http.get(`/me/new-grad/seasons/${season}/groups/${type}/${encodeURIComponent(code)}`), // 조 하나(조 면접 화면)
   newGradGroupApplicant: (season, type, code, applicantNo) => http.get(`/me/new-grad/seasons/${season}/groups/${type}/${encodeURIComponent(code)}/applicants/${applicantNo}`), // { applicant, brief, interviews[그 조의 면접 종류 하나: { interviewType, agent, questions }] }
-  // 조 면접에서 그 지원자의 질문을 나만 다시 만든다. body: { interviewType, personaId(null 이면 페르소나 없이), reasons[이유 키], note(직접 쓴 글) }. 답은 위와 같은 모양
+  // 조 준비에서 그 지원자의 질문을 나만 다시 만든다. body: { interviewType, personaId(null 이면 페르소나 없이), reasons[이유 키], note(직접 쓴 글), questionIds?[] }. 답은 위와 같은 모양
+  // questionIds 를 주면 고른 질문 · 예상 꼬리 질문("질문 id#f순번")만 다시 만든다(2026-12-03 사용자 지시). 화면의 질문과 맞지 않으면 409 QUESTION_CHANGED
   regenerateNewGradQuestions: (season, type, code, applicantNo, body) => http.post(`/me/new-grad/seasons/${season}/groups/${type}/${encodeURIComponent(code)}/applicants/${applicantNo}/questions/regenerate`, body),
   resetNewGradQuestions: (season, type, code, applicantNo, interviewType) => http.post(`/me/new-grad/seasons/${season}/groups/${type}/${encodeURIComponent(code)}/applicants/${applicantNo}/questions/reset`, { interviewType }), // 처음 질문으로
   experiencedInterviews: () => http.get('/me/experienced/interviews'), // { items[면접 + report(끝난 면접의 AI 리포트 작업 상태)] }

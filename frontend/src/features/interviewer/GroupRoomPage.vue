@@ -1,7 +1,7 @@
 <script setup>
 // 면접위원 > 신입 > 조 면접: 면접 중에 쓰는 화면. 한 조의 지원자를 순번대로 넘기며 사전 리포트와 미리 만든 질문을 보고, 물은 질문을 표시한다.
 // 2026-12-03 사용자 지시("준비 화면과 면접 화면의 분리"): 준비할 때의 일(질문 다시 만들기 · 처음 질문으로)은 조 준비 화면(GroupPrepPage.vue)으로 옮기고, 이 화면은 면접 중의 일만 둔다.
-//   경력 면접 방처럼 왼쪽 메뉴 없이 화면 전체를 쓴다(meta.bare). 위쪽 줄: ← (조 준비로) · 조 이름 · 면접일 · 면접위원, 오른쪽 질문 창 시안 고르기 · "질문 창 띄우기" · "조 면접 마치기".
+//   기존 조 면접 화면의 모양(왼쪽 메뉴, 맨 위 "← 조 준비", 제목 줄)을 그대로 쓴다. 제목 줄: 면접 종류 배지 · "(조) 조 면접" · 면접일 · 면접위원, 오른쪽 질문 창 시안 고르기 · "질문 창 띄우기" · "조 면접 마치기".
 //   주소: /interviewer/new-grad/groups/:season/:kind/:code/room (group-room). 보고 있는 지원자는 ?applicant=접수번호(조 준비와 같다). "조 면접 마치기"와 ←는 조 준비로 돌아간다.
 // 가져온 곳: 기존 목업(interview-mockup-2026-w53.html)의 "질문 화면"(녹음을 쓰지 않는 면접의 면접 방) — 왼쪽 지원자 요약, 가운데 질문과 예상 꼬리 질문,
 //            질문을 누르면 "물었음". 개발팀 원본의 면접 방(features/room)은 면접 한 건 · 녹음 기준이라 모양만 참고해 새로 썼다.
@@ -125,25 +125,27 @@ async function finish() {
 </script>
 
 <template>
-  <div class="flex min-h-screen flex-col bg-bg">
-    <!-- 위쪽 줄: 경력 면접 방과 같은 자리 -->
-    <header class="sticky top-0 z-10 flex h-[52px] shrink-0 items-center gap-3 border-b border-line bg-surface px-3">
-      <button type="button" class="btn btn-ghost btn-icon btn-sm" aria-label="조 준비로" title="조 준비로 돌아갑니다" @click="finish"><ArrowLeft :size="18" /></button>
-      <div v-if="group" class="min-w-0 shrink leading-tight">
-        <p class="truncate font-bold">{{ group.groupCode }} 조 면접 <span class="font-medium text-sub">· {{ group.interviewTypeName }} · {{ dayLabel(group.date) }}</span></p>
-        <p class="truncate text-[0.78rem] text-faint">면접위원 {{ group.interviewers.map((x) => x.name).join(', ') }}</p>
+  <div class="space-y-4">
+    <!-- 기존 조 면접 화면의 모양 그대로(왼쪽 메뉴, 맨 위 돌아가기, 제목 줄과 오른쪽 단추). 2026-12-03 나눌 때 바꿨다가 사용자 지시 "기존 디자인은 유지"로 되돌렸다 -->
+    <button type="button" class="flex items-center gap-1.5 text-[0.9rem] font-semibold text-sub hover:text-ink" @click="finish"><ArrowLeft :size="16" />조 준비</button>
+    <div v-if="group" class="flex flex-wrap items-end justify-between gap-3">
+      <div class="flex min-w-0 flex-wrap items-baseline gap-x-3">
+        <span class="badge tone-brand self-center">{{ group.interviewTypeName }}</span>
+        <h1 class="h-page">{{ group.groupCode }} 조 면접</h1>
+        <p class="text-[0.9rem] tabular-nums text-sub">{{ dayLabel(group.date) }} · 면접위원 {{ group.interviewers.map((x) => x.name).join(', ') }}</p>
       </div>
-      <div v-if="group" class="ml-auto flex shrink-0 items-center gap-2">
-        <span v-if="closed" class="flex items-center gap-1.5 text-[0.86rem] font-semibold text-faint"><Lock :size="15" />{{ floatClosed ? '면접일이 지나 볼 수만 있습니다' : '면접일이 지난 조입니다' }}</span>
+      <div class="flex flex-wrap items-center gap-2">
+        <span v-if="closed" class="flex items-center gap-1.5 text-[0.9rem] font-semibold text-faint"><Lock :size="15" />{{ floatClosed ? '면접일이 지나 볼 수만 있습니다' : '면접일이 지난 조입니다' }}</span>
         <FloatModePick v-if="!floatClosed" :disabled="!!float" />
         <template v-if="floatClosed" />
-        <button v-else-if="float" type="button" class="btn btn-sm" title="질문 창을 닫고 질문을 이 화면에서 봅니다" @click="closeFloat"><PictureInPicture2 :size="15" />질문 창 닫기</button>
-        <button v-else type="button" class="btn btn-primary btn-sm" :disabled="!applicants.length" title="누르면 질문과 꼬리 질문이 다른 화면 위에 늘 떠 있는 작은 창으로 뜹니다" @click="openFloat"><PictureInPicture2 :size="15" />질문 창 띄우기</button>
-        <button type="button" class="btn btn-sm" title="질문 창을 닫고 조 준비 화면으로 돌아갑니다" @click="finish"><Flag :size="15" />조 면접 마치기</button>
+        <button v-else-if="float" type="button" class="btn" title="질문 창을 닫고 질문을 이 화면에서 봅니다" @click="closeFloat"><PictureInPicture2 :size="16" />질문 창 닫기</button>
+        <button v-else type="button" class="btn btn-primary" :disabled="!applicants.length" title="누르면 질문과 꼬리 질문이 다른 화면 위에 늘 떠 있는 작은 창으로 뜹니다" @click="openFloat"><PictureInPicture2 :size="16" />질문 창 띄우기</button>
+        <!-- 조 면접 마치기: 늘 보인다(2026-11-27 사용자 지시). 질문 창을 닫고 조 준비로 돌아간다 -->
+        <button type="button" class="btn" title="질문 창을 닫고 조 준비 화면으로 돌아갑니다" @click="finish"><Flag :size="15" />조 면접 마치기</button>
       </div>
-    </header>
+    </div>
 
-    <main class="mx-auto w-full max-w-[1600px] flex-1 px-5 py-4">
+    <div>
       <div v-if="!group" class="space-y-2"><div v-for="n in 4" :key="n" class="h-14 animate-pulse rounded-md bg-sunken" /></div>
       <section v-else-if="!applicants.length" class="card">
         <EmptyState title="이 조에 지원자가 없습니다" hint="관리자가 올린 지원자 일정 파일에 이 조의 지원자가 없습니다.">
@@ -270,6 +272,6 @@ async function finish() {
           </Teleport>
         </div>
       </template>
-    </main>
+    </div>
   </div>
 </template>

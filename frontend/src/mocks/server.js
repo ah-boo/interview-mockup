@@ -1252,15 +1252,49 @@ function ngApplicantView(type, code, no) {
       if (!mine) return { interviewType, interviewTypeName, agent, questions: qset.questions, regen: null, note: questionNote(qset) }
       // 다시 만든 질문: 견본은 질문 유형을 고르는 자리를 옮겨 다른 묶음이 나오게 하고, 페르소나의 표현을 입힌다
       const persona = db.personas.find((p) => p.id === mine.personaId && p.enabled) || null
-      const rewrite = (persona && PERSONA_REWRITE[persona.id]) || null
+      const rewriteOf = (id) => PERSONA_REWRITE[db.personas.find((p) => p.id === id && p.enabled)?.id] || null
+      // 전체를 다시 만든 적이 없으면(고른 질문만 다시 만들었으면) 처음 질문이 바탕이다
+      const fullRewrite = rewriteOf(mine.fullPersonaId)
+      const base = mine.fullRound ? sampleQuestions(a, Number(no.slice(-4)) + 7 + mine.fullRound * 2, false, prepSetting(a)).map((q) => ({ ...q, text: fullRewrite ? fullRewrite(q.text) : q.text })) : qset.questions
       return {
         interviewType, interviewTypeName, agent,
         note: '',
-        questions: sampleQuestions(a, Number(no.slice(-4)) + 7 + mine.round * 2, false, prepSetting(a)).map((q) => ({ ...q, text: rewrite ? rewrite(q.text) : q.text })),
-        regen: { personaId: persona ? persona.id : null, personaName: persona ? persona.name : '', personaTone: persona ? persona.tone : 'neutral', reasons: mine.reasons, note: mine.note, at: mine.at, round: mine.round },
+        questions: mine.picks ? applyMyPicks(base, mine.picks, Number(no.slice(-2)) || 0, rewriteOf(mine.personaId), prepSetting(a).maxFollowUps) : base,
+        // picked: 마지막에 고른 질문만 다시 만들었으면 그 개수(2026-12-03 사용자 지시 "각각의 질문을 선택해서 질문을 재 생성")
+        regen: { personaId: persona ? persona.id : null, personaName: persona ? persona.name : '', personaTone: persona ? persona.tone : 'neutral', reasons: mine.reasons, note: mine.note, at: mine.at, round: mine.round, picked: mine.lastPicked || null },
       }
     }),
   }
+}
+/**
+ * 면접위원이 조 준비에서 고른 질문 · 예상 꼬리 질문만 다시 만든 것을 입힌다(관리자의 applyPartial 과 같은 흉내. 기다리는 동안은 요청이 끝나지 않는다).
+ * picks: { done: { 질문 id 또는 "질문 id#f순번": 다시 만든 횟수 }, ids: 마지막에 고른 것 }. 마지막에 고른 것에만 regenerated · followRegenerated 를 붙인다
+ */
+function applyMyPicks(questions, picks, seed, rewrite, maxFollowUps) {
+  const L = GENERIC_FOLLOWUPS.length
+  const used = new Set(questions.flatMap((q) => q.followUps))
+  return questions.map((q, qi) => {
+    const out = { ...q, followUps: [...q.followUps] }
+    const r = picks.done[q.id]
+    if (r) {
+      const t = ALT_MAIN[(qi + r * 3 + seed) % ALT_MAIN.length]
+      out.text = rewrite ? rewrite(t) : t
+      out.fallback = false
+      out.followUps = Array.from({ length: Math.max(q.followUps.length, maxFollowUps) }, (_, i) => GENERIC_FOLLOWUPS[(qi * 2 + i + r * 5 + 3) % L])
+      out.regenerated = picks.ids.includes(q.id)
+    }
+    out.followRegenerated = out.followUps.map(() => false)
+    out.followUps.forEach((_, i) => {
+      const fr = picks.done[`${q.id}#f${i}`]
+      if (!fr) return
+      let at = (qi * 3 + i + fr * 4 + 1) % L
+      while (used.has(GENERIC_FOLLOWUPS[at]) || out.followUps.includes(GENERIC_FOLLOWUPS[at])) at = (at + 1) % L
+      out.followUps[i] = GENERIC_FOLLOWUPS[at]
+      used.add(GENERIC_FOLLOWUPS[at])
+      out.followRegenerated[i] = picks.ids.includes(`${q.id}#f${i}`)
+    })
+    return out
+  })
 }
 /** 내가 평가위원으로 들어 있는 조. 아니면 404 */
 function myGroup(type, code) {
@@ -2537,9 +2571,29 @@ const routes = [
     if (personaId != null && !db.personas.some((p) => p.id === personaId && p.enabled)) throw new ApiError(400, 'PERSONA_NOT_AVAILABLE', '쓸 수 없는 페르소나입니다.')
     const reasons = (Array.isArray(body.reasons) ? body.reasons : []).filter((k) => NG_REGEN_REASONS.includes(k))
     const note = txt(body.note).slice(0, 200)
+    // questionIds 를 주면 고른 질문 · 예상 꼬리 질문만 다시 만든다(2026-12-03 사용자 지시). 질문을 고르면 그 꼬리 질문도 함께. 화면의 질문과 맞지 않으면 409
+    const ids = Array.isArray(body.questionIds) ? body.questionIds.map(String) : []
+    if (ids.length) {
+      const valid = new Set(it.questions.flatMap((q) => [q.id, ...q.followUps.map((_, i) => `${q.id}#f${i}`)]))
+      if (ids.some((k) => !valid.has(k))) throw new ApiError(409, 'QUESTION_CHANGED', '질문이 바뀌었습니다. 화면을 새로 읽어 주세요.')
+    }
     await wait(1200) // AI가 다시 만드는 시간 흉내
     const key = ngMyQuestionKey(g, no, body.interviewType)
-    db.ngMyQuestions.set(key, { personaId, reasons, note, at: new Date().toISOString(), round: (db.ngMyQuestions.get(key)?.round || 0) + 1 })
+    const prev = db.ngMyQuestions.get(key)
+    const rec = { personaId, reasons, note, at: new Date().toISOString(), round: (prev?.round || 0) + 1 }
+    if (!ids.length) Object.assign(rec, { fullRound: (prev?.fullRound || 0) + 1, fullPersonaId: personaId, picks: null, lastPicked: null })
+    else {
+      const mains = ids.filter((k) => !k.includes('#f'))
+      const follows = ids.filter((k) => k.includes('#f') && !mains.includes(k.split('#f')[0]))
+      const done = { ...(prev?.picks?.done || {}) }
+      ;[...mains, ...follows].forEach((k) => {
+        done[k] = (done[k] || 0) + 1
+        // 질문을 다시 만들면 그 꼬리 질문도 새로 나오므로 꼬리 질문 따로의 기록은 지운다
+        if (!k.includes('#f')) Object.keys(done).forEach((x) => x.startsWith(`${k}#f`) && delete done[x])
+      })
+      Object.assign(rec, { fullRound: prev?.fullRound || 0, fullPersonaId: prev?.fullPersonaId ?? null, picks: { done, ids: [...mains, ...follows] }, lastPicked: { mains: mains.length, follows: follows.length + it.questions.filter((q) => mains.includes(q.id)).reduce((n, q) => n + q.followUps.length, 0) } }) // follows: 고른 질문에 딸린 꼬리 질문까지(화면의 "골랐습니다"와 같은 셈)
+    }
+    db.ngMyQuestions.set(key, rec)
     return ngApplicantView(type, g, no)
   }],
   // 다시 만든 것을 버리고 처음 질문으로 돌아간다
