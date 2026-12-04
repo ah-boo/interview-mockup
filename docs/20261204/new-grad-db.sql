@@ -1,6 +1,6 @@
 -- 새 구상(docs/20261204/new-grad-db.md)의 채용 시즌 표와 신입 지원자 표 9개. Oracle 19c.
 -- tools/db/build-newgrad-20261204.js 가 만든다. 손으로 고치지 않는다.
--- 신입 표 9개는 올린 기록(new_grad_applicant_upload)을 가리키지 않는다(2026-12-04). 올린 기록 표를 쓴다면 그 표의 recruitment_id 도 VARCHAR2(20 CHAR) 로 바꾼다(문서 5절).
+-- 지원자 파일을 올린 기록 표(new_grad_applicant_upload)는 두지 않는다(2026-12-04).
 
 -- 채용 시즌
 CREATE TABLE new_grad_recruitment (

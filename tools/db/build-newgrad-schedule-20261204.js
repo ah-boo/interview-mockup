@@ -12,39 +12,11 @@ const N = (p, s) => (s === undefined ? `NUMBER(${p})` : `NUMBER(${p},${s})`)
 const KIND = "interview_kind_code IN ('PERSONALITY', 'JOB')"
 
 const REC = ['recruitment_id', V(20), 'N', '채용 시즌 → `new_grad_recruitment.recruitment_id`(`new-grad-db.md` 3.1)', '-']
-const KIND_COL = ['interview_kind_code', V(30), 'N', '면접 종류 코드 `PERSONALITY`(인성 면접) · `JOB`(직무 면접). 파일 안의 열이 아니라 파일을 넣은 칸이 정한다(2026-12-03 결정)', '(넣은 칸)']
+const KIND_COL = ['interview_kind_code', V(30), 'N', '면접 종류 코드 `PERSONALITY`(인성 면접) · `JOB`(직무 면접). 코드 그룹 `NEW_GRAD_INTERVIEW_KIND`(codes.md 2.5). 파일 안의 열이 아니라 파일을 넣은 칸이 정한다(2026-12-03 결정)', '(넣은 칸)']
 
 // 칸: [이름, 형식, NULL 가능(Y/N), 뜻, 원본 항목]
 const TABLES = [
-  {
-    name: 'new_grad_schedule_upload',
-    title: '일정 올린 기록',
-    desc: '일정 파일을 올리거나 화면에서 조를 고칠 때마다 한 줄. 화면의 일정 파일 네 칸(인성 · 직무 × 지원자 일정 · 면접위원)에 "누가 언제 어떤 파일을 올렸나"를 보여 준다. 다른 표는 이 표를 가리키지 않는다(신입 지원자 DB와 같다).',
-    pk: ['schedule_upload_id'],
-    sequence: 'new_grad_schedule_upload_sequence',
-    cols: [
-      ['schedule_upload_id', N(19), 'N', '기본 키. 시퀀스 `new_grad_schedule_upload_sequence` 로 매긴다', '-'],
-      REC,
-      KIND_COL,
-      ['change_kind', V(30), 'N', '무엇을 했나. `APPLICANT_SCHEDULE_FILE`(지원자 일정 파일) · `INTERVIEWER_SCHEDULE_FILE`(면접위원 파일) · `GROUP_EDIT`(화면에서 조 고치기)', '-'],
-      ['file_name', V(300), 'Y', '올린 파일 이름. 조 고치기는 NULL', '-'],
-      ['group_code', V(30), 'Y', '고친 조의 평가위원조 코드. 파일 올리기는 NULL', '-'],
-      ['row_count', N(10), 'N', '바뀐 줄 수(파일에서 읽은 줄 수. 조 고치기는 그 조의 지원자 + 면접위원 수)', '-'],
-      ['kept_group_count', N(10), 'N', '면접일이 지나 그대로 둔 조 수. 조 고치기는 0', '-'],
-    ],
-    checks: [
-      "change_kind IN ('APPLICANT_SCHEDULE_FILE', 'INTERVIEWER_SCHEDULE_FILE', 'GROUP_EDIT')",
-      KIND,
-      "(change_kind = 'GROUP_EDIT' AND group_code IS NOT NULL AND file_name IS NULL) OR (change_kind <> 'GROUP_EDIT' AND file_name IS NOT NULL AND group_code IS NULL)",
-    ],
-    indexes: [['recruitment_id', 'change_kind', 'created_at']],
-    notes: [
-      '- 등록아이디 · 등록일 = 올리거나 고친 관리자 · 때. 이 표는 기록이라 고치지 않으므로 수정아이디 · 수정일은 늘 등록 값과 같다.',
-      '- 파일 전체가 거절된 올리기(마감한 시즌의 409 `SEASON_CLOSED` 포함)는 남기지 않는다.',
-      '- 찾기용 인덱스 (`recruitment_id`, `change_kind`, `created_at`): 시즌의 칸마다 가장 최근 줄.',
-    ],
-    skipped: [],
-  },
+  // 일정 올린 기록(new_grad_schedule_upload)은 뺐다(2026-12-04 사용자 지시 "일정 올린 기록 테이블은 삭제하자")
   {
     name: 'new_grad_interviewer_group',
     title: '평가위원조',
@@ -55,7 +27,7 @@ const TABLES = [
       KIND_COL,
       ['group_code', V(30), 'N', '평가위원조 코드. 같은 시즌 · 같은 면접 종류 안에서 겹치지 않는다(인성 A1과 직무 A1은 다른 조)', '평가위원조'],
       ['interview_at', TS, 'Y', '면접일(그날 00:00). 지원자 일정 파일의 면접일자에서 정한다. 면접위원 파일만 들어와 아직 모르면 NULL', '면접일자'],
-      ['version', N(10), 'N', '고칠 때마다 1씩 늘린다. 두 사람이 같은 조를 함께 고치면 뒤의 사람을 409 `SCHEDULE_CHANGED` 로 막는다', '-'],
+      // version(동시 수정 막기 번호)은 뺐다(2026-12-04 사용자 "빼줘"). 같은 검사를 수정일(updated_at)로 한다
     ],
     checks: [KIND],
     notes: [
@@ -75,10 +47,10 @@ const TABLES = [
       ['applicant_number', V(20), 'N', '접수번호. 같은 시즌 · 같은 면접 종류 안에서 겹치지 않는다(지원자는 면접 종류마다 한 조)', '접수번호'],
       ['group_code', V(30), 'N', '평가위원조 코드', '평가위원조'],
       ['interview_order', N(5), 'N', '조 안의 순번(1부터). 파일의 "평가조"로 본다 **(확인 필요)**', '평가조'],
-      ['time_slot', V(10), 'Y', '시각. 지금은 `AM`(오전) · `PM`(오후)로 본다 **(확인 필요: 실제 시각일 수 있다)**. 저장하고 엑셀로 돌려주기만 한다', '시각'],
+      ['time_slot', V(10), 'Y', '시각. 파일의 글자 "오전" · "오후"를 그대로 저장한다(2026-12-04 사용자 결정). 다른 글자면 파일을 거절한다(400 `TIME_SLOT_INVALID` **(임시)**). 빈 칸은 NULL. 화면에는 내지 않고 엑셀로 돌려줄 때 그대로 쓴다', '시각'],
       ['file_applicant_name', V(50), 'Y', '파일에 적힌 이름. 신입 지원자 표에 그 접수번호가 없을 때만 화면 · 내려받는 엑셀에 쓴다. 조 고치기로 넣은 지원자는 NULL', '한글성명'],
     ],
-    checks: [KIND, "time_slot IS NULL OR time_slot IN ('AM', 'PM')"],
+    checks: [KIND, "time_slot IS NULL OR time_slot IN ('오전', '오후')"],
     uniques: [['recruitment_id', 'interview_kind_code', 'group_code', 'interview_order']],
     notes: [
       '- 유니크 (`recruitment_id`, `interview_kind_code`, `group_code`, `interview_order`): 조 안에서 순번이 겹치지 않는다. 조로 찾을 때도 쓰인다.',
@@ -155,7 +127,7 @@ fs.writeFileSync(DOC, doc)
 
 // ---- 생성 스크립트 ----
 const sql = [
-  '-- 새 구상(docs/20261204/new-grad-schedule-db.md)의 신입 면접 일정 표 4개. Oracle 19c.',
+  '-- 새 구상(docs/20261204/new-grad-schedule-db.md)의 신입 면접 일정 표 3개. Oracle 19c.',
   '-- tools/db/build-newgrad-schedule-20261204.js 가 만든다. 손으로 고치지 않는다.',
   '-- 채용 시즌(new_grad_recruitment)은 new-grad-db.sql 이 먼저 만든다.',
   '',
