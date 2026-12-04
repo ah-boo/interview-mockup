@@ -38,11 +38,11 @@ const COMMON_CHECKS = [
 ]
 
 // 기본 키: 채용 시즌 ID와 같은 방식(2026-12-04 사용자 지시 "아이디를 숫자로 하지말고 채용시즌과 동일한 방식으로").
-// 머리글자 3자리 + 만든 연월 6자리 + 시퀀스 번호 8자리(앞을 0으로 채움). 시퀀스는 공유 시퀀스 넷 가운데 하나(docs/20261204/sequences.md).
+// 머리글자 3자리 + 만든 날짜 8자리(YYYYMMDD) + 시퀀스 번호 8자리(앞을 0으로 채움). 시퀀스는 공유 시퀀스 넷 가운데 하나(docs/20261204/sequences.md).
 const KEY_DIGITS = 8
-const KEY = (col, label, prefix) => [col, V(20), 'N', `${label}. \`${prefix}\` + 만든 연월 6자리(YYYYMM) + 시퀀스 번호 ${KEY_DIGITS}자리(앞을 0으로 채움). 예 \`${prefix}202612${'1'.padStart(KEY_DIGITS, '0')}\`. 만들 때 매기고 바꾸지 않는다`, prefix]
-const keyCheck = (t) => `REGEXP_LIKE(${t.pk}, '^${t.prefix}[0-9]{${6 + KEY_DIGITS}}$')`
-const keyExpr = (t) => `'${t.prefix}' || TO_CHAR(SYSDATE, 'YYYYMM') || LPAD(${t.seq}.NEXTVAL, ${KEY_DIGITS}, '0')`
+const KEY = (col, label, prefix) => [col, V(20), 'N', `${label}. \`${prefix}\` + 만든 날짜 8자리(YYYYMMDD) + 시퀀스 번호 ${KEY_DIGITS}자리(앞을 0으로 채움). 예 \`${prefix}20261204${'1'.padStart(KEY_DIGITS, '0')}\`. 만들 때 매기고 바꾸지 않는다`, prefix]
+const keyCheck = (t) => `REGEXP_LIKE(${t.pk}, '^${t.prefix}[0-9]{${8 + KEY_DIGITS}}$')`
+const keyExpr = (t) => `'${t.prefix}' || TO_CHAR(SYSDATE, 'YYYYMMDD') || LPAD(${t.seq}.NEXTVAL, ${KEY_DIGITS}, '0')`
 
 // 칸: [이름, 형식, NULL 가능(Y/N), 뜻]
 const TABLES = [
@@ -239,7 +239,7 @@ TABLES.forEach((t, i) => {
   md.push('')
   md.push('- 제약:', `  - 기본 키 (${pkList(t).map((c) => `\`${c}\``).join(', ')})`)
   for (const c of checksOf(t)) md.push(`  - \`CHECK (${c})\``)
-  if (t.prefix) md.push(`- ID 매기기: \`${keyExpr(t)}\`. 시퀀스(\`${t.seq}\`)는 다른 표와 나눠 쓰고, 달이 바뀌어도 이어지며, 99,999,999 다음은 1이다(\`sequences.md\`).`)
+  if (t.prefix) md.push(`- ID 매기기: \`${keyExpr(t)}\`. 시퀀스(\`${t.seq}\`)는 다른 표와 나눠 쓰고, 날짜가 바뀌어도 이어지며, 99,999,999 다음은 1이다(\`sequences.md\`).`)
   md.push(`- 외래 키: ${fksOf(t).map(([c, rt, rc]) => `\`${c}\` → \`${rt}.${rc}\``).join(', ')}.`)
   md.push(...t.notes, '')
 })

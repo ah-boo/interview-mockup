@@ -26,7 +26,7 @@ CREATE TABLE new_grad_pre_interview_report (
   updated_at               TIMESTAMP NOT NULL,
   CONSTRAINT new_grad_pre_interview_report_primary_key PRIMARY KEY (pre_interview_report_id),
   CONSTRAINT new_grad_pre_interview_report_check_1 CHECK (is_deleted IN ('Y', 'N')),
-  CONSTRAINT new_grad_pre_interview_report_check_2 CHECK (REGEXP_LIKE(pre_interview_report_id, '^NGP[0-9]{14}$')),
+  CONSTRAINT new_grad_pre_interview_report_check_2 CHECK (REGEXP_LIKE(pre_interview_report_id, '^NGP[0-9]{16}$')),
   CONSTRAINT new_grad_pre_interview_report_check_3 CHECK (generation_status IN ('RUNNING', 'RETRY', 'SUCCEEDED', 'FAILED')),
   CONSTRAINT new_grad_pre_interview_report_check_4 CHECK ((generation_status = 'RETRY' AND next_attempt_at IS NOT NULL) OR (generation_status <> 'RETRY' AND next_attempt_at IS NULL)),
   CONSTRAINT new_grad_pre_interview_report_check_5 CHECK (is_current = 'N' OR generation_status = 'SUCCEEDED'),
@@ -38,7 +38,7 @@ CREATE TABLE new_grad_pre_interview_report (
   CONSTRAINT new_grad_pre_interview_report_check_11 CHECK (needs_regeneration = 'N' OR needs_regeneration_cause IS NOT NULL)
 );
 COMMENT ON TABLE new_grad_pre_interview_report IS '사전 리포트';
-COMMENT ON COLUMN new_grad_pre_interview_report.pre_interview_report_id IS '사전 리포트 ID. NGP + 만든 연월 6자리(YYYYMM) + 시퀀스 번호 8자리(앞을 0으로 채움). 예 NGP20261200000001. 만들 때 매기고 바꾸지 않는다';
+COMMENT ON COLUMN new_grad_pre_interview_report.pre_interview_report_id IS '사전 리포트 ID. NGP + 만든 날짜 8자리(YYYYMMDD) + 시퀀스 번호 8자리(앞을 0으로 채움). 예 NGP2026120400000001. 만들 때 매기고 바꾸지 않는다';
 COMMENT ON COLUMN new_grad_pre_interview_report.recruitment_id IS '채용 시즌 → new_grad_recruitment.recruitment_id(new-grad-db.md 3.1)';
 COMMENT ON COLUMN new_grad_pre_interview_report.applicant_number IS '접수번호. 신입 지원자 표와 (시즌, 접수번호) 글자로 잇는다(외래 키 없음, 2.3의 1번)';
 COMMENT ON COLUMN new_grad_pre_interview_report.generation_status IS '상태. RUNNING(만드는 중) · RETRY(다시 시도 기다림) · SUCCEEDED(만들어짐) · FAILED(실패)';
@@ -58,7 +58,7 @@ COMMENT ON COLUMN new_grad_pre_interview_report.created_by IS '등록아이디. 
 COMMENT ON COLUMN new_grad_pre_interview_report.created_at IS '등록일. 만들기 시작한 때';
 COMMENT ON COLUMN new_grad_pre_interview_report.updated_by IS '수정아이디. 마지막으로 고친 사람의 사번. 처음 넣을 때는 등록아이디와 같다. 다시 시도 · 상태 바꾸기 등 시스템이 고치면 SYSTEM';
 COMMENT ON COLUMN new_grad_pre_interview_report.updated_at IS '수정일. 마지막으로 고친 때. 처음 넣을 때는 등록일과 같다';
--- ID: 'NGP' || TO_CHAR(SYSDATE, 'YYYYMM') || LPAD(new_grad_sequence.NEXTVAL, 8, '0'). 시퀀스는 sequences.sql 이 먼저 만든다
+-- ID: 'NGP' || TO_CHAR(SYSDATE, 'YYYYMMDD') || LPAD(new_grad_sequence.NEXTVAL, 8, '0'). 시퀀스는 sequences.sql 이 먼저 만든다
 ALTER TABLE new_grad_pre_interview_report ADD CONSTRAINT new_grad_pre_interview_report_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(recruitment_id);
 CREATE UNIQUE INDEX new_grad_pre_interview_report_current_unique ON new_grad_pre_interview_report (CASE WHEN is_current = 'Y' AND is_deleted = 'N' THEN recruitment_id END, CASE WHEN is_current = 'Y' AND is_deleted = 'N' THEN applicant_number END);
 CREATE INDEX new_grad_pre_interview_report_recruitment_id_applicant_number_index ON new_grad_pre_interview_report (recruitment_id, applicant_number);
@@ -95,7 +95,7 @@ CREATE TABLE new_grad_question_set (
   updated_at                  TIMESTAMP NOT NULL,
   CONSTRAINT new_grad_question_set_primary_key PRIMARY KEY (question_set_id),
   CONSTRAINT new_grad_question_set_check_1 CHECK (is_deleted IN ('Y', 'N')),
-  CONSTRAINT new_grad_question_set_check_2 CHECK (REGEXP_LIKE(question_set_id, '^NGQ[0-9]{14}$')),
+  CONSTRAINT new_grad_question_set_check_2 CHECK (REGEXP_LIKE(question_set_id, '^NGQ[0-9]{16}$')),
   CONSTRAINT new_grad_question_set_check_3 CHECK (interview_kind_code IN ('PERSONALITY', 'JOB')),
   CONSTRAINT new_grad_question_set_check_4 CHECK (creator_kind IN ('DEFAULT', 'INTERVIEWER')),
   CONSTRAINT new_grad_question_set_check_5 CHECK ((creator_kind = 'DEFAULT' AND interviewer_employee_number IS NULL) OR (creator_kind = 'INTERVIEWER' AND interviewer_employee_number IS NOT NULL)),
@@ -113,7 +113,7 @@ CREATE TABLE new_grad_question_set (
   CONSTRAINT new_grad_question_set_check_17 CHECK (needs_regeneration = 'N' OR (creator_kind = 'DEFAULT' AND needs_regeneration_cause IS NOT NULL))
 );
 COMMENT ON TABLE new_grad_question_set IS '질문 묶음';
-COMMENT ON COLUMN new_grad_question_set.question_set_id IS '질문 묶음 ID. NGQ + 만든 연월 6자리(YYYYMM) + 시퀀스 번호 8자리(앞을 0으로 채움). 예 NGQ20261200000001. 만들 때 매기고 바꾸지 않는다';
+COMMENT ON COLUMN new_grad_question_set.question_set_id IS '질문 묶음 ID. NGQ + 만든 날짜 8자리(YYYYMMDD) + 시퀀스 번호 8자리(앞을 0으로 채움). 예 NGQ2026120400000001. 만들 때 매기고 바꾸지 않는다';
 COMMENT ON COLUMN new_grad_question_set.recruitment_id IS '채용 시즌 → new_grad_recruitment.recruitment_id(new-grad-db.md 3.1)';
 COMMENT ON COLUMN new_grad_question_set.interview_kind_code IS '면접 종류 코드 PERSONALITY(인성 면접) · JOB(직무 면접). 코드 그룹 NEW_GRAD_INTERVIEW_KIND(codes.md 2.5)';
 COMMENT ON COLUMN new_grad_question_set.applicant_number IS '접수번호. 신입 지원자 표와 (시즌, 접수번호) 글자로 잇는다(외래 키 없음, 2.3의 1번)';
@@ -140,7 +140,7 @@ COMMENT ON COLUMN new_grad_question_set.created_by IS '등록아이디. 만들�
 COMMENT ON COLUMN new_grad_question_set.created_at IS '등록일. 만들기 시작한 때';
 COMMENT ON COLUMN new_grad_question_set.updated_by IS '수정아이디. 마지막으로 고친 사람의 사번. 처음 넣을 때는 등록아이디와 같다. 다시 시도 · 상태 바꾸기 등 시스템이 고치면 SYSTEM';
 COMMENT ON COLUMN new_grad_question_set.updated_at IS '수정일. 마지막으로 고친 때. 처음 넣을 때는 등록일과 같다';
--- ID: 'NGQ' || TO_CHAR(SYSDATE, 'YYYYMM') || LPAD(question_sequence.NEXTVAL, 8, '0'). 시퀀스는 sequences.sql 이 먼저 만든다
+-- ID: 'NGQ' || TO_CHAR(SYSDATE, 'YYYYMMDD') || LPAD(question_sequence.NEXTVAL, 8, '0'). 시퀀스는 sequences.sql 이 먼저 만든다
 ALTER TABLE new_grad_question_set ADD CONSTRAINT new_grad_question_set_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(recruitment_id);
 ALTER TABLE new_grad_question_set ADD CONSTRAINT new_grad_question_set_pre_interview_report_id_foreign_key FOREIGN KEY (pre_interview_report_id) REFERENCES new_grad_pre_interview_report(pre_interview_report_id);
 ALTER TABLE new_grad_question_set ADD CONSTRAINT new_grad_question_set_base_question_set_id_foreign_key FOREIGN KEY (base_question_set_id) REFERENCES new_grad_question_set(question_set_id);
@@ -171,13 +171,13 @@ CREATE TABLE new_grad_question (
   updated_at              TIMESTAMP NOT NULL,
   CONSTRAINT new_grad_question_primary_key PRIMARY KEY (question_id),
   CONSTRAINT new_grad_question_check_1 CHECK (is_deleted IN ('Y', 'N')),
-  CONSTRAINT new_grad_question_check_2 CHECK (REGEXP_LIKE(question_id, '^NGI[0-9]{14}$')),
+  CONSTRAINT new_grad_question_check_2 CHECK (REGEXP_LIKE(question_id, '^NGI[0-9]{16}$')),
   CONSTRAINT new_grad_question_check_3 CHECK (is_fallback IN ('Y', 'N')),
   CONSTRAINT new_grad_question_check_4 CHECK (sequence_number >= 1),
   CONSTRAINT new_grad_question_check_5 CHECK (parent_question_id IS NULL OR parent_question_id <> question_id)
 );
 COMMENT ON TABLE new_grad_question IS '면접 질문';
-COMMENT ON COLUMN new_grad_question.question_id IS '질문 ID. NGI + 만든 연월 6자리(YYYYMM) + 시퀀스 번호 8자리(앞을 0으로 채움). 예 NGI20261200000001. 만들 때 매기고 바꾸지 않는다';
+COMMENT ON COLUMN new_grad_question.question_id IS '질문 ID. NGI + 만든 날짜 8자리(YYYYMMDD) + 시퀀스 번호 8자리(앞을 0으로 채움). 예 NGI2026120400000001. 만들 때 매기고 바꾸지 않는다';
 COMMENT ON COLUMN new_grad_question.question_set_id IS '어느 묶음의 질문인가 → new_grad_question_set.question_set_id';
 COMMENT ON COLUMN new_grad_question.parent_question_id IS '예상 꼬리 질문이면 위 질문 → new_grad_question.question_id. 준비된 질문은 NULL';
 COMMENT ON COLUMN new_grad_question.question_type_id IS '어느 질문 유형으로 만들었나 → question_type.id(외래 키는 질문 유형 표를 다시 정할 때 건다). 예상 꼬리 질문, 질문 유형 없이 만든 질문, 질문 유형이 지워졌으면 NULL';
@@ -193,7 +193,7 @@ COMMENT ON COLUMN new_grad_question.created_by IS '등록아이디. 만들기를
 COMMENT ON COLUMN new_grad_question.created_at IS '등록일. 만들기 시작한 때';
 COMMENT ON COLUMN new_grad_question.updated_by IS '수정아이디. 마지막으로 고친 사람의 사번. 처음 넣을 때는 등록아이디와 같다. 다시 시도 · 상태 바꾸기 등 시스템이 고치면 SYSTEM';
 COMMENT ON COLUMN new_grad_question.updated_at IS '수정일. 마지막으로 고친 때. 처음 넣을 때는 등록일과 같다';
--- ID: 'NGI' || TO_CHAR(SYSDATE, 'YYYYMM') || LPAD(question_sequence.NEXTVAL, 8, '0'). 시퀀스는 sequences.sql 이 먼저 만든다
+-- ID: 'NGI' || TO_CHAR(SYSDATE, 'YYYYMMDD') || LPAD(question_sequence.NEXTVAL, 8, '0'). 시퀀스는 sequences.sql 이 먼저 만든다
 ALTER TABLE new_grad_question ADD CONSTRAINT new_grad_question_question_set_id_foreign_key FOREIGN KEY (question_set_id) REFERENCES new_grad_question_set(question_set_id);
 ALTER TABLE new_grad_question ADD CONSTRAINT new_grad_question_parent_question_id_foreign_key FOREIGN KEY (parent_question_id) REFERENCES new_grad_question(question_id);
 ALTER TABLE new_grad_question ADD CONSTRAINT new_grad_question_copied_from_question_id_foreign_key FOREIGN KEY (copied_from_question_id) REFERENCES new_grad_question(question_id);

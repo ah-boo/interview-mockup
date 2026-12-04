@@ -20,14 +20,14 @@ CREATE TABLE new_grad_recruitment (
   updated_at                TIMESTAMP NOT NULL,
   CONSTRAINT new_grad_recruitment_primary_key PRIMARY KEY (recruitment_id),
   CONSTRAINT new_grad_recruitment_check_1 CHECK (is_deleted IN ('Y', 'N')),
-  CONSTRAINT new_grad_recruitment_check_2 CHECK (REGEXP_LIKE(recruitment_id, '^NGR[0-9]{14}$')),
+  CONSTRAINT new_grad_recruitment_check_2 CHECK (REGEXP_LIKE(recruitment_id, '^NGR[0-9]{16}$')),
   CONSTRAINT new_grad_recruitment_check_3 CHECK (recruitment_year BETWEEN 2000 AND 2100),
   CONSTRAINT new_grad_recruitment_check_4 CHECK (recruitment_half IN ('H1', 'H2')),
   CONSTRAINT new_grad_recruitment_check_5 CHECK (status IN ('READY', 'OPEN', 'CLOSED')),
   CONSTRAINT new_grad_recruitment_check_6 CHECK ((regeneration_scheduled_at IS NULL AND regeneration_requested_at IS NULL AND regeneration_requested_by IS NULL) OR (regeneration_scheduled_at IS NOT NULL AND regeneration_requested_at IS NOT NULL AND regeneration_requested_by IS NOT NULL))
 );
 COMMENT ON TABLE new_grad_recruitment IS '채용 시즌';
-COMMENT ON COLUMN new_grad_recruitment.recruitment_id IS '채용 시즌 ID. NGR + 만든 연월 6자리(YYYYMM) + 시퀀스 번호 8자리(앞을 0으로 채움). 예 NGR20261200000001. 만들 때 매기고 바꾸지 않는다';
+COMMENT ON COLUMN new_grad_recruitment.recruitment_id IS '채용 시즌 ID. NGR + 만든 날짜 8자리(YYYYMMDD) + 시퀀스 번호 8자리(앞을 0으로 채움). 예 NGR2026120400000001. 만들 때 매기고 바꾸지 않는다';
 COMMENT ON COLUMN new_grad_recruitment.recruitment_name IS '채용 시즌 이름(예 "2026년 하반기 신입 채용"). 지우지 않은 시즌끼리 겹치지 않는다';
 COMMENT ON COLUMN new_grad_recruitment.recruitment_year IS '연도(2000 ~ 2100)';
 COMMENT ON COLUMN new_grad_recruitment.recruitment_half IS '반기 H1(상반기) · H2(하반기). 코드 그룹 RECRUITMENT_HALF(codes.md 2.1)';
@@ -43,7 +43,7 @@ COMMENT ON COLUMN new_grad_recruitment.updated_by IS '수정아이디. 마지막
 COMMENT ON COLUMN new_grad_recruitment.updated_at IS '수정일. 마지막으로 고친 때. 만들 때는 등록일과 같다';
 CREATE UNIQUE INDEX new_grad_recruitment_recruitment_name_unique ON new_grad_recruitment (CASE WHEN is_deleted = 'N' THEN recruitment_name END);
 CREATE INDEX new_grad_recruitment_status_closed_at_index ON new_grad_recruitment (status, closed_at);
--- ID: 'NGR' || TO_CHAR(SYSDATE, 'YYYYMM') || LPAD(new_grad_sequence.NEXTVAL, 8, '0'). 시퀀스는 sequences.sql 이 먼저 만든다
+-- ID: 'NGR' || TO_CHAR(SYSDATE, 'YYYYMMDD') || LPAD(new_grad_sequence.NEXTVAL, 8, '0'). 시퀀스는 sequences.sql 이 먼저 만든다
 
 -- 신입 지원자
 CREATE TABLE new_grad_applicant (

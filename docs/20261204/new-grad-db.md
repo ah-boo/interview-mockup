@@ -35,7 +35,7 @@ erDiagram
     new_grad_applicant ||..o| new_grad_applicant_essay : "접수번호"
 
     new_grad_recruitment {
-        VARCHAR2 recruitment_id PK "NGR + 연월 + 순번"
+        VARCHAR2 recruitment_id PK "NGR + 날짜 + 순번"
         VARCHAR2 recruitment_name UK "시즌 이름"
         NUMBER recruitment_year "연도"
         VARCHAR2 recruitment_half "반기 H1 · H2"
@@ -110,7 +110,7 @@ erDiagram
 
 채용 시즌 표(`new_grad_recruitment`)는 `../20261201/db-design.md` 3.2a의 표를 가져와 이 구상에서 다시 정의한다. 칸은 3.1에 있다. 바꾼 것(2026-12-04 사용자 지시):
 
-- **키 이름과 형식**: `id` NUMBER(19) → `recruitment_id` VARCHAR2(20 CHAR) **(결정)**. 값은 `NGR20261200000001` 같은 모양이다. `NGR` + 만든 연월 6자리 + 시퀀스 번호 8자리(앞을 0으로 채움)다 **(결정: 처음에 4자리로 정했다가 2026-12-04 시퀀스를 넷으로 나눠 쓰기로 하면서 8자리, `sequences.md`)**. 매기는 방법은 3.1. 신입 표 9개의 `recruitment_id` 도 같은 형식이다.
+- **키 이름과 형식**: `id` NUMBER(19) → `recruitment_id` VARCHAR2(20 CHAR) **(결정)**. 값은 `NGR2026120400000001` 같은 모양이다. `NGR` + 만든 날짜 8자리(YYYYMMDD) + 시퀀스 번호 8자리(앞을 0으로 채움)다 **(결정: 처음에 4자리로 정했다가 2026-12-04 시퀀스를 넷으로 나눠 쓰기로 하면서 8자리, `sequences.md`)**. 매기는 방법은 3.1. 신입 표 9개의 `recruitment_id` 도 같은 형식이다.
 - **끝 다섯 칸의 순서**: 삭제 유무 · 등록아이디 · 등록일 · 수정아이디 · 수정일 순서로 옮겼다(다른 표와 같게). **삭제일 · 지운 사람 칸은 뺐다(결정, 2026-12-04 사용자 "삭제할 때 수정자 정보 남기니깐")**: 지우면 삭제 유무를 `Y` 로 바꾸고 수정아이디 · 수정일에 지운 사람 · 때를 남긴다. 지운 시즌은 더 고치지 않으므로 그 값이 그대로 남는다. `CHECK (is_deleted = 'N' OR (updated_by IS NOT NULL AND updated_at IS NOT NULL))`.
 - **마감일(결정)**: `closed_at` 은 "마감한 때"가 아니라 마감일(그 시즌의 가장 마지막 면접일 + 3일)이다. 다시 열기는 없다. 면접 일정이 들어올 때마다 고친다. 마감한 사람 칸(`closed_by`)은 뺐다. 상세는 3.1.
 - **상태에 준비 중을 더했다(결정)**: 준비 중 · 진행 중 · 마감. 반기와 상태는 코드로 관리한다(`codes.md` 2.1 · 2.2). 준비 중이 진행 중으로 바뀌는 때는 권장안(지원자 파일을 처음 올릴 때)으로 넣었다.
@@ -173,7 +173,7 @@ erDiagram
 
 | 칸 | 형식 | NULL | 뜻 | 원본 항목 |
 |---|---|---|---|---|
-| `recruitment_id` | VARCHAR2(20 CHAR) | N | 채용 시즌 ID. `NGR` + 만든 연월 6자리(YYYYMM) + 시퀀스 번호 8자리(앞을 0으로 채움). 예 `NGR20261200000001`. 만들 때 매기고 바꾸지 않는다 | - |
+| `recruitment_id` | VARCHAR2(20 CHAR) | N | 채용 시즌 ID. `NGR` + 만든 날짜 8자리(YYYYMMDD) + 시퀀스 번호 8자리(앞을 0으로 채움). 예 `NGR2026120400000001`. 만들 때 매기고 바꾸지 않는다 | - |
 | `recruitment_name` | VARCHAR2(60 CHAR) | N | 채용 시즌 이름(예 "2026년 하반기 신입 채용"). 지우지 않은 시즌끼리 겹치지 않는다 | - |
 | `recruitment_year` | NUMBER(4) | N | 연도(2000 ~ 2100) | - |
 | `recruitment_half` | VARCHAR2(2 CHAR) | N | 반기 `H1`(상반기) · `H2`(하반기). 코드 그룹 `RECRUITMENT_HALF`(codes.md 2.1) | - |
@@ -188,10 +188,10 @@ erDiagram
 | `updated_by` | VARCHAR2(30 CHAR) | N | 수정아이디. 마지막으로 고친 관리자의 사번(마감 · 지우기 · 이 시즌의 올리기 · 조 고치기 · 다시 만들기). 만들 때는 등록아이디와 같다. 자동 마감처럼 시스템이 고치면 `SYSTEM` | - |
 | `updated_at` | TIMESTAMP | N | 수정일. 마지막으로 고친 때. 만들 때는 등록일과 같다 | - |
 
-- 제약: 기본 키 (`recruitment_id`), `CHECK (is_deleted IN ('Y', 'N'))`, `CHECK (REGEXP_LIKE(recruitment_id, '^NGR[0-9]{14}$'))`, `CHECK (recruitment_year BETWEEN 2000 AND 2100)`, `CHECK (recruitment_half IN ('H1', 'H2'))`, `CHECK (status IN ('READY', 'OPEN', 'CLOSED'))`, `CHECK ((regeneration_scheduled_at IS NULL AND regeneration_requested_at IS NULL AND regeneration_requested_by IS NULL) OR (regeneration_scheduled_at IS NOT NULL AND regeneration_requested_at IS NOT NULL AND regeneration_requested_by IS NOT NULL))`.
-- **ID 매기기(결정, 2026-12-04 사용자 지시 "순번 대신 시퀀스, 빈자리는 0으로 채움")**: `'NGR' || TO_CHAR(SYSDATE, 'YYYYMM') || LPAD(new_grad_sequence.NEXTVAL, 8, '0')`. 예 `NGR20261200000001`.
+- 제약: 기본 키 (`recruitment_id`), `CHECK (is_deleted IN ('Y', 'N'))`, `CHECK (REGEXP_LIKE(recruitment_id, '^NGR[0-9]{16}$'))`, `CHECK (recruitment_year BETWEEN 2000 AND 2100)`, `CHECK (recruitment_half IN ('H1', 'H2'))`, `CHECK (status IN ('READY', 'OPEN', 'CLOSED'))`, `CHECK ((regeneration_scheduled_at IS NULL AND regeneration_requested_at IS NULL AND regeneration_requested_by IS NULL) OR (regeneration_scheduled_at IS NOT NULL AND regeneration_requested_at IS NOT NULL AND regeneration_requested_by IS NOT NULL))`.
+- **ID 매기기(결정, 2026-12-04 사용자 지시 "순번 대신 시퀀스, 빈자리는 0으로 채움")**: `'NGR' || TO_CHAR(SYSDATE, 'YYYYMMDD') || LPAD(new_grad_sequence.NEXTVAL, 8, '0')`. 예 `NGR2026120400000001`.
   - 시퀀스는 신입용 공유 시퀀스 `new_grad_sequence`(1 ~ 99,999,999, 1씩, 다 쓰면 1로 돌아감)다. 신입 사전 리포트와 함께 쓴다(`sequences.md`, 결정 2026-12-04 사용자 "신입용 · 경력용 · 질문용 · 공용 시퀀스, 최대 8자리, 순환"). 그래서 번호가 4자리에서 8자리로 늘었다. 4자리로 자르면 공유 시퀀스의 큰 번호가 잘려 겹친다.
-  - 시퀀스는 달이 바뀌어도 1로 돌아가지 않는다(결정, 2026-12-04 사용자 "이어지게 두어도 상관없어"). 다른 표와 나눠 쓰므로 시즌 ID의 번호는 띄엄띄엄이다. 번호는 겹치지 않게 하는 데만 쓰고 뜻을 두지 않는다.
+  - 시퀀스는 날짜가 바뀌어도 1로 돌아가지 않는다(결정, 2026-12-04 사용자 "이어지게 두어도 상관없어"). 다른 표와 나눠 쓰므로 시즌 ID의 번호는 띄엄띄엄이다. 번호는 겹치지 않게 하는 데만 쓰고 뜻을 두지 않는다.
 - **지우지 않은 시즌끼리 이름이 겹치지 않는다**: 함수 유니크 인덱스 `new_grad_recruitment_recruitment_name_unique` `(CASE WHEN is_deleted = 'N' THEN recruitment_name END)`.
 - **마감일(`closed_at`, 결정 2026-12-04)**: 마감한 때가 아니라 **마감일**이다. **그 시즌의 가장 마지막 면접일 + 3일**이다. 면접 일정(지원자 일정 · 면접위원 일정)을 올리거나 조를 고칠 때마다 서버가 다시 계산해 넣는다. 일정이 모두 없어지면 NULL. 상태와 상관없이 채운다.
   - 예: 마지막 면접일이 12/15이면 마감일은 12/18이다.
@@ -565,6 +565,6 @@ erDiagram
 - 기본사항을 먼저 올려야 다른 파일을 받는다(전에는 순서와 상관없이 받았다).
 - 새로 저장하는 항목: 병역 8개, 기본사항의 지원학력 학교 정보 14개(학교지역 포함), 학력사항의 학교지역 · 학교지역코드, 채용 구분 넷, 진행단계 · 합불상태, 지원부문_1 · 그룹직군_1, 희망직군 · 희망지역, 지원공고번호, 전공 · 교양 · 전체 학점 12개, 필수어학 5개, 학교코드, SEASONID, GBNCD, RW, 경력사항의 재직여부 · 입사년월 · 퇴직년월.
 - 원본 항목 이름을 문서에 적는다.
-- 채용 시즌의 키를 `id` NUMBER(19)에서 `recruitment_id` VARCHAR2(20 CHAR)(`NGR20261200000001` 모양)로 바꿨다. `../20261201/` 에서 채용 시즌을 가리키는 다른 표(공통 지원자 3.24의 `new_grad_recruitment_id`, 신입 일정 3.31 ~ 3.34)도 같은 형식으로 바꿔야 한다. 그 표들은 이 구상에서 다시 정할 때 함께 고친다.
+- 채용 시즌의 키를 `id` NUMBER(19)에서 `recruitment_id` VARCHAR2(20 CHAR)(`NGR2026120400000001` 모양)로 바꿨다. `../20261201/` 에서 채용 시즌을 가리키는 다른 표(공통 지원자 3.24의 `new_grad_recruitment_id`, 신입 일정 3.31 ~ 3.34)도 같은 형식으로 바꿔야 한다. 그 표들은 이 구상에서 다시 정할 때 함께 고친다.
 - 모든 표에 삭제 유무 · 등록아이디 · 등록일 · 수정아이디 · 수정일을 두고 모두 비워 두지 않는다. 시스템이 한 일은 `SYSTEM`. 신입 표 9개에서 올린 기록 번호(`upload_id`)를 뺐다. 채용 시즌의 삭제일 · 지운 사람 칸을 뺐다.
 - 지원자 파일을 올린 기록 표(`../20261201/` 3.3)를 쓰지 않는다. 채용 시즌 키를 가리키는 다른 표 목록에서도 빠진다.
