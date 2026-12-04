@@ -1,6 +1,6 @@
 # DSInterview DB 설계
 
-> 마지막 갱신: 2026-12-04(목업 대조 점검 반영: db-vs-mockup-20261203.md)
+> 마지막 갱신: 2026-12-04(목업 대조 점검 반영: db-vs-mockup-20261203.md · 외래 키 칸의 인덱스)
 >
 > 설계가 끝난 DB만 적는다. 표를 하나 정할 때마다 1절 · 2절 · 3절을 함께 고친다.
 >
@@ -11,6 +11,7 @@
 > - **번호는 표마다 시퀀스로 매긴다**(2026-12-02 사용자 결정). 이름은 `표_sequence`, `INCREMENT BY 50`. `id` 칸의 기본값이 그 시퀀스의 다음 값(`DEFAULT 표_sequence.NEXTVAL`)이라 SQL로 줄을 넣을 때 번호를 적지 않아도 된다. 개발팀 코드(JPA)는 같은 시퀀스에서 50개씩 받아 쓰므로(`allocationSize = 50`) 여러 줄을 한 번에 저장할 수 있다. IDENTITY를 쓰면 이 일괄 저장이 꺼진다. 한 번에 받는 수를 바꾸면 시퀀스와 코드를 함께 고친다. 번호는 1, 51, 101 … 처럼 건너뛸 수 있다.
 > - 제약 이름은 약어 없이 `표_primary_key`, `표_칸_unique`, `표_칸_check`, `표_칸_foreign_key`, 인덱스는 `표_칸_index` 로 붙인다.
 > - 외래 키: **우리 표끼리는 건다**(예 `permission_id`, `upload_id`). 사내 표(유저 · 부서)로는 걸지 않는다 **(임시)**. 접수번호처럼 글자로 잇는 곳도 걸지 않는다.
+> - **외래 키 칸의 인덱스**(2026-12-04 사용자가 권장안대로 정함): 가리켜지는 줄을 지우는 일이 있거나 그 칸으로 찾는 화면이 있으면, 외래 키 칸이 앞에 오는 인덱스(기본 키 · 유니크 · 인덱스 가운데 하나)를 둔다. Oracle은 가리켜지는 줄을 지울 때 가리키는 표를 찾아보는데, 인덱스가 없으면 그 표를 처음부터 끝까지 읽고 그동안 그 표 전체를 잠가 다른 쓰기를 막는다. 가리켜지는 줄을 지우지 않고 그 칸으로 찾지도 않는 외래 키에는 두지 않는다(올린 기록을 가리키는 `upload_id` 11곳, `applicant.applicant_type_id`). 올린 기록이나 유형을 지우는 일을 만들면 그때 인덱스를 더한다(`db-rules.md` 0절 14번).
 > - 생성 스크립트: 같은 폴더의 `db-schema-oracle.sql`. 이 문서의 표별 설명에서 `node tools/db/build-oracle-ddl.js` 로 만든다. 표를 고치면 이 도구의 제약 목록도 함께 고치고 다시 만든다.
 > - 형식은 Oracle 기준으로 적는다(PoC와 같은 DB). **시간은 `TIMESTAMP`, 글자는 `VARCHAR2`** 로 쓴다(2026-12-01 사용자 결정). 날짜만 필요한 값도 `TIMESTAMP` 로 둔다. 예 · 아니오 값(사용 여부 등)은 `VARCHAR2(1 CHAR)` 에 `Y` · `N` 으로 저장한다(2026-12-01 사용자 결정. 화면의 Y · N과 같게). 예외: 한글 약 1,300자(4,000바이트)를 넘을 수 있는 긴 글(에세이 · 상세 설명 등)은 `CLOB` 으로 둔다(2026-12-01 사용자 결정). 일이 없는 년월('2024-03')은 시간이 아니므로 `VARCHAR2(7 CHAR)` 글자로 둔다.
 > - 지원자 원본(받은 정보)은 **신입 · 경력을 나눠** 저장한다. 들어오는 길(신입은 엑셀, 경력은 채용 시스템)과 키(접수번호 · 지원자ID)와 칸이 다르기 때문이다. 면접 · 질문 · 사전 리포트 · 면접 방 · 리포트는 신입 · 경력 공통의 지원자 표(`applicant`) 하나를 가리키게 한다(2026-12-01 사용자 결정).
@@ -1315,9 +1316,9 @@ PoC와 다른 점:
 | `created_at` | TIMESTAMP | N | 등록일. 처음 올리거나 가져온 때 |
 | `created_by` | VARCHAR2(30 CHAR) | Y | 등록자. 올리거나 가져온 관리자의 사번 |
 
-- 제약: 기본 키 `id`, 유니크 (`track`, `new_grad_recruitment_id`, `applicant_number`)(`db-rules.md` 5절 5번), `CHECK (track IN ('NEW_GRAD', 'EXPERIENCED'))`.
+- 제약: 기본 키 `id`, 유니크 (`new_grad_recruitment_id`, `track`, `applicant_number`)(`db-rules.md` 5절 5번. 채용 시즌을 앞에 둬서 그 시즌의 지원자 목록 찾기와 채용 시즌 외래 키를 이 유니크가 맡는다. 2026-12-04), `CHECK (track IN ('NEW_GRAD', 'EXPERIENCED'))`.
   - **신입만 채용 시즌**: `CHECK ((track = 'NEW_GRAD' AND new_grad_recruitment_id IS NOT NULL) OR (track = 'EXPERIENCED' AND new_grad_recruitment_id IS NULL))`
-  - 유니크는 신입이면 (구분, 채용 시즌, 접수번호), 경력이면 (구분, NULL, 지원자ID)가 겹치지 않게 막는다. Oracle은 일부 칸만 NULL인 유니크 키도 나머지 칸이 같으면 겹침으로 보므로, 경력 지원자ID도 한 줄만 있을 수 있다(2026-12-03. 그 전에는 (`track`, `applicant_number`)).
+  - 유니크는 신입이면 (채용 시즌, 구분, 접수번호), 경력이면 (NULL, 구분, 지원자ID)가 겹치지 않게 막는다. Oracle은 일부 칸만 NULL인 유니크 키도 나머지 칸이 같으면 겹침으로 보므로, 경력 지원자ID도 한 줄만 있을 수 있다(2026-12-03. 그 전에는 (`track`, `applicant_number`)).
 - 연결: `applicant_type_id` → `applicant_type.id`, `new_grad_recruitment_id` → `new_grad_recruitment.id`(외래 키). 원본 표와는 글자로 잇는다(외래 키 없음): 신입은 (`new_grad_recruitment_id`, `applicant_number`) = 신입 기본사항의 (`recruitment_id`, `applicant_number`), 경력은 `applicant_number` = 경력 기본사항의 지원자ID.
 - 구분과 유형의 구분이 같아야 한다(`applicant.track` = `applicant_type.track`). 표가 달라 제약으로 막지 못하므로 서버가 맞춘다.
 - 이 표는 화면에서 고치지 않는다. 다시 올리거나 가져왔더니 유형이 바뀌면 `applicant_type_id` 만 바꾼다(`db-rules.md` 5절 6번). 화면에서 고치는 표가 아니므로 고친 일시 · 고친 사람은 두지 않는다(`db-rules.md` 0절 9번). 언제 누가 올리거나 가져왔는지는 올린 기록(`new_grad_applicant_upload`) · 가져온 기록(`experienced_applicant_import`)에 남는다.
@@ -1341,7 +1342,7 @@ PoC와 다른 점:
 
 - 제약: 기본 키 `id`, 유니크 (`applicant_id`, `interview_kind_id`).
 - 연결: `applicant_id` → `applicant.id`, `interview_kind_id` → `interview_kind.id`(외래 키).
-- 찾기용 인덱스: `interview_at`(날짜별 면접 목록).
+- 찾기용 인덱스: `interview_at`(날짜별 면접 목록), `interview_kind_id`(면접 종류를 지울 때 그 종류의 면접 줄 찾기, 2026-12-04).
 - **상태 칸이 없다.** 신입은 상태를 관리하지 않는다(4차 미팅 D5). 경력의 진행 중 · 끝남은 면접 방(`interview_session.session_status`, 3.50)에서 읽는다. "취소"도 두지 않는다(`db-rules.md` 10절 5번).
 - **면접일이 지났는가**는 `interview_at` 과 오늘 날짜로 본다. 원본 · 일정 · 질문을 잠그는 규칙(`db-rules.md` 4절 5번 · 7절 5번 · 10절 7번)이 모두 이 칸을 쓴다.
 - 면접 종류의 유형과 지원자의 유형이 같아야 한다. 서버가 맞춘다.
@@ -1431,7 +1432,7 @@ PoC와 다른 점:
   - **범위와 바탕 묶음**(2026-12-03): `CHECK (regeneration_scope IN ('ALL', 'SELECTED'))`, `CHECK ((regeneration_scope = 'ALL' AND base_question_set_id IS NULL) OR (regeneration_scope = 'SELECTED' AND base_question_set_id IS NOT NULL))`
 - 연결: `interview_id` → `interview.id`, `persona_id` → `persona.id`, `pre_interview_report_id` → `pre_interview_report.id`, `base_question_set_id` → `interview_question_set.id`(외래 키). `interviewer_employee_number` → 사내 유저 표(외래 키 없음).
 - 지금 쓰는 묶음은 면접 × 만든 쪽마다 하나: 함수 유니크 인덱스 `(CASE WHEN is_current = 'Y' THEN interview_id END, CASE WHEN is_current = 'Y' THEN NVL(interviewer_employee_number, '-') END)`.
-- 찾기용 인덱스: `interview_id`.
+- 찾기용 인덱스: `interview_id`, 외래 키 칸 셋 `persona_id`(페르소나를 지울 때 쓰는지 검사) · `pre_interview_report_id`(지원자를 지울 때) · `base_question_set_id`(면접을 지울 때)(2026-12-04).
 - **목표 질문 수를 묶음에 옮겨 적는다**(2026-12-02 사용자가 권장안대로 정함). 화면은 개수 부족을 "만든 수 / 목표 질문 수"(예: `3/5`)로 보여 준다. 만든 수는 이 묶음의 준비된 질문(`parent_question_id` 가 NULL인 줄) 수다. 나중에 에이전트의 최대 질문 수를 바꿔도 지난 묶음의 목표는 바뀌지 않는다. `CHECK (target_question_count BETWEEN 1 AND 10)`.
 - **만든 결과를 가르는 기준**(2026-12-03 사용자가 권장안대로 정함. 에이전트 > 질문 준비 탭의 설명 글을 따른다). 전체를 만들 때:
   1. 우선순위 순으로 대상 조건에 해당하는 질문 유형마다 질문을 만든다.
@@ -1469,7 +1470,7 @@ PoC와 다른 점:
 - 제약: 기본 키 `id`, `is_fallback IN ('Y', 'N')`.
 - 연결: `interview_question_set_id` → `interview_question_set.id`, `parent_question_id` → `interview_question.id`, `question_type_id` → `question_type.id`, `copied_from_question_id` → `interview_question.id`(외래 키).
 - 옮겨 적은 꼬리 질문의 `parent_question_id` 는 새 묶음의 위 질문(옮겨 적었거나 새로 만든 줄)을 가리킨다. 바탕 묶음의 줄을 가리키지 않는다.
-- 찾기용 인덱스: `interview_question_set_id`, `parent_question_id`.
+- 찾기용 인덱스: `interview_question_set_id`, `parent_question_id`, `question_type_id`(질문 유형을 지울 때 NULL로 바꿀 줄 찾기), `copied_from_question_id`(면접을 지울 때)(뒤의 둘은 2026-12-04).
 - 사람이 질문을 고치거나 더하지 않는다(`db-rules.md` 6절 12번). 그래서 고친 일시 · 고친 사람이 없다.
 - 질문 유형을 지울 때는 이 표에서 그 질문 유형을 가리키는 `question_type_id` 를 먼저 NULL로 바꾼다. 이름은 `question_type_name` 에 남아 있다.
 - "왜 이 지원자에게 이 질문인가"(판단의 근거)는 이 표에 두지 않는다. 기본 묶음의 질문은 같은 묶음 · 같은 질문 유형의 판단 결과(3.30)와 이어 보여 준다.
@@ -1497,6 +1498,7 @@ PoC와 다른 점:
   - **모든 지원자이면 늘 해당**: `CHECK (target_kind = 'RULE' OR (judgment_result = 'HIT' AND target_rule IS NULL))`
   - **해당 없음 · 값 불일치이면 질문을 만들지 않는다**: `CHECK (judgment_result IN ('HIT', 'UNKNOWN') OR is_question_made = 'N')`
 - 연결: `interview_question_set_id` → `interview_question_set.id`, `question_type_id` → `question_type.id`(외래 키).
+- 찾기용 인덱스: `question_type_id`(질문 유형을 지울 때 NULL로 바꿀 줄 찾기, 2026-12-04). 묶음으로 찾을 때는 기본 키가 쓰인다.
 - 아무 표도 이 표를 가리키지 않으므로 `id` 없이 (묶음, 우선순위)를 기본 키로 쓴다(머리말의 번호 칸 규칙). 묶음 안에서 우선순위는 겹치지 않는다(만들 때의 값을 옮겨 적는다). 기본 키가 묶음 번호로 시작하므로 묶음으로 찾는 인덱스를 따로 두지 않는다.
 - 사람이 고치지 않으므로 고친 일시 · 고친 사람이 없다.
 
@@ -1985,6 +1987,7 @@ PoC와 다른 점:
 
 - 제약: 기본 키 `id`, 유니크 (`interview_session_id`, `sequence_number`), `speaker IN (위 세 값)`, `speaker_method IS NULL OR speaker_method IN (위 다섯 값)`.
 - 연결: `interview_session_id` → `interview_session.id`, `interview_question_id` → `interview_question.id`(외래 키).
+- 찾기용 인덱스: `interview_question_id`(2026-12-04). 지원자를 빼 면접 질문을 지울 때 이 큰 표를 처음부터 읽고 잠그지 않게 하고, 질문마다 받아 적은 말을 읽을 때도 쓴다. 방으로 찾을 때는 위 유니크가 쓰인다.
 - 말이 1000자를 넘으면 받아 적는 쪽(Agent)이 다음 토막으로 나눈다.
 - 면접위원이 화면에서 말한 사람을 고치면 `speaker` 와 `speaker_method`(`MANUAL`)를 바꾸고 고친 일시 · 고친 사람을 남긴다.
 
@@ -2008,7 +2011,7 @@ PoC와 다른 점:
 
 - 제약: 기본 키 `id`, `origin_kind IN ('PREPARED', 'ANSWER')`, `CHECK ((origin_kind = 'PREPARED' AND prepared_question_id IS NOT NULL) OR (origin_kind = 'ANSWER' AND prepared_question_id IS NULL))`, 한 방 안에서 Agent의 번호는 겹치지 않는다: 함수 유니크 인덱스 `(CASE WHEN agent_recommendation_key IS NOT NULL THEN interview_session_id END, agent_recommendation_key)`(번호가 NULL인 줄은 여럿 있어도 된다. 부분 NULL 복합 유니크는 Oracle이 견주므로 함수 인덱스로 한다).
 - 연결: `interview_session_id` → `interview_session.id`, `interview_utterance_id` → `interview_utterance.id`, `interview_question_id` · `prepared_question_id` → `interview_question.id`(외래 키).
-- 찾기용 인덱스: `interview_session_id`.
+- 찾기용 인덱스: `interview_session_id`, 외래 키 칸 셋 `interview_utterance_id`(대화 기록에서 말마다 이어진 추천 찾기) · `interview_question_id` · `prepared_question_id`(면접 질문을 지울 때)(2026-12-04).
 - 한 번에 추천하는 수는 그 면접 종류의 꼬리 질문 추천(`follow_up_setting.recommendation_count`)이다. 같은 말에 추천이 두 번 오면(저절로 + "지금 만들기") 둘 다 남긴다.
 - 사람이 고치지 않으므로 고친 일시 · 고친 사람이 없다.
 

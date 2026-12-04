@@ -150,7 +150,7 @@ PoC에 근거가 전혀 없는 표는 `pre_interview_report_attachment`(사전 �
 | `JOB_CODE` · `JOB_TITLE` | 없음 |
 | `APPLICANT_KIND`(유형, 모르면 NULL) | `applicant_type_id`(NOT NULL, 유형 표를 가리킨다). 경력유형을 모르면 줄을 만들지 않는다 |
 | `SOURCE_KIND` | 없음(`track` 으로 충분) |
-| 유니크 (`RECRUITMENT_ID`, `APPLICANT_NO`) | 유니크 (`track`, `new_grad_recruitment_id`, `applicant_number`)(2026-12-03) |
+| 유니크 (`RECRUITMENT_ID`, `APPLICANT_NO`) | 유니크 (`new_grad_recruitment_id`, `track`, `applicant_number`)(2026-12-03, 칸 순서는 2026-12-04) |
 
 **올리기 오류 기록** `IV_UPLOAD_BATCH` · `IV_UPLOAD_ERROR`: 뺌. 파일 전체가 거절된 올리기는 아무것도 바뀌지 않으므로 남기지 않는다. 행마다의 오류도 저장하지 않는다.
 

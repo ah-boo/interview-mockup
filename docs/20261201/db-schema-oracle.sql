@@ -695,7 +695,7 @@ CREATE TABLE applicant (
   created_at                   TIMESTAMP NOT NULL,
   created_by                   VARCHAR2(30 CHAR),
   CONSTRAINT applicant_primary_key PRIMARY KEY (id),
-  CONSTRAINT applicant_track_recruitment_applicant_number_unique UNIQUE (track, new_grad_recruitment_id, applicant_number),
+  CONSTRAINT applicant_recruitment_track_applicant_number_unique UNIQUE (new_grad_recruitment_id, track, applicant_number),
   CONSTRAINT applicant_track_check CHECK (track IN ('NEW_GRAD', 'EXPERIENCED')),
   CONSTRAINT applicant_new_grad_recruitment_check CHECK ((track = 'NEW_GRAD' AND new_grad_recruitment_id IS NOT NULL) OR (track = 'EXPERIENCED' AND new_grad_recruitment_id IS NULL))
 );
@@ -723,6 +723,7 @@ CREATE TABLE interview (
   CONSTRAINT interview_applicant_kind_unique UNIQUE (applicant_id, interview_kind_id)
 );
 CREATE INDEX interview_interview_at_index ON interview (interview_at);
+CREATE INDEX interview_interview_kind_id_index ON interview (interview_kind_id);
 COMMENT ON TABLE interview IS '면접';
 COMMENT ON COLUMN interview.id IS '기본 키. 표의 시퀀스(표_sequence)로 매긴다';
 COMMENT ON COLUMN interview.applicant_id IS '누구의 면접인가 → applicant.id';
@@ -810,6 +811,9 @@ CREATE TABLE interview_question_set (
   CONSTRAINT interview_question_set_base_question_set_check CHECK ((regeneration_scope = 'ALL' AND base_question_set_id IS NULL) OR (regeneration_scope = 'SELECTED' AND base_question_set_id IS NOT NULL))
 );
 CREATE INDEX interview_question_set_interview_id_index ON interview_question_set (interview_id);
+CREATE INDEX interview_question_set_persona_id_index ON interview_question_set (persona_id);
+CREATE INDEX interview_question_set_pre_interview_report_id_index ON interview_question_set (pre_interview_report_id);
+CREATE INDEX interview_question_set_base_question_set_id_index ON interview_question_set (base_question_set_id);
 CREATE UNIQUE INDEX interview_question_set_current_unique ON interview_question_set (CASE WHEN is_current = 'Y' THEN interview_id END, CASE WHEN is_current = 'Y' THEN NVL(interviewer_employee_number, '-') END);
 COMMENT ON TABLE interview_question_set IS '질문 묶음';
 COMMENT ON COLUMN interview_question_set.id IS '기본 키. 표의 시퀀스(표_sequence)로 매긴다';
@@ -853,6 +857,8 @@ CREATE TABLE interview_question (
 );
 CREATE INDEX interview_question_interview_question_set_id_index ON interview_question (interview_question_set_id);
 CREATE INDEX interview_question_parent_question_id_index ON interview_question (parent_question_id);
+CREATE INDEX interview_question_question_type_id_index ON interview_question (question_type_id);
+CREATE INDEX interview_question_copied_from_question_id_index ON interview_question (copied_from_question_id);
 COMMENT ON TABLE interview_question IS '면접 질문';
 COMMENT ON COLUMN interview_question.id IS '기본 키. 표의 시퀀스(표_sequence)로 매긴다';
 COMMENT ON COLUMN interview_question.interview_question_set_id IS '어느 묶음의 질문인가 → interview_question_set.id';
@@ -888,6 +894,7 @@ CREATE TABLE question_type_judgment (
   CONSTRAINT question_type_judgment_all_target_check CHECK (target_kind = 'RULE' OR (judgment_result = 'HIT' AND target_rule IS NULL)),
   CONSTRAINT question_type_judgment_question_made_check CHECK (judgment_result IN ('HIT', 'UNKNOWN') OR is_question_made = 'N')
 );
+CREATE INDEX question_type_judgment_question_type_id_index ON question_type_judgment (question_type_id);
 COMMENT ON TABLE question_type_judgment IS '질문 유형 판단 결과';
 COMMENT ON COLUMN question_type_judgment.interview_question_set_id IS '어느 질문 묶음을 만들 때의 판단인가 → interview_question_set.id. 기본 묶음만';
 COMMENT ON COLUMN question_type_judgment.priority_order IS '판단한 때의 질문 유형 우선순위';
@@ -1430,6 +1437,7 @@ CREATE TABLE interview_utterance (
   CONSTRAINT interview_utterance_speaker_check CHECK (speaker IN ('INTERVIEWER', 'CANDIDATE', 'UNKNOWN')),
   CONSTRAINT interview_utterance_speaker_method_check CHECK (speaker_method IS NULL OR speaker_method IN ('MANUAL', 'QUESTION_MATCH', 'RULE', 'LLM', 'CHANNEL'))
 );
+CREATE INDEX interview_utterance_interview_question_id_index ON interview_utterance (interview_question_id);
 COMMENT ON TABLE interview_utterance IS '받아 적은 말';
 COMMENT ON COLUMN interview_utterance.id IS '기본 키';
 COMMENT ON COLUMN interview_utterance.interview_session_id IS '어느 방의 말인가 → interview_session.id';
@@ -1465,6 +1473,9 @@ CREATE TABLE follow_up_recommendation (
   CONSTRAINT follow_up_recommendation_prepared_question_check CHECK ((origin_kind = 'PREPARED' AND prepared_question_id IS NOT NULL) OR (origin_kind = 'ANSWER' AND prepared_question_id IS NULL))
 );
 CREATE INDEX follow_up_recommendation_interview_session_id_index ON follow_up_recommendation (interview_session_id);
+CREATE INDEX follow_up_recommendation_interview_utterance_id_index ON follow_up_recommendation (interview_utterance_id);
+CREATE INDEX follow_up_recommendation_interview_question_id_index ON follow_up_recommendation (interview_question_id);
+CREATE INDEX follow_up_recommendation_prepared_question_id_index ON follow_up_recommendation (prepared_question_id);
 CREATE UNIQUE INDEX follow_up_recommendation_agent_key_unique ON follow_up_recommendation (CASE WHEN agent_recommendation_key IS NOT NULL THEN interview_session_id END, agent_recommendation_key);
 COMMENT ON TABLE follow_up_recommendation IS '실시간 꼬리 질문 추천';
 COMMENT ON COLUMN follow_up_recommendation.id IS '기본 키';

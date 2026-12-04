@@ -231,8 +231,9 @@ const CONSTRAINTS = {
 
   // ---- 지원자와 면접 · 사전 리포트 · 질문 · 판단 결과 (문서 3.24 ~ 3.30) ----
   applicant: {
-    // 신입은 (구분, 채용 시즌, 접수번호), 경력은 (구분, NULL, 지원자ID). Oracle은 일부만 NULL인 유니크 키도 나머지가 같으면 겹침으로 본다
-    unique: [{ name: 'track_recruitment_applicant_number_unique', columns: ['track', 'new_grad_recruitment_id', 'applicant_number'] }],
+    // 신입은 (채용 시즌, 구분, 접수번호), 경력은 (NULL, 구분, 지원자ID). Oracle은 일부만 NULL인 유니크 키도 나머지가 같으면 겹침으로 본다
+    // 채용 시즌을 앞에 둬서 "시즌의 지원자 목록"과 채용 시즌 외래 키를 이 제약이 맡는다(2026-12-04 외래 키 인덱스 점검)
+    unique: [{ name: 'recruitment_track_applicant_number_unique', columns: ['new_grad_recruitment_id', 'track', 'applicant_number'] }],
     check: [
       { name: 'track_check', check: `track IN (${list(['NEW_GRAD', 'EXPERIENCED'])})` },
       { name: 'new_grad_recruitment_check', check: "(track = 'NEW_GRAD' AND new_grad_recruitment_id IS NOT NULL) OR (track = 'EXPERIENCED' AND new_grad_recruitment_id IS NULL)" },
@@ -248,7 +249,7 @@ const CONSTRAINTS = {
       { name: 'applicant_id_foreign_key', columns: ['applicant_id'], references: 'applicant(id)' },
       { name: 'interview_kind_id_foreign_key', columns: ['interview_kind_id'], references: 'interview_kind(id)' },
     ],
-    indexes: [{ name: 'interview_at_index', columns: ['interview_at'] }],
+    indexes: [{ name: 'interview_at_index', columns: ['interview_at'] }, { name: 'interview_kind_id_index', columns: ['interview_kind_id'] }],
   },
   pre_interview_report: {
     check: [
@@ -283,7 +284,7 @@ const CONSTRAINTS = {
       { name: 'pre_interview_report_id_foreign_key', columns: ['pre_interview_report_id'], references: 'pre_interview_report(id)' },
       { name: 'base_question_set_id_foreign_key', columns: ['base_question_set_id'], references: 'interview_question_set(id)' },
     ],
-    indexes: [{ name: 'interview_id_index', columns: ['interview_id'] }],
+    indexes: [{ name: 'interview_id_index', columns: ['interview_id'] }, { name: 'persona_id_index', columns: ['persona_id'] }, { name: 'pre_interview_report_id_index', columns: ['pre_interview_report_id'] }, { name: 'base_question_set_id_index', columns: ['base_question_set_id'] }],
     // 지금 쓰는 묶음은 면접 × 만든 쪽(기본 / 그 면접위원)마다 하나
     extra: ["CREATE UNIQUE INDEX interview_question_set_current_unique ON interview_question_set (CASE WHEN is_current = 'Y' THEN interview_id END, CASE WHEN is_current = 'Y' THEN NVL(interviewer_employee_number, '-') END);"],
   },
@@ -295,7 +296,7 @@ const CONSTRAINTS = {
       { name: 'question_type_id_foreign_key', columns: ['question_type_id'], references: 'question_type(id)' },
       { name: 'copied_from_question_id_foreign_key', columns: ['copied_from_question_id'], references: 'interview_question(id)' },
     ],
-    indexes: [{ name: 'interview_question_set_id_index', columns: ['interview_question_set_id'] }, { name: 'parent_question_id_index', columns: ['parent_question_id'] }],
+    indexes: [{ name: 'interview_question_set_id_index', columns: ['interview_question_set_id'] }, { name: 'parent_question_id_index', columns: ['parent_question_id'] }, { name: 'question_type_id_index', columns: ['question_type_id'] }, { name: 'copied_from_question_id_index', columns: ['copied_from_question_id'] }],
   },
   question_type_judgment: {
     primaryKey: ['interview_question_set_id', 'priority_order'],
@@ -310,6 +311,7 @@ const CONSTRAINTS = {
       { name: 'interview_question_set_id_foreign_key', columns: ['interview_question_set_id'], references: 'interview_question_set(id)' },
       { name: 'question_type_id_foreign_key', columns: ['question_type_id'], references: 'question_type(id)' },
     ],
+    indexes: [{ name: 'question_type_id_index', columns: ['question_type_id'] }],
   },
 
   // ---- 신입 면접 일정 (문서 3.31 ~ 3.35) ----
@@ -418,6 +420,7 @@ const CONSTRAINTS = {
       { name: 'interview_session_id_foreign_key', columns: ['interview_session_id'], references: 'interview_session(id)' },
       { name: 'interview_question_id_foreign_key', columns: ['interview_question_id'], references: 'interview_question(id)' },
     ],
+    indexes: [{ name: 'interview_question_id_index', columns: ['interview_question_id'] }],
   },
   follow_up_recommendation: {
     check: [
@@ -430,7 +433,7 @@ const CONSTRAINTS = {
       { name: 'interview_question_id_foreign_key', columns: ['interview_question_id'], references: 'interview_question(id)' },
       { name: 'prepared_question_id_foreign_key', columns: ['prepared_question_id'], references: 'interview_question(id)' },
     ],
-    indexes: [{ name: 'interview_session_id_index', columns: ['interview_session_id'] }],
+    indexes: [{ name: 'interview_session_id_index', columns: ['interview_session_id'] }, { name: 'interview_utterance_id_index', columns: ['interview_utterance_id'] }, { name: 'interview_question_id_index', columns: ['interview_question_id'] }, { name: 'prepared_question_id_index', columns: ['prepared_question_id'] }],
     // 한 방 안에서 Agent의 추천 번호는 겹치지 않는다. 번호가 NULL인 줄은 막지 않는다(부분 NULL 복합 유니크는 Oracle이 견주므로 함수 인덱스로. 문서 3.52, 2026-12-03)
     extra: ["CREATE UNIQUE INDEX follow_up_recommendation_agent_key_unique ON follow_up_recommendation (CASE WHEN agent_recommendation_key IS NOT NULL THEN interview_session_id END, agent_recommendation_key);"],
   },
