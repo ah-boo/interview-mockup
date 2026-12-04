@@ -44,7 +44,6 @@ const TABLES = [
       ['job_group', V(50), 'Y', '그룹직군', '그룹직군'],
       ['job_category', V(50), 'Y', '지원직군', '지원직군'],
     ],
-    updatable: true,
     checks: ["applicant_type IN ('OPEN', 'INTERN', 'SCHOLARSHIP')"],
     skipped: [],
   },
@@ -254,13 +253,18 @@ const head = (t) => [
   ['recruitment_id', N(19), 'N', '채용 시즌 → `new_grad_recruitment.id`(`../20261201/db-design.md` 3.2a)', '-'],
   ['applicant_number', V(20), 'N', '접수번호', '접수번호'],
   ...(t.multi ? [['sequence_number', N(10), 'N', t.seqFrom ? `순번(파일의 "${t.seqFrom}")` : '순번(올릴 때 파일의 줄 순서대로 매김)', t.seqFrom || '-']] : []),
-  ['upload_id', N(19), 'N', '이 줄을 넣은 올리기 → `new_grad_applicant_upload.id`(`../20261201/db-design.md` 3.3)', '-'],
+  ['upload_id', N(19), 'N', '이 줄을 마지막으로 넣거나 고친 올리기 → `new_grad_applicant_upload.id`(`../20261201/db-design.md` 3.3)', '-'],
 ]
-const tail = (t) => [
-  ['created_at', TS, 'N', '등록일. 이 줄을 넣은 때(올린 때)', '-'],
-  ['created_by', V(30), 'N', '등록자. 올린 관리자의 사번', '-'],
-  ...(t.updatable ? [['updated_at', TS, 'Y', '마지막으로 고친 때(다시 올려 값이 바뀐 때)', '-'], ['updated_by', V(30), 'Y', '마지막으로 고친 관리자의 사번', '-']] : []),
+// 모든 표의 끝 다섯 칸(2026-12-04 사용자 지시 "모든 테이블에는 삭제유무, 등록아이디, 등록일, 수정아이디, 수정일"). 사용자가 말한 순서대로 둔다
+const tail = () => [
+  ['is_deleted', YN, 'N', "삭제 유무. `N` = 쓰는 줄, `Y` = 지운 줄(다시 올린 파일에 없어 지운 것으로 표시함). 넣을 때 `N`(기본값)", '-'],
+  ['created_by', V(30), 'N', '등록아이디. 이 줄을 처음 넣은 관리자(올린 사람)의 사번', '-'],
+  ['created_at', TS, 'N', '등록일. 이 줄을 처음 넣은 때(올린 때)', '-'],
+  ['updated_by', V(30), 'Y', '수정아이디. 마지막으로 고친 관리자의 사번(다시 올려 값이 바뀌거나 지운 것으로 표시한 사람). 처음에는 NULL', '-'],
+  ['updated_at', TS, 'Y', '수정일. 마지막으로 고친 때. 처음에는 NULL', '-'],
 ]
+const DEFAULTS = { is_deleted: "'N'" }
+const CHECK_DELETED = "is_deleted IN ('Y', 'N')"
 const allCols = (t) => [...head(t), ...t.cols, ...tail(t)]
 const pkCols = (t) => ['recruitment_id', 'applicant_number', ...(t.multi ? ['sequence_number'] : [])]
 
@@ -278,7 +282,7 @@ TABLES.forEach((t, i) => {
   md.push('| 칸 | 형식 | NULL | 뜻 | 원본 항목 |', '|---|---|---|---|---|')
   for (const [c, ty, nl, m, src] of allCols(t)) md.push(`| \`${c}\` | ${ty} | ${nl} | ${m} | ${src} |`)
   md.push('')
-  const cons = [`기본 키 (${pkCols(t).map((c) => `\`${c}\``).join(', ')})`, ...(t.checks || []).map((c) => `\`CHECK (${c})\``)]
+  const cons = [`기본 키 (${pkCols(t).map((c) => `\`${c}\``).join(', ')})`, ...[CHECK_DELETED, ...(t.checks || [])].map((c) => `\`CHECK (${c})\``)]
   md.push(`- 제약: ${cons.join(', ')}.`)
   md.push(`- 외래 키: \`recruitment_id\` → \`new_grad_recruitment.id\`, \`upload_id\` → \`new_grad_applicant_upload.id\`.${i ? ' 접수번호로 신입 지원자 표에는 외래 키를 걸지 않는다(2절 5번).' : ''}`)
   if (t.skipped.length) {
@@ -307,9 +311,9 @@ for (const t of TABLES) {
   const cols = allCols(t)
   const w = Math.max(...cols.map(([c]) => c.length))
   sql.push(`-- ${t.title}`, `CREATE TABLE ${t.name} (`)
-  const lines = cols.map(([c, ty, nl]) => `  ${c.padEnd(w)} ${ty}${nl === 'N' ? ' NOT NULL' : ''}`)
+  const lines = cols.map(([c, ty, nl]) => `  ${c.padEnd(w)} ${ty}${DEFAULTS[c] ? ` DEFAULT ${DEFAULTS[c]}` : ''}${nl === 'N' ? ' NOT NULL' : ''}`)
   lines.push(`  CONSTRAINT ${t.name}_primary_key PRIMARY KEY (${pkCols(t).join(', ')})`)
-  ;(t.checks || []).forEach((c, k) => lines.push(`  CONSTRAINT ${t.name}_check_${k + 1} CHECK (${c})`))
+  ;[CHECK_DELETED, ...(t.checks || [])].forEach((c, k) => lines.push(`  CONSTRAINT ${t.name}_check_${k + 1} CHECK (${c})`))
   sql.push(lines.join(',\n'), ');')
   sql.push(`COMMENT ON TABLE ${t.name} IS '${t.title}';`)
   for (const [c, , , m] of cols) sql.push(`COMMENT ON COLUMN ${t.name}.${c} IS '${m.replace(/`/g, '').replace(/'/g, "''")}';`)

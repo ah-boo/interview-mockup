@@ -153,7 +153,7 @@ erDiagram
 
 ## 2. 공통 규칙
 
-1. **키(권장)**: 기본 키는 (`recruitment_id`, `applicant_number`), 여러 줄인 표는 (`recruitment_id`, `applicant_number`, `sequence_number`)다. 사용자는 "접수번호로 잇는다"고 했다. 같은 접수번호가 다른 채용 시즌에 다시 나올 수 있으므로(2026-12-03 결정) 채용 시즌을 함께 둔다. 접수번호가 채용이 바뀌어도 겹치지 않는다고 확인되면 접수번호만으로 줄인다.
+1. **키(결정, 2026-12-04 사용자가 권장안대로 정함)**: 기본 키는 (`recruitment_id`, `applicant_number`), 여러 줄인 표는 (`recruitment_id`, `applicant_number`, `sequence_number`)다. 사용자는 "접수번호로 잇는다"고 했다. 같은 접수번호가 다른 채용 시즌에 다시 나올 수 있으므로(2026-12-03 결정) 채용 시즌을 함께 둔다. 접수번호가 채용이 바뀌어도 겹치지 않는다고 확인되면 접수번호만으로 줄인다.
 2. **신입 지원자 표에 두는 것(결정 · 권장)**: 사용자가 말한 "지원구분, 이름, 전체 공통항목". 여러 파일에 반복되는 채용 구분 넷(지원회사명 · 채용년도 · 채용구분 · 채용차수), 이름, 지원부문 · 그룹직군 · 지원직군과 유형이다. 값은 기본사항 파일에서 읽는다. 다른 파일에 같은 항목이 있어도 읽지 않는다 **(권장)**. 파일마다 값이 다를 때 어느 것을 믿을지 정하지 않아도 되게 하려는 것이다.
 3. **저장하지 않는 것(권장)**:
    - 주민번호 · 생년월일: 접수번호로 잇는다. 읽지도 저장하지도 않는다.
@@ -169,16 +169,22 @@ erDiagram
 5. **외래 키**: 모든 표 → 채용 시즌, 올린 기록. 2 ~ 9번 표에서 1번 표로는 외래 키를 걸지 않는다 **(권장)**. 기본사항에 없는 접수번호의 줄도 받아 두고 화면에 "기본사항에 없는 접수번호 N명"으로 알리기 위해서다(`../20261201/` 3.4의 5번과 같다).
 6. **형식**: 날짜 → `TIMESTAMP`, 긴 글 → `CLOB`, 년월 → `VARCHAR2(7 CHAR)`('YYYY-MM'), 여부 → `VARCHAR2(1 CHAR)` `Y` · `N`. `../20261201/` 에 있던 칸은 그 형식 그대로다. **새로 생긴 칸의 길이 · 자리는 임시다**(값을 받아 보고 맞춘다).
 7. **칸 이름**: 영어 단어를 줄이지 않는다(`../20261201/db-rules.md` 0절). 원본 항목 이름은 3절 표의 "원본 항목" 열에 적는다. 2026-12-02의 "원본 항목 이름을 적지 않는다"(`../20261201/db-rules.md` 0절 13번)는 항목 목록을 받았으므로 이 구상에서는 쓰지 않는다 **(권장)**.
+8. **모든 표의 끝 다섯 칸(결정, 2026-12-04 사용자 지시)**: 삭제 유무(`is_deleted`), 등록아이디(`created_by`), 등록일(`created_at`), 수정아이디(`updated_by`), 수정일(`updated_at`). 사용자가 말한 순서대로 둔다.
+   - 삭제 유무는 `Y` · `N`, 넣을 때 `N`(기본값). **줄을 지우지 않고 `Y` 로 표시한다.** 화면 · 질문 만들기 · 사전 리포트는 `N` 인 줄만 읽는다.
+   - 등록아이디 · 등록일은 그 줄을 처음 넣은 올리기의 사람 · 때다. 다시 올려도 바꾸지 않는다.
+   - 수정아이디 · 수정일은 처음에는 NULL이다. 다시 올려 값이 바뀌거나, 지운 것으로 표시하거나, 지웠던 줄이 다시 들어올 때 그 올리기의 사람 · 때로 고친다. 값이 그대로면 고치지 않는다 **(권장)**.
+   - `upload_id` 는 그 줄을 마지막으로 넣거나 고친 올리기다.
+   - 기본 키가 (채용 시즌, 접수번호[, 순번])이므로 지운 줄과 같은 키의 줄은 새로 넣지 못한다. 그래서 다시 올릴 때는 지우고 넣지 않고 **같은 키의 줄을 고쳐 쓴다**(2.1).
 
 ### 2.1 올리기(권장)
 
 1. 파일 하나 = 정보 하나. 채용 시즌 하나에 올린다. 마감한 시즌에는 올릴 수 없다(409 `SEASON_CLOSED`).
 2. **기본사항을 먼저 올린다.** 그 시즌에 신입 지원자 줄이 하나도 없으면 다른 파일은 받지 않는다(409 `APPLICANT_BASIC_FIRST` **(임시)** "기본사항을 먼저 올려 주세요."). 다른 일곱 파일에는 유형이 없다고 보고, 접수번호로 신입 지원자 표에서 유형을 찾기 때문이다.
 3. **기본사항을 올리면**: 줄마다 유형을 정하고(2절 4번), 파일에 든 유형의 지원자만 바꾼다.
-   - 신입 지원자 표: 접수번호가 같은 줄은 값을 고쳐 쓴다(`updated_at` · `updated_by`). 새 접수번호는 줄을 만든다. 파일에 든 유형인데 파일에 없는 접수번호의 줄은 지운다(그 지원자의 면접 · 질문 처리는 `../20261201/` 3.24의 "지울 때"와 같다).
-   - 기본사항 표: 파일에 든 유형의 지원자 줄을 지우고 새로 넣는다.
-4. **나머지 일곱 파일을 올리면**: 파일의 접수번호를 신입 지원자 표에서 찾아 유형을 알아내고, 그 유형들의 지원자 줄을 그 표에서 지운 뒤 새로 넣는다. 신입 지원자 표에 없는 접수번호의 줄은 받아 두고, 앞 줄이 있으면 새 줄로 바꾼다.
-5. 면접일이 지난 지원자의 줄은 바꾸지 않는다(`../20261201/` 3.4 올리기 규칙 3과 같다).
+   - 신입 지원자 표 · 기본사항 표: 접수번호가 같은 줄은 값을 고쳐 쓰고 삭제 유무를 `N` 으로 둔다. 새 접수번호는 줄을 만든다. 파일에 든 유형인데 파일에 없는 접수번호의 줄은 삭제 유무를 `Y` 로 바꾼다(그 지원자의 면접 · 질문 처리는 `../20261201/` 3.24의 "지울 때"와 같다).
+4. **나머지 일곱 파일을 올리면**: 파일의 접수번호를 신입 지원자 표에서 찾아 유형을 알아내고, 그 유형들의 지원자 줄을 그 표에서 바꾼다. 같은 키(접수번호 · 순번)의 줄은 고쳐 쓰고 삭제 유무를 `N` 으로, 새 키는 줄을 만들고, 파일에 없는 키의 줄은 삭제 유무를 `Y` 로 바꾼다. 신입 지원자 표에 없는 접수번호의 줄도 같은 방식으로 받아 둔다.
+   - 순번이 줄 순서인 표(입력과목 · 어학및자격사항)는 같은 순번이 같은 내용이라는 보장이 없다. 그래도 같은 순번의 줄을 고쳐 쓴다(내용이 바뀌면 수정일이 바뀐다).
+5. 면접일이 지난 지원자의 줄은 바꾸지 않는다(삭제 유무도 바꾸지 않는다)(`../20261201/` 3.4 올리기 규칙 3과 같다).
 6. 공통 지원자 표(`applicant`)와 면접 표(`interview`)는 기본사항을 올릴 때 함께 맞춘다.
 
 ### 2.2 공통 지원자 표와의 관계(권장, 확인 전)
@@ -197,7 +203,7 @@ erDiagram
 |---|---|---|---|---|
 | `recruitment_id` | NUMBER(19) | N | 채용 시즌 → `new_grad_recruitment.id`(`../20261201/db-design.md` 3.2a) | - |
 | `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | 접수번호 |
-| `upload_id` | NUMBER(19) | N | 이 줄을 넣은 올리기 → `new_grad_applicant_upload.id`(`../20261201/db-design.md` 3.3) | - |
+| `upload_id` | NUMBER(19) | N | 이 줄을 마지막으로 넣거나 고친 올리기 → `new_grad_applicant_upload.id`(`../20261201/db-design.md` 3.3) | - |
 | `name` | VARCHAR2(50 CHAR) | N | 이름 | 이름 |
 | `applicant_type` | VARCHAR2(20 CHAR) | N | 유형 코드 `OPEN`(공채) · `INTERN`(인턴) · `SCHOLARSHIP`(장학생). 기본사항의 값으로 서버가 정한다(규칙 4) | (판정) |
 | `company_name` | VARCHAR2(100 CHAR) | Y | 지원회사명 | 지원회사명 |
@@ -207,12 +213,13 @@ erDiagram
 | `apply_division` | VARCHAR2(50 CHAR) | Y | 지원부문 | 지원부문 |
 | `job_group` | VARCHAR2(50 CHAR) | Y | 그룹직군 | 그룹직군 |
 | `job_category` | VARCHAR2(50 CHAR) | Y | 지원직군 | 지원직군 |
-| `created_at` | TIMESTAMP | N | 등록일. 이 줄을 넣은 때(올린 때) | - |
-| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 올린 관리자의 사번 | - |
-| `updated_at` | TIMESTAMP | Y | 마지막으로 고친 때(다시 올려 값이 바뀐 때) | - |
-| `updated_by` | VARCHAR2(30 CHAR) | Y | 마지막으로 고친 관리자의 사번 | - |
+| `is_deleted` | VARCHAR2(1 CHAR) | N | 삭제 유무. `N` = 쓰는 줄, `Y` = 지운 줄(다시 올린 파일에 없어 지운 것으로 표시함). 넣을 때 `N`(기본값) | - |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록아이디. 이 줄을 처음 넣은 관리자(올린 사람)의 사번 | - |
+| `created_at` | TIMESTAMP | N | 등록일. 이 줄을 처음 넣은 때(올린 때) | - |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 수정아이디. 마지막으로 고친 관리자의 사번(다시 올려 값이 바뀌거나 지운 것으로 표시한 사람). 처음에는 NULL | - |
+| `updated_at` | TIMESTAMP | Y | 수정일. 마지막으로 고친 때. 처음에는 NULL | - |
 
-- 제약: 기본 키 (`recruitment_id`, `applicant_number`), `CHECK (applicant_type IN ('OPEN', 'INTERN', 'SCHOLARSHIP'))`.
+- 제약: 기본 키 (`recruitment_id`, `applicant_number`), `CHECK (is_deleted IN ('Y', 'N'))`, `CHECK (applicant_type IN ('OPEN', 'INTERN', 'SCHOLARSHIP'))`.
 - 외래 키: `recruitment_id` → `new_grad_recruitment.id`, `upload_id` → `new_grad_applicant_upload.id`.
 
 ### 3.2 `new_grad_applicant_basic` — 기본사항
@@ -223,7 +230,7 @@ erDiagram
 |---|---|---|---|---|
 | `recruitment_id` | NUMBER(19) | N | 채용 시즌 → `new_grad_recruitment.id`(`../20261201/db-design.md` 3.2a) | - |
 | `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | 접수번호 |
-| `upload_id` | NUMBER(19) | N | 이 줄을 넣은 올리기 → `new_grad_applicant_upload.id`(`../20261201/db-design.md` 3.3) | - |
+| `upload_id` | NUMBER(19) | N | 이 줄을 마지막으로 넣거나 고친 올리기 → `new_grad_applicant_upload.id`(`../20261201/db-design.md` 3.3) | - |
 | `progress_stage` | VARCHAR2(50 CHAR) | Y | 진행단계 | 진행단계 |
 | `pass_status` | VARCHAR2(50 CHAR) | Y | 합불상태 | 합불상태 |
 | `apply_division_1` | VARCHAR2(50 CHAR) | Y | 지원부문_1(지원부문과 별도 항목. 뜻 확인 필요) | 지원부문_1 |
@@ -260,10 +267,13 @@ erDiagram
 | `required_language_grade` | VARCHAR2(30 CHAR) | Y | 필수어학 등급 | 등급 |
 | `required_language_test_location` | VARCHAR2(100 CHAR) | Y | 필수어학 응시장소 | 응시장소 |
 | `required_language_certificate_number` | VARCHAR2(50 CHAR) | Y | 필수어학 자격번호 | 자격번호 |
-| `created_at` | TIMESTAMP | N | 등록일. 이 줄을 넣은 때(올린 때) | - |
-| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 올린 관리자의 사번 | - |
+| `is_deleted` | VARCHAR2(1 CHAR) | N | 삭제 유무. `N` = 쓰는 줄, `Y` = 지운 줄(다시 올린 파일에 없어 지운 것으로 표시함). 넣을 때 `N`(기본값) | - |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록아이디. 이 줄을 처음 넣은 관리자(올린 사람)의 사번 | - |
+| `created_at` | TIMESTAMP | N | 등록일. 이 줄을 처음 넣은 때(올린 때) | - |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 수정아이디. 마지막으로 고친 관리자의 사번(다시 올려 값이 바뀌거나 지운 것으로 표시한 사람). 처음에는 NULL | - |
+| `updated_at` | TIMESTAMP | Y | 수정일. 마지막으로 고친 때. 처음에는 NULL | - |
 
-- 제약: 기본 키 (`recruitment_id`, `applicant_number`).
+- 제약: 기본 키 (`recruitment_id`, `applicant_number`), `CHECK (is_deleted IN ('Y', 'N'))`.
 - 외래 키: `recruitment_id` → `new_grad_recruitment.id`, `upload_id` → `new_grad_applicant_upload.id`. 접수번호로 신입 지원자 표에는 외래 키를 걸지 않는다(2절 5번).
 - 저장하지 않는 원본 항목:
   - 지원회사명 · 채용년도 · 채용구분 · 채용차수: 신입 지원자 표에 한 번만 둔다
@@ -289,7 +299,7 @@ erDiagram
 | `recruitment_id` | NUMBER(19) | N | 채용 시즌 → `new_grad_recruitment.id`(`../20261201/db-design.md` 3.2a) | - |
 | `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | 접수번호 |
 | `sequence_number` | NUMBER(10) | N | 순번(파일의 "순서") | 순서 |
-| `upload_id` | NUMBER(19) | N | 이 줄을 넣은 올리기 → `new_grad_applicant_upload.id`(`../20261201/db-design.md` 3.3) | - |
+| `upload_id` | NUMBER(19) | N | 이 줄을 마지막으로 넣거나 고친 올리기 → `new_grad_applicant_upload.id`(`../20261201/db-design.md` 3.3) | - |
 | `education_level` | VARCHAR2(30 CHAR) | Y | 학력 | 학력 |
 | `admission_year_month` | VARCHAR2(7 CHAR) | Y | 입학년월 'YYYY-MM' | 입학년월 |
 | `graduation_year_month` | VARCHAR2(7 CHAR) | Y | 졸업년월 'YYYY-MM' | 졸업년월 |
@@ -307,10 +317,13 @@ erDiagram
 | `graduate_detail_major` | VARCHAR2(100 CHAR) | Y | 석사이상세부전공 | 석사이상세부전공 |
 | `graduate_thesis_title` | VARCHAR2(300 CHAR) | Y | 석사이상논문명 | 석사이상논문명 |
 | `advisor` | VARCHAR2(50 CHAR) | Y | 지도교수 | 지도교수 |
-| `created_at` | TIMESTAMP | N | 등록일. 이 줄을 넣은 때(올린 때) | - |
-| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 올린 관리자의 사번 | - |
+| `is_deleted` | VARCHAR2(1 CHAR) | N | 삭제 유무. `N` = 쓰는 줄, `Y` = 지운 줄(다시 올린 파일에 없어 지운 것으로 표시함). 넣을 때 `N`(기본값) | - |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록아이디. 이 줄을 처음 넣은 관리자(올린 사람)의 사번 | - |
+| `created_at` | TIMESTAMP | N | 등록일. 이 줄을 처음 넣은 때(올린 때) | - |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 수정아이디. 마지막으로 고친 관리자의 사번(다시 올려 값이 바뀌거나 지운 것으로 표시한 사람). 처음에는 NULL | - |
+| `updated_at` | TIMESTAMP | Y | 수정일. 마지막으로 고친 때. 처음에는 NULL | - |
 
-- 제약: 기본 키 (`recruitment_id`, `applicant_number`, `sequence_number`), `CHECK (is_apply_education IS NULL OR is_apply_education IN ('Y', 'N'))`.
+- 제약: 기본 키 (`recruitment_id`, `applicant_number`, `sequence_number`), `CHECK (is_deleted IN ('Y', 'N'))`, `CHECK (is_apply_education IS NULL OR is_apply_education IN ('Y', 'N'))`.
 - 외래 키: `recruitment_id` → `new_grad_recruitment.id`, `upload_id` → `new_grad_applicant_upload.id`. 접수번호로 신입 지원자 표에는 외래 키를 걸지 않는다(2절 5번).
 - 저장하지 않는 원본 항목:
   - 지원회사명 · 채용년도 · 채용구분 · 채용차수: 신입 지원자 표에 한 번만 둔다
@@ -328,7 +341,7 @@ erDiagram
 | `recruitment_id` | NUMBER(19) | N | 채용 시즌 → `new_grad_recruitment.id`(`../20261201/db-design.md` 3.2a) | - |
 | `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | 접수번호 |
 | `sequence_number` | NUMBER(10) | N | 순번(올릴 때 파일의 줄 순서대로 매김) | - |
-| `upload_id` | NUMBER(19) | N | 이 줄을 넣은 올리기 → `new_grad_applicant_upload.id`(`../20261201/db-design.md` 3.3) | - |
+| `upload_id` | NUMBER(19) | N | 이 줄을 마지막으로 넣거나 고친 올리기 → `new_grad_applicant_upload.id`(`../20261201/db-design.md` 3.3) | - |
 | `grade_year` | NUMBER(2) | Y | 학년 | 학년 |
 | `course_year` | NUMBER(4) | Y | 수강년도 | 수강년도 |
 | `semester` | VARCHAR2(10 CHAR) | Y | 학기 | 학기 |
@@ -340,10 +353,13 @@ erDiagram
 | `school_name` | VARCHAR2(100 CHAR) | Y | 학교 | 학교 |
 | `major_field` | VARCHAR2(50 CHAR) | Y | 전공계열 | 전공계열 |
 | `major_name` | VARCHAR2(100 CHAR) | Y | 전공 | 전공 |
-| `created_at` | TIMESTAMP | N | 등록일. 이 줄을 넣은 때(올린 때) | - |
-| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 올린 관리자의 사번 | - |
+| `is_deleted` | VARCHAR2(1 CHAR) | N | 삭제 유무. `N` = 쓰는 줄, `Y` = 지운 줄(다시 올린 파일에 없어 지운 것으로 표시함). 넣을 때 `N`(기본값) | - |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록아이디. 이 줄을 처음 넣은 관리자(올린 사람)의 사번 | - |
+| `created_at` | TIMESTAMP | N | 등록일. 이 줄을 처음 넣은 때(올린 때) | - |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 수정아이디. 마지막으로 고친 관리자의 사번(다시 올려 값이 바뀌거나 지운 것으로 표시한 사람). 처음에는 NULL | - |
+| `updated_at` | TIMESTAMP | Y | 수정일. 마지막으로 고친 때. 처음에는 NULL | - |
 
-- 제약: 기본 키 (`recruitment_id`, `applicant_number`, `sequence_number`).
+- 제약: 기본 키 (`recruitment_id`, `applicant_number`, `sequence_number`), `CHECK (is_deleted IN ('Y', 'N'))`.
 - 외래 키: `recruitment_id` → `new_grad_recruitment.id`, `upload_id` → `new_grad_applicant_upload.id`. 접수번호로 신입 지원자 표에는 외래 키를 걸지 않는다(2절 5번).
 - 저장하지 않는 원본 항목:
   - 회사 · 회사코드 · 채용년도 · 채용구분 · 채용차수 · 공고번호 · 지원부문: 신입 지원자 표에 한 번만 둔다
@@ -360,7 +376,7 @@ erDiagram
 | `recruitment_id` | NUMBER(19) | N | 채용 시즌 → `new_grad_recruitment.id`(`../20261201/db-design.md` 3.2a) | - |
 | `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | 접수번호 |
 | `sequence_number` | NUMBER(10) | N | 순번(올릴 때 파일의 줄 순서대로 매김) | - |
-| `upload_id` | NUMBER(19) | N | 이 줄을 넣은 올리기 → `new_grad_applicant_upload.id`(`../20261201/db-design.md` 3.3) | - |
+| `upload_id` | NUMBER(19) | N | 이 줄을 마지막으로 넣거나 고친 올리기 → `new_grad_applicant_upload.id`(`../20261201/db-design.md` 3.3) | - |
 | `category` | VARCHAR2(20 CHAR) | Y | GBN(어학 · 자격증 구분으로 본다. 확인 필요) | GBN |
 | `certificate_name` | VARCHAR2(100 CHAR) | Y | 자격종류 | 자격종류 |
 | `certificate_grade` | VARCHAR2(30 CHAR) | Y | 자격등급 | 자격등급 |
@@ -369,10 +385,13 @@ erDiagram
 | `acquired_at` | TIMESTAMP | Y | 취득일자 | 취득일자 |
 | `certificate_number` | VARCHAR2(50 CHAR) | Y | 취득번호 | 취득번호 |
 | `test_location` | VARCHAR2(100 CHAR) | Y | 응시장소 | 응시장소 |
-| `created_at` | TIMESTAMP | N | 등록일. 이 줄을 넣은 때(올린 때) | - |
-| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 올린 관리자의 사번 | - |
+| `is_deleted` | VARCHAR2(1 CHAR) | N | 삭제 유무. `N` = 쓰는 줄, `Y` = 지운 줄(다시 올린 파일에 없어 지운 것으로 표시함). 넣을 때 `N`(기본값) | - |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록아이디. 이 줄을 처음 넣은 관리자(올린 사람)의 사번 | - |
+| `created_at` | TIMESTAMP | N | 등록일. 이 줄을 처음 넣은 때(올린 때) | - |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 수정아이디. 마지막으로 고친 관리자의 사번(다시 올려 값이 바뀌거나 지운 것으로 표시한 사람). 처음에는 NULL | - |
+| `updated_at` | TIMESTAMP | Y | 수정일. 마지막으로 고친 때. 처음에는 NULL | - |
 
-- 제약: 기본 키 (`recruitment_id`, `applicant_number`, `sequence_number`).
+- 제약: 기본 키 (`recruitment_id`, `applicant_number`, `sequence_number`), `CHECK (is_deleted IN ('Y', 'N'))`.
 - 외래 키: `recruitment_id` → `new_grad_recruitment.id`, `upload_id` → `new_grad_applicant_upload.id`. 접수번호로 신입 지원자 표에는 외래 키를 걸지 않는다(2절 5번).
 - 저장하지 않는 원본 항목:
   - 지원회사명 · 채용년도 · 채용구분 · 채용차수 · 지원부문 · 그룹직군 · 지원직군: 신입 지원자 표에 한 번만 둔다
@@ -389,17 +408,20 @@ erDiagram
 | `recruitment_id` | NUMBER(19) | N | 채용 시즌 → `new_grad_recruitment.id`(`../20261201/db-design.md` 3.2a) | - |
 | `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | 접수번호 |
 | `sequence_number` | NUMBER(10) | N | 순번(파일의 "입력순서") | 입력순서 |
-| `upload_id` | NUMBER(19) | N | 이 줄을 넣은 올리기 → `new_grad_applicant_upload.id`(`../20261201/db-design.md` 3.3) | - |
+| `upload_id` | NUMBER(19) | N | 이 줄을 마지막으로 넣거나 고친 올리기 → `new_grad_applicant_upload.id`(`../20261201/db-design.md` 3.3) | - |
 | `award_type` | VARCHAR2(20 CHAR) | Y | 구분 | 구분 |
 | `award_year_month` | VARCHAR2(7 CHAR) | Y | 수상년월 'YYYY-MM' | 수상년월 |
 | `award_name` | VARCHAR2(200 CHAR) | Y | 수상명 | 수상명 |
 | `award_organization` | VARCHAR2(100 CHAR) | Y | 수상단체 | 수상단체 |
 | `award_detail` | CLOB | Y | 수상상세설명 | 수상상세설명 |
 | `season_id` | VARCHAR2(50 CHAR) | Y | SEASONID(뜻 확인 필요) | SEASONID |
-| `created_at` | TIMESTAMP | N | 등록일. 이 줄을 넣은 때(올린 때) | - |
-| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 올린 관리자의 사번 | - |
+| `is_deleted` | VARCHAR2(1 CHAR) | N | 삭제 유무. `N` = 쓰는 줄, `Y` = 지운 줄(다시 올린 파일에 없어 지운 것으로 표시함). 넣을 때 `N`(기본값) | - |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록아이디. 이 줄을 처음 넣은 관리자(올린 사람)의 사번 | - |
+| `created_at` | TIMESTAMP | N | 등록일. 이 줄을 처음 넣은 때(올린 때) | - |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 수정아이디. 마지막으로 고친 관리자의 사번(다시 올려 값이 바뀌거나 지운 것으로 표시한 사람). 처음에는 NULL | - |
+| `updated_at` | TIMESTAMP | Y | 수정일. 마지막으로 고친 때. 처음에는 NULL | - |
 
-- 제약: 기본 키 (`recruitment_id`, `applicant_number`, `sequence_number`).
+- 제약: 기본 키 (`recruitment_id`, `applicant_number`, `sequence_number`), `CHECK (is_deleted IN ('Y', 'N'))`.
 - 외래 키: `recruitment_id` → `new_grad_recruitment.id`, `upload_id` → `new_grad_applicant_upload.id`. 접수번호로 신입 지원자 표에는 외래 키를 걸지 않는다(2절 5번).
 - 저장하지 않는 원본 항목:
   - 지원회사명 · 채용년도 · 채용구분 · 채용차수: 신입 지원자 표에 한 번만 둔다
@@ -416,7 +438,7 @@ erDiagram
 | `recruitment_id` | NUMBER(19) | N | 채용 시즌 → `new_grad_recruitment.id`(`../20261201/db-design.md` 3.2a) | - |
 | `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | 접수번호 |
 | `sequence_number` | NUMBER(10) | N | 순번(파일의 "입력순서") | 입력순서 |
-| `upload_id` | NUMBER(19) | N | 이 줄을 넣은 올리기 → `new_grad_applicant_upload.id`(`../20261201/db-design.md` 3.3) | - |
+| `upload_id` | NUMBER(19) | N | 이 줄을 마지막으로 넣거나 고친 올리기 → `new_grad_applicant_upload.id`(`../20261201/db-design.md` 3.3) | - |
 | `category_code` | VARCHAR2(20 CHAR) | Y | GBNCD(구분의 코드로 본다. 확인 필요) | GBNCD |
 | `category` | VARCHAR2(20 CHAR) | Y | 구분 | 구분 |
 | `activity_type` | VARCHAR2(30 CHAR) | Y | 활동구분 | 활동구분 |
@@ -424,10 +446,13 @@ erDiagram
 | `end_year_month` | VARCHAR2(7 CHAR) | Y | 종료년월 'YYYY-MM' | 종료년월 |
 | `activity_name` | VARCHAR2(200 CHAR) | Y | 활동명 | 활동명 |
 | `activity_detail` | CLOB | Y | 활동상세설명 | 활동상세설명 |
-| `created_at` | TIMESTAMP | N | 등록일. 이 줄을 넣은 때(올린 때) | - |
-| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 올린 관리자의 사번 | - |
+| `is_deleted` | VARCHAR2(1 CHAR) | N | 삭제 유무. `N` = 쓰는 줄, `Y` = 지운 줄(다시 올린 파일에 없어 지운 것으로 표시함). 넣을 때 `N`(기본값) | - |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록아이디. 이 줄을 처음 넣은 관리자(올린 사람)의 사번 | - |
+| `created_at` | TIMESTAMP | N | 등록일. 이 줄을 처음 넣은 때(올린 때) | - |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 수정아이디. 마지막으로 고친 관리자의 사번(다시 올려 값이 바뀌거나 지운 것으로 표시한 사람). 처음에는 NULL | - |
+| `updated_at` | TIMESTAMP | Y | 수정일. 마지막으로 고친 때. 처음에는 NULL | - |
 
-- 제약: 기본 키 (`recruitment_id`, `applicant_number`, `sequence_number`).
+- 제약: 기본 키 (`recruitment_id`, `applicant_number`, `sequence_number`), `CHECK (is_deleted IN ('Y', 'N'))`.
 - 외래 키: `recruitment_id` → `new_grad_recruitment.id`, `upload_id` → `new_grad_applicant_upload.id`. 접수번호로 신입 지원자 표에는 외래 키를 걸지 않는다(2절 5번).
 - 저장하지 않는 원본 항목:
   - 지원회사명 · 채용년도 · 채용구분 · 채용차수 · 지원학력 · 지원부문 · 그룹직군 · 지원직군: 신입 지원자 표에 한 번만 둔다
@@ -444,7 +469,7 @@ erDiagram
 | `recruitment_id` | NUMBER(19) | N | 채용 시즌 → `new_grad_recruitment.id`(`../20261201/db-design.md` 3.2a) | - |
 | `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | 접수번호 |
 | `sequence_number` | NUMBER(10) | N | 순번(파일의 "경력입력순서") | 경력입력순서 |
-| `upload_id` | NUMBER(19) | N | 이 줄을 넣은 올리기 → `new_grad_applicant_upload.id`(`../20261201/db-design.md` 3.3) | - |
+| `upload_id` | NUMBER(19) | N | 이 줄을 마지막으로 넣거나 고친 올리기 → `new_grad_applicant_upload.id`(`../20261201/db-design.md` 3.3) | - |
 | `company_name` | VARCHAR2(100 CHAR) | Y | 근무처 | 근무처 |
 | `is_employed` | VARCHAR2(1 CHAR) | Y | 재직여부 `Y` · `N` | 재직여부 |
 | `join_year_month` | VARCHAR2(7 CHAR) | Y | 입사년월 'YYYY-MM' | 입사년월 |
@@ -455,10 +480,13 @@ erDiagram
 | `location` | VARCHAR2(100 CHAR) | Y | 소재지 | 소재지 |
 | `is_intern` | VARCHAR2(1 CHAR) | Y | 인턴여부 `Y` · `N` | 인턴여부 |
 | `career_detail` | CLOB | Y | 경력상세설명 | 경력상세설명 |
-| `created_at` | TIMESTAMP | N | 등록일. 이 줄을 넣은 때(올린 때) | - |
-| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 올린 관리자의 사번 | - |
+| `is_deleted` | VARCHAR2(1 CHAR) | N | 삭제 유무. `N` = 쓰는 줄, `Y` = 지운 줄(다시 올린 파일에 없어 지운 것으로 표시함). 넣을 때 `N`(기본값) | - |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록아이디. 이 줄을 처음 넣은 관리자(올린 사람)의 사번 | - |
+| `created_at` | TIMESTAMP | N | 등록일. 이 줄을 처음 넣은 때(올린 때) | - |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 수정아이디. 마지막으로 고친 관리자의 사번(다시 올려 값이 바뀌거나 지운 것으로 표시한 사람). 처음에는 NULL | - |
+| `updated_at` | TIMESTAMP | Y | 수정일. 마지막으로 고친 때. 처음에는 NULL | - |
 
-- 제약: 기본 키 (`recruitment_id`, `applicant_number`, `sequence_number`), `CHECK (is_employed IS NULL OR is_employed IN ('Y', 'N'))`, `CHECK (is_intern IS NULL OR is_intern IN ('Y', 'N'))`.
+- 제약: 기본 키 (`recruitment_id`, `applicant_number`, `sequence_number`), `CHECK (is_deleted IN ('Y', 'N'))`, `CHECK (is_employed IS NULL OR is_employed IN ('Y', 'N'))`, `CHECK (is_intern IS NULL OR is_intern IN ('Y', 'N'))`.
 - 외래 키: `recruitment_id` → `new_grad_recruitment.id`, `upload_id` → `new_grad_applicant_upload.id`. 접수번호로 신입 지원자 표에는 외래 키를 걸지 않는다(2절 5번).
 - 저장하지 않는 원본 항목:
   - 지원회사명 · 채용년도 · 채용구분 · 채용차수 · 지원부문 · 그룹직군 · 지원직군: 신입 지원자 표에 한 번만 둔다
@@ -474,7 +502,7 @@ erDiagram
 |---|---|---|---|---|
 | `recruitment_id` | NUMBER(19) | N | 채용 시즌 → `new_grad_recruitment.id`(`../20261201/db-design.md` 3.2a) | - |
 | `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | 접수번호 |
-| `upload_id` | NUMBER(19) | N | 이 줄을 넣은 올리기 → `new_grad_applicant_upload.id`(`../20261201/db-design.md` 3.3) | - |
+| `upload_id` | NUMBER(19) | N | 이 줄을 마지막으로 넣거나 고친 올리기 → `new_grad_applicant_upload.id`(`../20261201/db-design.md` 3.3) | - |
 | `rw` | VARCHAR2(50 CHAR) | Y | RW(뜻 확인 필요) | RW |
 | `essay_topic_1` | VARCHAR2(500 CHAR) | Y | 에세이주제1 | 에세이주제1 |
 | `essay_1` | CLOB | Y | 에세이1 | 에세이1 |
@@ -484,10 +512,13 @@ erDiagram
 | `essay_3` | CLOB | Y | 에세이3 | 에세이3 |
 | `essay_topic_4` | VARCHAR2(500 CHAR) | Y | 에세이주제4 | 에세이주제4 |
 | `essay_4` | CLOB | Y | 에세이4 | 에세이4 |
-| `created_at` | TIMESTAMP | N | 등록일. 이 줄을 넣은 때(올린 때) | - |
-| `created_by` | VARCHAR2(30 CHAR) | N | 등록자. 올린 관리자의 사번 | - |
+| `is_deleted` | VARCHAR2(1 CHAR) | N | 삭제 유무. `N` = 쓰는 줄, `Y` = 지운 줄(다시 올린 파일에 없어 지운 것으로 표시함). 넣을 때 `N`(기본값) | - |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록아이디. 이 줄을 처음 넣은 관리자(올린 사람)의 사번 | - |
+| `created_at` | TIMESTAMP | N | 등록일. 이 줄을 처음 넣은 때(올린 때) | - |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 수정아이디. 마지막으로 고친 관리자의 사번(다시 올려 값이 바뀌거나 지운 것으로 표시한 사람). 처음에는 NULL | - |
+| `updated_at` | TIMESTAMP | Y | 수정일. 마지막으로 고친 때. 처음에는 NULL | - |
 
-- 제약: 기본 키 (`recruitment_id`, `applicant_number`).
+- 제약: 기본 키 (`recruitment_id`, `applicant_number`), `CHECK (is_deleted IN ('Y', 'N'))`.
 - 외래 키: `recruitment_id` → `new_grad_recruitment.id`, `upload_id` → `new_grad_applicant_upload.id`. 접수번호로 신입 지원자 표에는 외래 키를 걸지 않는다(2절 5번).
 - 저장하지 않는 원본 항목:
   - 지원회사명 · 채용년도 · 채용구분 · 채용차수: 신입 지원자 표에 한 번만 둔다
@@ -499,7 +530,7 @@ erDiagram
 
 ## 4. 정할 것
 
-1. 키를 (채용 시즌, 접수번호)로 할지(2절 1번).
+1. ~~키를 (채용 시즌, 접수번호)로 할지~~ **정함**(2026-12-04 권장안대로, 2절 1번).
 2. 유형 판정에 쓸 기본사항 항목과 값(2절 4번). 판정 규칙을 코드 그룹에 둘지.
 3. 기본사항을 먼저 올리게 할지(2.1의 2번).
 4. 저장하지 않는 항목(2절 3번, 3절의 표마다 목록)이 맞는지. 특히 진행단계 · 합불상태 · 희망직군 · 희망지역 · 필수어학은 저장하는 쪽으로 두었다.
@@ -515,3 +546,4 @@ erDiagram
 - 기본사항을 먼저 올려야 다른 파일을 받는다(전에는 순서와 상관없이 받았다).
 - 새로 저장하는 항목: 채용 구분 넷, 진행단계 · 합불상태, 지원부문_1 · 그룹직군_1, 희망직군 · 희망지역, 지원공고번호, 전공 · 교양 · 전체 학점 12개, 필수어학 5개, 학교코드, SEASONID, GBNCD, RW, 경력사항의 재직여부 · 입사년월 · 퇴직년월.
 - 원본 항목 이름을 문서에 적는다.
+- 모든 표에 삭제 유무 · 수정아이디 · 수정일을 두고, 다시 올릴 때 줄을 지우지 않고 고쳐 쓰거나 지운 것으로 표시한다(전에는 지우고 다시 넣었고, 12/03에 삭제 유무 칸을 뺐다).
