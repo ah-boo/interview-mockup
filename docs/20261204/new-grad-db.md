@@ -134,7 +134,7 @@ erDiagram
    - 개인 연락 · 민감 정보: 주소 · 연락처 · 이메일, 보훈 · 장애 · 저소득층.
    - 면접 · 질문에 쓰지 않는 것: 정보제공동의회사, 적성검사 응시 정보(응시지역 · 응시언어 · 영어사유 · 도움여부 · 요청사항).
    - 표마다 무엇을 뺐는지는 3절에 적었다.
-4. **유형(결정 · 권장)**: 기본사항의 값으로 서버가 유형(공채 · 인턴 · 장학생)을 정해 신입 지원자 표 `applicant_type` 에 넣는다 **(결정)**. 어느 항목의 어떤 값이 어느 유형인지는 아직 모른다(채용구분인지도 확실하지 않다). 유형 코드 자체도 코드로 관리한다(코드 그룹 `NEW_GRAD_APPLICANT_TYPE`, `codes.md` 2.3, 결정 2026-12-04). 판정 규칙은 코드 관리의 코드 그룹 하나에 둔다 **(권장)**:
+4. **유형(결정 · 권장)**: 기본사항의 값으로 서버가 유형(공채 · 인턴 · 장학생)을 정해 신입 지원자 표 `applicant_type` 에 넣는다 **(결정)**. 어느 항목의 어떤 값이 어느 유형인지는 아직 모른다(채용구분인지도 확실하지 않다). 유형 코드 자체도 코드로 관리한다(코드 그룹 `APPLICANT_TYPE`, `codes.md` 2.3, 결정 2026-12-04. 처음 이름 `NEW_GRAD_APPLICANT_TYPE`). 판정 규칙은 코드 관리의 코드 그룹 하나에 둔다 **(권장)**:
    - 그룹 코드 `NEW_GRAD_APPLICANT_TYPE_RULE`, 이름 "신입 유형 판정" **(임시)**.
    - 코드 하나 = 규칙 하나. 추가 내용 1 = 기본사항 항목 이름(예 "채용구분"), 추가 내용 2 = 그 값, 추가 내용 3 = 유형 코드(`OPEN` · `INTERN` · `SCHOLARSHIP`). 순서가 앞인 규칙부터 맞춰 보고 처음 맞는 것을 쓴다.
    - 어느 규칙에도 맞지 않는 줄이 있으면 파일 전체를 거절한다(400 `APPLICANT_TYPE_INVALID`). 규칙이 하나도 없으면 기본사항을 올릴 수 없다(400 `APPLICANT_TYPE_RULE_EMPTY` **(임시)**).
@@ -210,7 +210,7 @@ erDiagram
 | `recruitment_id` | VARCHAR2(20 CHAR) | N | 채용 시즌 → `new_grad_recruitment.recruitment_id`(3.1) | - |
 | `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | 접수번호 |
 | `name` | VARCHAR2(50 CHAR) | N | 이름 | 이름 |
-| `applicant_type` | VARCHAR2(20 CHAR) | N | 유형 코드 `OPEN`(공채) · `INTERN`(인턴) · `SCHOLARSHIP`(장학생). 코드 그룹 `NEW_GRAD_APPLICANT_TYPE`(codes.md 2.3). 기본사항의 값으로 서버가 정한다(규칙 4) | (판정) |
+| `applicant_type` | VARCHAR2(20 CHAR) | N | 유형 코드 `OPEN`(공채) · `INTERN`(인턴) · `SCHOLARSHIP`(장학생). 코드 그룹 `APPLICANT_TYPE`(codes.md 2.3). 기본사항의 값으로 서버가 정한다(규칙 4) | (판정) |
 | `company_name` | VARCHAR2(100 CHAR) | Y | 지원회사명 | 지원회사명 |
 | `recruitment_year` | NUMBER(4) | Y | 채용년도 | 채용년도 |
 | `recruitment_category` | VARCHAR2(50 CHAR) | Y | 채용구분 | 채용구분 |

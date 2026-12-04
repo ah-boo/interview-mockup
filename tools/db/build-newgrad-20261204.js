@@ -35,7 +35,7 @@ const TABLES = [
     multi: false,
     cols: [
       ['name', V(50), 'N', '이름', '이름'],
-      ['applicant_type', V(20), 'N', '유형 코드 `OPEN`(공채) · `INTERN`(인턴) · `SCHOLARSHIP`(장학생). 코드 그룹 `NEW_GRAD_APPLICANT_TYPE`(codes.md 2.3). 기본사항의 값으로 서버가 정한다(규칙 4)', '(판정)'],
+      ['applicant_type', V(20), 'N', '유형 코드 `OPEN`(공채) · `INTERN`(인턴) · `SCHOLARSHIP`(장학생). 코드 그룹 `APPLICANT_TYPE`(codes.md 2.3). 기본사항의 값으로 서버가 정한다(규칙 4)', '(판정)'],
       ['company_name', V(100), 'Y', '지원회사명', '지원회사명'],
       ['recruitment_year', N(4), 'Y', '채용년도', '채용년도'],
       ['recruitment_category', V(50), 'Y', '채용구분', '채용구분'],

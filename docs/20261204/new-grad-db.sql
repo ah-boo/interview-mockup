@@ -71,7 +71,7 @@ COMMENT ON TABLE new_grad_applicant IS '신입 지원자';
 COMMENT ON COLUMN new_grad_applicant.recruitment_id IS '채용 시즌 → new_grad_recruitment.recruitment_id(3.1)';
 COMMENT ON COLUMN new_grad_applicant.applicant_number IS '접수번호';
 COMMENT ON COLUMN new_grad_applicant.name IS '이름';
-COMMENT ON COLUMN new_grad_applicant.applicant_type IS '유형 코드 OPEN(공채) · INTERN(인턴) · SCHOLARSHIP(장학생). 코드 그룹 NEW_GRAD_APPLICANT_TYPE(codes.md 2.3). 기본사항의 값으로 서버가 정한다(규칙 4)';
+COMMENT ON COLUMN new_grad_applicant.applicant_type IS '유형 코드 OPEN(공채) · INTERN(인턴) · SCHOLARSHIP(장학생). 코드 그룹 APPLICANT_TYPE(codes.md 2.3). 기본사항의 값으로 서버가 정한다(규칙 4)';
 COMMENT ON COLUMN new_grad_applicant.company_name IS '지원회사명';
 COMMENT ON COLUMN new_grad_applicant.recruitment_year IS '채용년도';
 COMMENT ON COLUMN new_grad_applicant.recruitment_category IS '채용구분';
