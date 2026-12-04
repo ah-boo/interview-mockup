@@ -6,6 +6,7 @@
 // 2026-12-02 모양 점검: 페르소나마다 테두리 상자였던 것을 세로선으로 나눈 칸으로(창 안에 카드를 또 두지 않는다), 답변 종류 배지는 경고 색이 아닌 회색으로.
 import { computed, ref } from 'vue'
 import Modal from '@/components/Modal.vue'
+import { badgeToneOf } from '@/lib/labels.js'
 import { ANSWER_CASE, PERSONA_EXAMPLES, personaSample } from './persona-examples.js'
 
 const props = defineProps({ personas: { type: Array, required: true } }) // 사용 중인 페르소나
@@ -14,7 +15,6 @@ const keys = Object.keys(PERSONA_EXAMPLES)
 const pv = ref(keys[0])
 const ex = computed(() => PERSONA_EXAMPLES[pv.value])
 const rows = computed(() => props.personas.map((p) => ({ p, s: personaSample(p, pv.value) })))
-const badgeTone = (t) => (t === 'neutral' ? 'idle' : t)
 </script>
 
 <template>
@@ -46,7 +46,7 @@ const badgeTone = (t) => (t === 'neutral' ? 'idle' : t)
       <!-- 창 안에 카드를 또 두지 않는다(2026-12-02 점검): 페르소나마다 왼쪽 세로선으로 나눈 칸 -->
       <div v-if="rows.length" class="grid gap-x-5 gap-y-5 [grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]">
         <article v-for="r in rows" :key="r.p.id" class="flex flex-col border-l border-line pl-4">
-          <span class="badge self-start text-[0.9rem] font-semibold text-ink" :class="`tone-${badgeTone(r.p.tone)}`">{{ r.p.name }}</span>
+          <span class="badge self-start text-[0.9rem] font-semibold text-ink" :class="`tone-${badgeToneOf(r.p.tone)}`">{{ r.p.name }}</span>
           <p class="mt-1.5 text-[0.8rem] leading-snug text-faint">{{ r.p.description }}</p>
           <p class="mt-3 text-[0.78rem] font-semibold text-faint">바꾼 질문</p>
           <p class="mt-1 text-[0.88rem] leading-relaxed">{{ r.s.main }}</p>

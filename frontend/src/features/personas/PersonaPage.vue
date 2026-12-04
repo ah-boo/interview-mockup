@@ -5,7 +5,7 @@
 //   - 쓰이는 규칙 안내(다섯 줄) · 페르소나 목록(이름 · 설명 · 사용 중/사용 안 함 · 편집) · 페르소나 추가 · 견본 다섯(전통형 · 행동 탐색형 · 상황 가정형 · 기술 심층형 · 컬처핏형)
 //   - 편집 칸과 미리보기 · 삭제 → PersonaDialog.vue,  "같은 질문을 페르소나별로 바꾸면" 비교 → PersonaCompare.vue(제목 줄 "테스트" 단추로 여는 팝업),  견본 · 예시 글 → persona-examples.js
 // 모양(우리 것): 개발팀 interview-frontend 의 features/admin/PersonaPage.vue 를 고쳐 온 지금 화면의 틀 — 제목 줄 + 오른쪽 위 주요 단추, 왼쪽 목록 표 · 오른쪽 좁은 카드,
-//   편집은 목록 안에서 펼치지 않고 넓은 팝업. 사용은 목록의 스위치로 바로 켜고 끈다(팝업 안에도 있다). 이름은 색 배지(색은 서버가 순서대로 붙인다).
+//   편집은 목록 안에서 펼치지 않고 넓은 팝업. 사용은 목록의 스위치로 바로 켜고 끈다(팝업 안에도 있다). 이름은 색 배지(색은 추가 · 수정 팝업에서 고른다. 2026-12-04 사용자 지시. 그 전에는 서버가 순서대로 붙였다).
 // 바꾼 낱말: "면접관 유형별" → 뺌, "평가 항목" → "리포트 항목", "면접 준비 화면에서 질문마다 고르면" → "질문을 다시 만들 때 고르면"(우리 면접위원 화면의 흐름. 2026-11-27 결정).
 // 빠진 것(지금 화면에 있던 것): 질문 방식 · 꼬리 질문 방식 · 어울리는 때 · 표시 색 칸, "페르소나마다 지키는 것" 카드, 기본 페르소나는 지울 수 없다는 규칙(참고 목업에는 없다).
 // 2026-11-29 사용자 지시: 목록을 읽지 못했으면 "페르소나가 없습니다" 대신 읽지 못했다는 것과 "다시 읽기"를 보여 준다.
@@ -17,7 +17,7 @@ import LoadFailed from '@/components/LoadFailed.vue'
 import ToggleSwitch from '@/components/ToggleSwitch.vue'
 import { personaApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
-import { QUESTION_LENGTH, labelOf } from '@/lib/labels.js'
+import { QUESTION_LENGTH, badgeToneOf, labelOf } from '@/lib/labels.js'
 import PersonaDialog from './PersonaDialog.vue'
 import PersonaCompare from './PersonaCompare.vue'
 
@@ -30,7 +30,6 @@ const dialog = ref(null) // { persona } 열려 있는 팝업. persona 가 없으
 const testing = ref(false) // 페르소나 테스트 팝업(2026-12-02 사용자 지시: 화면 아래 비교 카드를 단추로 여는 팝업으로)
 
 const enabled = computed(() => personas.value.filter((p) => p.enabled))
-const badgeTone = (t) => (t === 'neutral' ? 'idle' : t)
 const lengthOf = (v) => QUESTION_LENGTH[v]?.short || labelOf(QUESTION_LENGTH, v)
 
 // 쓰이는 규칙(참고 목업의 다섯 줄. 둘째 줄만 우리 면접위원 화면의 흐름으로 바꿨다)
@@ -108,7 +107,7 @@ async function onSaved() {
             <tr v-for="p in personas" :key="p.id" class="row-line">
               <td class="td py-3 pl-4 align-top" :class="p.enabled ? '' : 'opacity-60'">
                 <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span class="badge h-6 text-[0.93rem] font-semibold text-ink" :class="`tone-${badgeTone(p.tone)}`">{{ p.name }}</span>
+                  <span class="badge h-6 text-[0.93rem] font-semibold text-ink" :class="`tone-${badgeToneOf(p.tone)}`">{{ p.name }}</span>
                   <span v-if="!p.enabled" class="text-[0.78rem] font-semibold text-faint">사용 안 함</span>
                 </span>
                 <p class="mt-1.5 text-[0.88rem] leading-snug text-sub">{{ p.description }}</p>

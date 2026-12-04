@@ -10,7 +10,7 @@ export default {
   // 올림(hover) 모양은 마우스가 있는 기기에서만 낸다. 터치 화면에서는 누른 뒤에 올림 모양이 남는다.
   future: { hoverOnlyWhenSupported: true },
   // 상태 색 클래스는 `tone-${값}`처럼 조립해서 쓰므로 항상 만들어 둔다.
-  safelist: [{ pattern: /^tone-(neutral|brand|ok|warn|bad|live)$/ }],
+  safelist: [{ pattern: /^tone-(neutral|brand|ok|warn|bad|live|teal|sky|violet|plum|olive|brown|slate)$/ }], // 배지 색 일곱(teal ~ slate)은 2026-12-04에 더함
   theme: {
     extend: {
       fontFamily: {

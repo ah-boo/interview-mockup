@@ -40,6 +40,7 @@ export const QUESTION_RESULT = {
   FAILED: { label: '실패', tone: 'bad' },
   NONE: { label: '만들기 전', tone: 'idle' },
   RUNNING: { label: '만드는 중', tone: 'brand' },
+  RETRY: { label: '다시 시도 기다림', tone: 'warn' }, // 2026-12-04 DB 설계에서 생긴 상태(실패한 뒤 다시 시도할 차례를 기다린다. DB codes.md 2.7)
   SKIPPED: { label: '만들지 않음', tone: 'idle' },
 }
 
@@ -190,6 +191,26 @@ export const RULE_TEST = {
   UNKNOWN: { label: '판단 불가', tone: 'warn' },
 }
 // 페르소나의 질문 길이(명세에 없는 제안 값. 2026-12-02 참고 목업의 칸). short 는 목록에 적는 짧은 이름
+// 이름 배지(페르소나)의 색. 코드 관리의 "배지 색"(BADGE_COLOR) 그룹과 같다(2026-12-04 사용자 지시 "배지색을 코드값으로 관리하고 선택하는 화면을 만들자").
+// tone 은 main.css 의 .tone-* 이름, light · dark 는 밝은 화면 · 어두운 화면의 점 색(RGB. 코드의 추가 내용 1 · 2). 이름 · RGB 는 임시
+export const BADGE_COLOR = {
+  NAVY: { label: '남색', tone: 'brand', light: '20 40 160', dark: '116 148 255' },
+  GREEN: { label: '초록', tone: 'ok', light: '4 133 96', dark: '52 199 148' },
+  GRAY: { label: '회색', tone: 'neutral', light: '139 149 161', dark: '112 117 128' },
+  TEAL: { label: '청록', tone: 'teal', light: '13 128 140', dark: '45 190 200' },
+  SKY: { label: '하늘', tone: 'sky', light: '2 132 199', dark: '56 189 248' },
+  VIOLET: { label: '보라', tone: 'violet', light: '109 40 217', dark: '167 139 250' },
+  PLUM: { label: '자주', tone: 'plum', light: '147 51 160', dark: '214 120 220' },
+  OLIVE: { label: '올리브', tone: 'olive', light: '101 120 20', dark: '170 190 70' },
+  BROWN: { label: '갈색', tone: 'brown', light: '120 80 50', dark: '196 150 110' },
+  SLATE: { label: '청회색', tone: 'slate', light: '71 85 105', dark: '148 163 184' },
+}
+/** 이름 배지의 점 색(.tone-* 이름). 회색도 점을 그린다(이름 배지끼리 점 있는 것과 없는 것을 섞지 않는다). 표에 없는 코드(코드 관리에서 더한 색)는 회색 점 */
+export const badgeToneOf = (code) => {
+  const t = BADGE_COLOR[code]?.tone
+  return !t || t === 'neutral' ? 'idle' : t
+}
+
 export const QUESTION_LENGTH = {
   SHORT: { label: '짧게 (한 문장)', short: '짧게' },
   MEDIUM: { label: '보통', short: '보통' },

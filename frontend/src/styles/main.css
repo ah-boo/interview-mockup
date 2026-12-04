@@ -27,6 +27,15 @@
   /* 양쪽으로 갈리는 값(편차)의 두 극. 상태 색과 겹치지 않는 두 색, 가운데는 line */
   --pole-a: 20 40 160;
   --pole-b: 217 119 6;
+  /* 이름 배지(페르소나)의 색. 코드 그룹 BADGE_COLOR 의 추가 내용 1 · 2와 같다(2026-12-04). 남색 · 초록 · 회색은 brand · ok · faint 를 쓴다.
+     빨강 · 주황 · 분홍은 오류 · 경고 · 진행 중을 뜻하므로 넣지 않는다 */
+  --teal: 13 128 140;
+  --sky: 2 132 199;
+  --violet: 109 40 217;
+  --plum: 147 51 160;
+  --olive: 101 120 20;
+  --brown: 120 80 50;
+  --slate: 71 85 105;
   /* 움직임의 빠르기 곡선: 처음이 빨라 누른 즉시 반응하는 느낌을 준다 */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
@@ -51,6 +60,13 @@
   --live-soft: 66 20 32;
   --pole-a: 116 148 255;
   --pole-b: 251 146 60;
+  --teal: 45 190 200;
+  --sky: 56 189 248;
+  --violet: 167 139 250;
+  --plum: 214 120 220;
+  --olive: 170 190 70;
+  --brown: 196 150 110;
+  --slate: 148 163 184;
 }
 
 @layer base {
@@ -108,6 +124,14 @@
   .tone-warn { --tone: var(--warn); }
   .tone-bad { --tone: var(--bad); }
   .tone-live { --tone: var(--live); }
+  /* 이름 배지에만 쓰는 색(점 색만 정한다. 배지가 아닌 곳에는 쓰지 않는다) */
+  .tone-teal { --tone: var(--teal); }
+  .tone-sky { --tone: var(--sky); }
+  .tone-violet { --tone: var(--violet); }
+  .tone-plum { --tone: var(--plum); }
+  .tone-olive { --tone: var(--olive); }
+  .tone-brown { --tone: var(--brown); }
+  .tone-slate { --tone: var(--slate); }
   /* 배지가 아닌 곳(버튼 등)에 tone-*을 붙이면 옅은 면 + 같은 색 글자 */
   .tone-neutral:not(.badge) { @apply bg-sunken text-sub; }
   .tone-brand:not(.badge) { @apply bg-brand-soft text-brand-ink; }

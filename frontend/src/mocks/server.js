@@ -256,10 +256,19 @@ function personaRequired(name, f) {
   maxLen(name, TEXT_MAX.personaName, '페르소나명은') // 화면과 같은 길이(2026-12-04 DB 대조 점검 C-9. DB 칸은 100자 그대로)
   maxLen(f.description, TEXT_MAX.personaDescription, '설명은') // 화면과 같은 길이(DB 칸은 1000자 그대로)
 }
-/** 새 페르소나의 색: 앞 페르소나와 겹치지 않게 순서대로 돈다 */
-// 이름 배지의 색: 빨강 · 주황은 오류 · 경고를 뜻하므로 쓰지 않는다(2026-12-02 모양 점검). 파랑 · 초록 · 회색을 돌려 쓴다
-const PERSONA_TONES = ['brand', 'ok', 'neutral']
-const nextPersonaTone = () => PERSONA_TONES[db.personas.length % PERSONA_TONES.length]
+// 이름 배지의 색(2026-12-04 사용자 지시 "배지색을 코드값으로 관리하고 선택하는 화면을 만들자". DB persona-db.md 2절 7번).
+// 고를 수 있는 색 = 코드 관리의 "배지 색"(BADGE_COLOR) 그룹에서 사용 중인 코드(순서대로). 같은 색을 여러 페르소나가 써도 된다
+const badgeColors = () => (db.codeGroups.find((g) => g.groupCode === 'BADGE_COLOR')?.codes || []).filter((c) => c.enabled).sort((a, b) => a.sortOrder - b.sortOrder)
+/** 새로 만들 때 미리 골라 둘 색: 고를 수 있는 색 가운데 지우지 않은 페르소나 수 번째(끝나면 처음부터). 서버가 색을 붙이지는 않는다 */
+const nextPersonaTone = () => {
+  const cs = badgeColors()
+  return cs.length ? cs[db.personas.length % cs.length].code : null
+}
+/** 색은 필수다. 새로 고른 색이 없는 코드 · 사용을 끈 코드면 400. 페르소나의 지금 색 그대로면 꺼져 있어도 부르지 않는다(PATCH 에서 거른다) */
+function personaTone(tone) {
+  if (!badgeColors().some((c) => c.code === tone)) throw new ApiError(400, 'BADGE_COLOR_INVALID', '쓸 수 없는 배지 색입니다.')
+  return tone
+}
 /** 사용자 목록의 한 줄. me: 지금 로그인한 본인인가 */
 // role: 실제 역할(roleOf). adminVia: 관리자 권한을 받은 곳. hasGrant: 면접 일정으로 받은 면접위원 권한이 있는가(관리자 권한을 빼면 면접위원으로 남는가)
 const userView = (u) => ({ kind: 'USER', id: u.id, employeeNo: u.employeeNo, name: u.name, department: u.department, role: roleOf(u), adminVia: adminVia(u), hasGrant: !!activeGrant(u), roleAt: u.roleAt, roleBy: u.roleBy, grant: grantView(u), me: u.id === me().id })
@@ -820,9 +829,9 @@ function myExpInterviewView(r) {
     ...row, agent: body.agent,
     brief: expBrief(r.applicant_id),
     // 지금 질문에 쓰인 페르소나(다시 만들 때 고른 것. 다시 만들지 않았으면 null). 면접 방의 제목 줄에 보인다
-    myPersona: persona ? { id: persona.id, name: persona.name, tone: persona.tone } : null,
+    myPersona: persona ? { id: persona.id, name: persona.name, tone: persona.tone } : null, // tone: 배지 색 코드
     // 내가 다시 만든 기록. 없으면 null
-    regen: mineQ ? { personaId: persona ? persona.id : null, personaName: persona ? persona.name : '', personaTone: persona ? persona.tone : 'neutral', at: mineQ.at, round: mineQ.round, picked: mineQ.lastPicked || null } : null,
+    regen: mineQ ? { personaId: persona ? persona.id : null, personaName: persona ? persona.name : '', personaTone: persona ? persona.tone : null, at: mineQ.at, round: mineQ.round, picked: mineQ.lastPicked || null } : null,
     durationMinutes: Math.round((expIvAt(r, r.end_time) - expIvAt(r, r.start_time)) / 60000),
     // 면접 방의 꼬리 질문 추천: pick = 한 번에 추천하는 수(에이전트의 꼬리 질문 추천 설정), max = 질문 하나에 자동으로 추천하는 횟수
     followUp: { pick: a ? followUpOf(a).count : 0, max: EXP_FOLLOWUP_MAX },
@@ -1331,7 +1340,7 @@ function ngApplicantView(type, code, no) {
         // 고른 질문은 지금 적용한 페르소나로 만든다(적용한 것이 없으면 페르소나 없이). 2026-12-03 사용자 지시 "페르소나가 적용된 채로 질문이 만들어지기 때문에"
         questions: mine.picks ? applyMyPicks(base, mine.picks, Number(no.slice(-2)) || 0, rewriteOf(mine.personaId), prepSetting(a).maxFollowUps) : base,
         // picked: 마지막에 고른 질문만 다시 만들었으면 그 개수(2026-12-03 사용자 지시 "각각의 질문을 선택해서 질문을 재 생성")
-        regen: { personaId: persona ? persona.id : null, personaName: persona ? persona.name : '', personaTone: persona ? persona.tone : 'neutral', at: mine.at, round: mine.round, picked: mine.lastPicked || null },
+        regen: { personaId: persona ? persona.id : null, personaName: persona ? persona.name : '', personaTone: persona ? persona.tone : null, at: mine.at, round: mine.round, picked: mine.lastPicked || null },
       }
     }),
   }
@@ -2950,13 +2959,18 @@ const routes = [
 
   // ---- 페르소나(API 명세 2.12). 개발팀 원본에서 뺀 것: 추천(recommended), 면접에서 고르기(PUT /interviews/:id/persona) ----
   ['GET', '/personas', () => ({ items: db.personas })],
+  // 페르소나 팝업의 "배지 색" 칸(명세에 없는 제안. 2026-12-04): 고를 수 있는 색과 새로 만들 때 미리 골라 둘 색
+  ['GET', '/admin/personas/badge-colors', () => {
+    adminOnly()
+    return { items: badgeColors().map((c) => ({ code: c.code, name: c.name })), next: nextPersonaTone() }
+  }],
   ['POST', '/admin/personas', (_, { body }) => {
     adminOnly()
     const name = (body.name || '').trim()
     const f = personaFields(body)
     personaRequired(name, f)
     if (db.personas.some((x) => x.name === name)) throw new ApiError(409, 'PERSONA_NAME_TAKEN', '같은 이름의 페르소나가 이미 있습니다.')
-    const p = { id: nextId(), ...f, name, tone: nextPersonaTone(), enabled: body.enabled !== false }
+    const p = { id: nextId(), ...f, name, tone: personaTone(body.tone), enabled: body.enabled !== false }
     db.personas.push(p)
     return p
   }],
@@ -2980,7 +2994,9 @@ const routes = [
       const f = personaFields({ ...p, ...body })
       personaRequired(name, f)
       if (db.personas.some((x) => x.id !== Number(id) && x.name === name)) throw new ApiError(409, 'PERSONA_NAME_TAKEN', '같은 이름의 페르소나가 이미 있습니다.')
-      Object.assign(p, f, { name })
+      // 팝업에서 고칠 때는 색도 함께 보낸다. 지금 색 그대로면 코드 관리에서 사용을 껐어도 그대로 둔다. 켜고 끄기만 할 때(enabled 만)는 색을 보지 않는다
+      const tone = (body.tone ?? p.tone) === p.tone ? p.tone : personaTone(body.tone)
+      Object.assign(p, f, { name, tone })
     }
     if (body.enabled !== undefined) p.enabled = !!body.enabled
     return p

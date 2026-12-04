@@ -8,6 +8,7 @@
 import { ref } from 'vue'
 import { RefreshCw } from 'lucide-vue-next'
 import Modal from '@/components/Modal.vue'
+import { badgeToneOf } from '@/lib/labels.js'
 
 const props = defineProps({
   applicantName: { type: String, required: true },
@@ -34,7 +35,7 @@ const submit = () => !props.busy && picked.value != null && emit('submit', { per
         <p class="label mb-1">페르소나</p>
         <div class="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="페르소나">
           <button v-for="o in personas" :key="o.id" type="button" role="radio" :aria-checked="o.id === picked" :disabled="busy" class="rounded-md border p-3 text-left transition-colors disabled:cursor-not-allowed" :class="o.id === picked ? 'border-brand bg-brand-soft/40' : 'border-line hover:bg-sunken'" @click="picked = o.id">
-            <span class="flex items-center justify-between gap-2"><span class="badge" :class="`tone-${o.tone}`">{{ o.name }}</span><span v-if="o.id === picked" class="text-[0.78rem] font-semibold text-brand">선택됨</span></span>
+            <span class="flex items-center justify-between gap-2"><span class="badge" :class="`tone-${badgeToneOf(o.tone)}`">{{ o.name }}</span><span v-if="o.id === picked" class="text-[0.78rem] font-semibold text-brand">선택됨</span></span>
             <span class="mt-1.5 block text-[0.84rem] leading-snug text-sub">{{ o.description }}</span>
           </button>
         </div>

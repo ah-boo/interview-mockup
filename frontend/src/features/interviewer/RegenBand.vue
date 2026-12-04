@@ -8,6 +8,7 @@ import { ref } from 'vue'
 import { Sparkles } from 'lucide-vue-next'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { mdhm } from '@/lib/format.js'
+import { badgeToneOf } from '@/lib/labels.js'
 
 const props = defineProps({
   regen: { type: Object, required: true }, // { personaName, personaTone, at, round, picked?: { mains, follows } }
@@ -26,7 +27,7 @@ const pickedText = () => (props.regen.picked ? [props.regen.picked.mains ? `질�
 <template>
   <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-l-2 border-line border-l-brand py-2.5 pl-3.5 pr-4 text-[0.86rem]">
     <span class="flex items-center gap-1.5 font-semibold text-brand-ink"><Sparkles :size="15" />내가 다시 만든 질문입니다</span>
-    <span class="badge" :class="`tone-${regen.personaTone}`">{{ regen.personaName || '페르소나 없이' }}</span>
+    <span class="badge" :class="regen.personaName ? `tone-${badgeToneOf(regen.personaTone)}` : 'tone-neutral'">{{ regen.personaName || '페르소나 없이' }}</span>
     <span class="tabular-nums text-faint">{{ mdhm(regen.at) }}<template v-if="regen.round > 1"> · {{ regen.round }}번째</template><template v-if="pickedText()"> · 고른 {{ pickedText() }}</template></span>
     <button v-if="canReset" type="button" class="btn btn-sm ml-auto" :disabled="busy" @click="asking = true">처음 질문으로</button>
     <ConfirmDialog v-if="asking" title="처음 질문으로 돌아갈까요?" confirm-label="처음 질문으로" danger @confirm="confirm" @cancel="asking = false">

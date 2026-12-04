@@ -17,11 +17,17 @@ const GROUPS = [
   ['TRACK', '구분', L.TRACK, '지원자와 에이전트를 나누는 가장 큰 갈래입니다.'],
   ['ROLE', '역할', L.ROLE, '사용자의 역할입니다. 역할에 따라 메뉴가 달라집니다.', { ADMIN: '신입, 경력, 에이전트 관리, 페르소나, 시스템 관리를 쓴다', INTERVIEWER: '맡은 면접의 지원자와 질문을 보고 면접을 진행한다' }],
   ['INTERVIEW_STATUS', '면접 상태', pick(L.INTERVIEW_STATUS, ['WAITING', 'SCHEDULED', 'IN_PROGRESS', 'DONE', 'CANCELED']), '면접 일정 목록과 면접 방에 보이는 상태입니다.', { WAITING: '일정이 아직 들어오지 않았다', SCHEDULED: '일정이 정해졌고 시작 전이다', IN_PROGRESS: '면접 방이 열려 있다', DONE: '면접이 끝났다', CANCELED: '일정에서 빠졌다' }],
-  ['QUESTION_RESULT', '질문 생성 결과', L.QUESTION_RESULT, '지원자 목록의 질문 칸에 면접 종류마다 보이는 결과입니다.', { OK: '정한 개수만큼 만들었다', SHORT: '정한 개수보다 적게 만들었다', FALLBACK: 'AI가 만들지 못해 대체 질문을 넣었다', FAILED: '만들지 못했다', NONE: '아직 만들지 않았다', RUNNING: '지금 만들고 있다', SKIPPED: '만들지 않는 면접이다' }],
+  ['QUESTION_RESULT', '질문 생성 결과', L.QUESTION_RESULT, '지원자 목록의 질문 칸에 면접 종류마다 보이는 결과입니다.', { OK: '정한 개수만큼 만들었다', SHORT: '정한 개수보다 적게 만들었다', FALLBACK: 'AI가 만들지 못해 대체 질문을 넣었다', FAILED: '만들지 못했다', NONE: '아직 만들지 않았다', RUNNING: '지금 만들고 있다', RETRY: '만들지 못해 다시 시도할 차례를 기다린다', SKIPPED: '만들지 않는 면접이다' }],
   ['JUDGMENT_RESULT', '판단 결과', { HIT: { label: '해당', tone: 'ok' }, MISS: { label: '해당 없음', tone: 'idle' }, UNKNOWN: { label: '판단 불가', tone: 'warn' }, VALUE_MISMATCH: { label: '값 불일치', tone: 'bad' } }, '질문을 만들 때 질문 유형마다 지원자가 대상 조건에 해당하는지 AI가 판단한 결과입니다.', { HIT: '대상 조건에 해당한다', MISS: '대상 조건에 해당하지 않는다', UNKNOWN: '지원자 정보가 비어 판단하지 못했다', VALUE_MISMATCH: 'AI가 근거로 든 값과 원본 값이 다르다' }],
   ['QUESTION_TARGET', '질문 대상', L.QUESTION_TARGET, '질문 유형을 어떤 지원자에게 쓸지 정하는 값입니다.'],
   ['RULE_UNSURE', '판단이 애매하면', L.RULE_UNSURE, '대상 조건에 해당하는지 판단하기 어려울 때 AI가 할 일입니다.'],
   ['QUESTION_LENGTH', '질문 길이', L.QUESTION_LENGTH, '페르소나에서 고르는 질문의 길이입니다.'],
+  // 배지 색(2026-12-04): 추가 내용 1 = 밝은 화면 RGB, 2 = 어두운 화면 RGB, 3 = 화면 클래스. 이름 · RGB 는 임시
+  [
+    'BADGE_COLOR', '배지 색', L.BADGE_COLOR, '페르소나 이름 배지의 색입니다. 페르소나를 추가 · 수정할 때 고릅니다. 추가 내용 1에는 밝은 화면의 색(RGB), 2에는 어두운 화면의 색(RGB), 3에는 화면 클래스를 적습니다.',
+    {},
+    Object.fromEntries(Object.entries(L.BADGE_COLOR).map(([k, v]) => [k, [v.light, v.dark, `tone-${v.tone}`]])),
+  ],
   ['EXTRACT_RESULT', '추출 결과', L.EXTRACT_RESULT, '경력 지원자의 첨부파일에서 글자를 뽑은 결과입니다.', { OK: '글자를 뽑았다', LOW: '뽑은 글자가 너무 적다', FAILED: '글자를 뽑지 못했다', RUNNING: '지금 뽑고 있다' }],
   ['EXTRACT_METHOD', '추출 방법', L.EXTRACT_METHOD, '첨부파일에서 글자를 뽑은 방법입니다.', { TEXT: '워드 · PPT · PDF', OCR: '이미지와 스캔한 PDF' }],
   [

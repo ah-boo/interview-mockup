@@ -6,15 +6,19 @@
 // 모양은 우리 것: 참고 목업은 목록 안에서 펼쳐 고치지만, 우리는 넓은 팝업(왼쪽 입력 · 오른쪽 세로선으로 나눈 미리보기. QuestionTypeDialog.vue 와 같은 구성)으로 그린다.
 //   필수 칸을 다 채우기 전에는 저장 단추가 꺼진다(우리 다른 팝업과 같다). 저장하지 않은 변경이 있으면 닫기 전에 묻는다(lib/unsaved.js).
 // 바꾼 낱말: "면접관 유형에서 시작하기" → "견본에서 시작하기", "LLM" → "AI".
-import { computed, ref } from 'vue'
+// 2026-12-04 사용자 지시 "배지색을 코드값으로 관리하고 선택하는 화면을 만들자": 기본 정보에 "배지 색"(필수)을 더했다. 코드 관리 "배지 색"에서 사용 중인 색을
+//   점 견본으로 나란히 놓고 하나를 고른다. 새로 만들 때는 서버가 알려 준 다음 차례 색을 미리 골라 둔다. 지금 색의 사용을 껐으면 그 색을 맨 뒤에 "사용 안 함"으로
+//   함께 보이고, 그대로 두면 그 색으로 저장된다(다른 색으로 바꾸면 다시 고를 수 없다).
+import { computed, onMounted, ref } from 'vue'
 import { CircleCheckBig, CircleOff, Trash2 } from 'lucide-vue-next'
 import Modal from '@/components/Modal.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import UnsavedDialog from '@/components/UnsavedDialog.vue'
+import LoadFailed from '@/components/LoadFailed.vue'
 import ToggleSwitch from '@/components/ToggleSwitch.vue'
 import { personaApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
-import { QUESTION_LENGTH } from '@/lib/labels.js'
+import { BADGE_COLOR, QUESTION_LENGTH, badgeToneOf, labelOf } from '@/lib/labels.js'
 import { useUnsavedGuard } from '@/lib/unsaved.js'
 import { PERSONA_EXAMPLES, PERSONA_PRESETS, personaSample, styleIsWeak } from './persona-examples.js'
 
@@ -28,18 +32,42 @@ const isNew = !props.persona
 const p = props.persona
 const form = ref(
   p
-    ? { name: p.name || '', description: p.description || '', interviewStyle: p.interviewStyle || '', questionLength: p.questionLength || 'MEDIUM', followUpGuide: p.followUpGuide || '', guard: p.guard || '', enabled: p.enabled !== false }
-    : { name: '', description: '', interviewStyle: '', questionLength: 'MEDIUM', followUpGuide: '', guard: '', enabled: true },
+    ? { name: p.name || '', description: p.description || '', tone: p.tone || '', interviewStyle: p.interviewStyle || '', questionLength: p.questionLength || 'MEDIUM', followUpGuide: p.followUpGuide || '', guard: p.guard || '', enabled: p.enabled !== false }
+    : { name: '', description: '', tone: '', interviewStyle: '', questionLength: 'MEDIUM', followUpGuide: '', guard: '', enabled: true },
 )
 const busy = ref(false)
 const confirmDelete = ref(false)
 
-const initial = JSON.stringify(form.value)
+let initial = JSON.stringify(form.value)
 const guard = useUnsavedGuard(computed(() => JSON.stringify(form.value) !== initial))
+
+// 배지 색: 고를 수 있는 색(코드 관리 "배지 색"에서 사용 중인 것)을 서버에서 받는다
+const colors = ref([])
+const colorsState = ref('loading') // loading · ok · failed
+// 고를 수 있는 색 + 사용을 끈 지금 색(고칠 때만, 맨 뒤)
+const choices = computed(() => (!isNew && p.tone && !colors.value.some((c) => c.code === p.tone) ? [...colors.value, { code: p.tone, name: labelOf(BADGE_COLOR, p.tone), off: true }] : colors.value))
+const toneOk = computed(() => choices.value.some((c) => c.code === form.value.tone))
+async function loadColors() {
+  colorsState.value = 'loading'
+  try {
+    const r = await personaApi.badgeColors()
+    colors.value = r.items
+    // 새로 만들 때는 다음 차례 색을 미리 고른다. 미리 고른 것은 "고친 것"으로 치지 않는다
+    if (isNew && !form.value.tone && r.next) {
+      form.value.tone = r.next
+      initial = JSON.stringify(form.value)
+    }
+    colorsState.value = 'ok'
+  } catch (e) {
+    colorsState.value = 'failed'
+    ui.fail(e)
+  }
+}
+onMounted(loadColors)
 const close = () => !busy.value && guard.ask(() => emit('close'))
 
 const LENGTHS = Object.entries(QUESTION_LENGTH).map(([value, v]) => ({ value, label: v.label }))
-const ok = computed(() => ['name', 'description', 'interviewStyle'].every((k) => form.value[k].trim()))
+const ok = computed(() => ['name', 'description', 'interviewStyle'].every((k) => form.value[k].trim()) && toneOk.value)
 const weak = computed(() => styleIsWeak(form.value.interviewStyle))
 
 // 견본에서 시작하기: 참고 목업 그대로 빈 칸만 채우고(면접 스타일 · 꼬리 질문 가이드 · 지침), 질문 길이는 견본 값으로 바꾼다
@@ -115,6 +143,30 @@ async function remove() {
               <label class="label mb-1 block" for="ps-desc">설명</label>
               <input id="ps-desc" v-model="form.description" class="input" maxlength="120" autocomplete="off" placeholder="예: 팀 안에서 갈등을 어떻게 다뤘는지 구체적으로 확인합니다" />
               <p class="mt-1 text-[0.82rem] leading-snug text-faint">면접위원이 페르소나를 고를 때 보는 문장입니다.</p>
+            </div>
+            <div>
+              <p id="ps-tone" class="label mb-1">배지 색</p>
+              <LoadFailed v-if="colorsState === 'failed'" title="배지 색을 불러오지 못했습니다" hint="" @retry="loadColors" />
+              <p v-else-if="colorsState === 'loading'" class="py-1.5 text-[0.86rem] text-faint">색을 불러오는 중…</p>
+              <div v-else class="flex flex-wrap gap-1.5" role="radiogroup" aria-labelledby="ps-tone">
+                <button
+                  v-for="c in choices"
+                  :key="c.code"
+                  type="button"
+                  role="radio"
+                  :aria-checked="form.tone === c.code"
+                  class="badge h-8 cursor-pointer px-2.5 text-[0.86rem] transition-colors"
+                  :class="[`tone-${badgeToneOf(c.code)}`, form.tone === c.code ? 'border-brand text-ink ring-2 ring-brand/15' : 'hover:bg-sunken']"
+                  @click="form.tone = c.code"
+                >
+                  {{ c.name }}<span v-if="c.off" class="font-normal text-faint">· 사용 안 함</span>
+                </button>
+              </div>
+              <p v-if="colorsState === 'ok' && choices.some((c) => c.off)" class="mt-1.5 text-[0.82rem] leading-snug text-faint">지금 색({{ labelOf(BADGE_COLOR, p.tone) }})은 코드 관리에서 사용을 껐습니다. 그대로 두면 이 색으로 남고, 다른 색으로 바꾸면 다시 고를 수 없습니다.</p>
+              <p v-if="colorsState === 'ok'" class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[0.82rem] leading-snug text-faint">
+                목록과 면접위원 화면에 이렇게 보입니다.
+                <span class="badge h-6 text-[0.86rem] font-semibold text-ink" :class="`tone-${badgeToneOf(form.tone)}`">{{ form.name.trim() || '페르소나명' }}</span>
+              </p>
             </div>
           </div>
         </div>
@@ -192,7 +244,7 @@ async function remove() {
             <p class="mt-1 border-l-2 border-brand pl-3 text-[0.9rem] leading-relaxed">{{ sample.follow }}</p>
           </div>
           <p class="text-[0.78rem] leading-snug text-faint">{{ sample.authored ? '직접 작성한 예시 질문입니다.' : '규칙으로 흉내 낸 목업 결과입니다.' }} 실제로는 면접위원이 이 페르소나를 고르면 AI가 원래 질문의 의도는 그대로 두고 묻는 방식만 바꿉니다.</p>
-          <p v-if="!ok" class="text-[0.78rem] leading-snug text-faint">페르소나명, 설명, 면접 스타일을 채우면 {{ isNew ? '추가' : '저장' }}할 수 있습니다.</p>
+          <p v-if="!ok" class="text-[0.78rem] leading-snug text-faint">페르소나명, 설명, 배지 색, 면접 스타일을 채우면 {{ isNew ? '추가' : '저장' }}할 수 있습니다.</p>
         </div>
       </section>
     </div>
