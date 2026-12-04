@@ -40,8 +40,7 @@ erDiagram
         NUMBER recruitment_year "연도"
         VARCHAR2 recruitment_half "반기 H1 · H2"
         VARCHAR2 status "OPEN · CLOSED"
-        TIMESTAMP closed_at
-        VARCHAR2 closed_by
+        TIMESTAMP closed_at "마감일(마지막 면접일 + 3일)"
         TIMESTAMP regeneration_scheduled_at
         TIMESTAMP regeneration_requested_at
         VARCHAR2 regeneration_requested_by
@@ -113,6 +112,7 @@ erDiagram
 
 - **키 이름과 형식**: `id` NUMBER(19) → `recruitment_id` VARCHAR2(20 CHAR) **(결정)**. 값은 `NGR2026120000` 같은 모양이다 **(결정)**. `NGR` + 만든 연월 6자리 + 시퀀스 번호 4자리(앞을 0으로 채움)다 **(결정)**. 매기는 방법은 3.1. 신입 표 9개의 `recruitment_id` 도 같은 형식이다.
 - **끝 다섯 칸의 순서**: 삭제 유무 · 등록아이디 · 등록일 · 수정아이디 · 수정일 순서로 옮겼다(다른 표와 같게). **삭제일 · 지운 사람 칸은 뺐다(결정, 2026-12-04 사용자 "삭제할 때 수정자 정보 남기니깐")**: 지우면 삭제 유무를 `Y` 로 바꾸고 수정아이디 · 수정일에 지운 사람 · 때를 남긴다. 지운 시즌은 더 고치지 않으므로 그 값이 그대로 남는다. `CHECK (is_deleted = 'N' OR (updated_by IS NOT NULL AND updated_at IS NOT NULL))`.
+- **마감일(결정)**: `closed_at` 은 "마감한 때"가 아니라 마감일(그 시즌의 가장 마지막 면접일 + 3일)이다. 다시 열기는 없다. 면접 일정이 들어올 때마다 고친다. 마감한 사람 칸(`closed_by`)은 뺐다. 상세는 3.1.
 - **상태에 준비 중을 더했다(결정)**: 준비 중 · 진행 중 · 마감. 반기와 상태는 코드로 관리한다(`codes.md` 2.1 · 2.2). 준비 중이 진행 중으로 바뀌는 때는 권장안(지원자 파일을 처음 올릴 때)으로 넣었다.
 - 그 밖의 마감 · 지우기 · 다시 만들기 예약 규칙과 제약은 3.2a와 같다.
 
@@ -142,7 +142,7 @@ erDiagram
 7. **칸 이름**: 영어 단어를 줄이지 않는다(`../20261201/db-rules.md` 0절). 원본 항목 이름은 3절 표의 "원본 항목" 열에 적는다. 2026-12-02의 "원본 항목 이름을 적지 않는다"(`../20261201/db-rules.md` 0절 13번)는 항목 목록을 받았으므로 이 구상에서는 쓰지 않는다 **(권장)**.
 8. **모든 표의 끝 다섯 칸(결정, 2026-12-04 사용자 지시)**: 삭제 유무(`is_deleted`), 등록아이디(`created_by`), 등록일(`created_at`), 수정아이디(`updated_by`), 수정일(`updated_at`). 사용자가 말한 순서대로 둔다. **다섯 칸 모두 비워 두지 않는다(NOT NULL)**.
    - 처음 넣을 때 수정아이디 · 수정일은 등록아이디 · 등록일과 같은 값을 넣는다(결정).
-   - 사람이 아니라 시스템이 한 일(자동 마감 같은 일)은 사번 대신 `SYSTEM` 을 넣는다(결정. 값의 글자는 **(임시)**). 채용 시즌의 마감한 사람(`closed_by`)도 같다.
+   - 사람이 아니라 시스템이 한 일(자동 마감 같은 일)은 사번 대신 `SYSTEM` 을 넣는다(결정. 값의 글자는 **(임시)**).
    - 삭제 유무는 `Y` · `N`, 넣을 때 `N`(기본값). 화면 · 질문 만들기 · 사전 리포트는 `N` 인 줄만 읽는다. 채용 시즌은 지우면 `Y` 가 되고, 지운 사람 · 때는 수정아이디 · 수정일에 남는다.
    - 신입 표 9개는 다시 올릴 때 줄을 실제로 지우고 새로 넣는다(2.1). 그래서 올리기만으로는 삭제 유무가 `Y` 인 줄이 생기지 않는다. 지원자 한 명을 화면에서 빼는 기능을 만들면 그때 쓴다.
    - **올린 기록 번호(`upload_id`)는 두지 않는다(결정, 2026-12-04 사용자 "기존 정보를 다 지우고 다시 업로드하기 때문에 필요 없어")**. 그 줄을 누가 언제 넣었는지는 등록아이디 · 등록일에 있다.
@@ -177,23 +177,28 @@ erDiagram
 | `recruitment_year` | NUMBER(4) | N | 연도(2000 ~ 2100) | - |
 | `recruitment_half` | VARCHAR2(2 CHAR) | N | 반기 `H1`(상반기) · `H2`(하반기). 코드 그룹 `RECRUITMENT_HALF`(codes.md 2.1) | - |
 | `status` | VARCHAR2(20 CHAR) | N | 상태 `READY`(준비 중) · `OPEN`(진행 중) · `CLOSED`(마감). 코드 그룹 `RECRUITMENT_STATUS`(codes.md 2.2). 만들 때 `READY`, 지원자 파일을 처음 올리면 `OPEN` | - |
-| `closed_at` | TIMESTAMP | Y | 마감한 때. 자동 마감은 마지막 면접일의 다음 날 00:00. 진행 중이면 NULL | - |
-| `closed_by` | VARCHAR2(30 CHAR) | Y | 마감한 관리자의 사번. 자동 마감이면 `SYSTEM`. 마감하지 않았으면 NULL | - |
+| `closed_at` | TIMESTAMP | Y | 마감일. 이 시즌 면접 일정의 가장 마지막 면접일 + 3일(그날 00:00). 면접 일정을 올리거나 고칠 때마다 서버가 다시 계산해 고친다. 일정이 없으면 NULL | - |
 | `regeneration_scheduled_at` | TIMESTAMP | Y | 예약한 "확인 필요 모두 다시 만들기"를 시작할 때. 예약이 없으면 NULL | - |
 | `regeneration_requested_at` | TIMESTAMP | Y | 그 예약을 한 때 | - |
 | `regeneration_requested_by` | VARCHAR2(30 CHAR) | Y | 그 예약을 한 관리자의 사번 | - |
 | `is_deleted` | VARCHAR2(1 CHAR) | N | 삭제 유무. `N` = 지금 시즌, `Y` = 지운 시즌. 만들 때 `N`(기본값). 지운 사람 · 때는 수정아이디 · 수정일에 남는다(지운 시즌은 더 고치지 않는다) | - |
 | `created_by` | VARCHAR2(30 CHAR) | N | 등록아이디. 만든 관리자의 사번 | - |
 | `created_at` | TIMESTAMP | N | 등록일. 만든 때 | - |
-| `updated_by` | VARCHAR2(30 CHAR) | N | 수정아이디. 마지막으로 고친 관리자의 사번(마감 · 다시 열기 · 지우기 · 이 시즌의 올리기 · 조 고치기 · 다시 만들기). 만들 때는 등록아이디와 같다. 자동 마감처럼 시스템이 고치면 `SYSTEM` | - |
+| `updated_by` | VARCHAR2(30 CHAR) | N | 수정아이디. 마지막으로 고친 관리자의 사번(마감 · 지우기 · 이 시즌의 올리기 · 조 고치기 · 다시 만들기). 만들 때는 등록아이디와 같다. 자동 마감처럼 시스템이 고치면 `SYSTEM` | - |
 | `updated_at` | TIMESTAMP | N | 수정일. 마지막으로 고친 때. 만들 때는 등록일과 같다 | - |
 
-- 제약: 기본 키 (`recruitment_id`), `CHECK (is_deleted IN ('Y', 'N'))`, `CHECK (REGEXP_LIKE(recruitment_id, '^NGR[0-9]{10}$'))`, `CHECK (recruitment_year BETWEEN 2000 AND 2100)`, `CHECK (recruitment_half IN ('H1', 'H2'))`, `CHECK (status IN ('READY', 'OPEN', 'CLOSED'))`, `CHECK ((status IN ('READY', 'OPEN') AND closed_at IS NULL AND closed_by IS NULL) OR (status = 'CLOSED' AND closed_at IS NOT NULL AND closed_by IS NOT NULL))`, `CHECK ((regeneration_scheduled_at IS NULL AND regeneration_requested_at IS NULL AND regeneration_requested_by IS NULL) OR (regeneration_scheduled_at IS NOT NULL AND regeneration_requested_at IS NOT NULL AND regeneration_requested_by IS NOT NULL))`.
+- 제약: 기본 키 (`recruitment_id`), `CHECK (is_deleted IN ('Y', 'N'))`, `CHECK (REGEXP_LIKE(recruitment_id, '^NGR[0-9]{10}$'))`, `CHECK (recruitment_year BETWEEN 2000 AND 2100)`, `CHECK (recruitment_half IN ('H1', 'H2'))`, `CHECK (status IN ('READY', 'OPEN', 'CLOSED'))`, `CHECK ((regeneration_scheduled_at IS NULL AND regeneration_requested_at IS NULL AND regeneration_requested_by IS NULL) OR (regeneration_scheduled_at IS NOT NULL AND regeneration_requested_at IS NOT NULL AND regeneration_requested_by IS NOT NULL))`.
 - **ID 매기기(결정, 2026-12-04 사용자 지시 "순번 대신 시퀀스, 빈자리는 0으로 채움")**: `'NGR' || TO_CHAR(SYSDATE, 'YYYYMM') || LPAD(new_grad_recruitment_sequence.NEXTVAL, 4, '0')`. 예 `NGR2026120000`.
   - 시퀀스 `new_grad_recruitment_sequence`: 0부터 1씩, 9999까지 **(임시)**. 0부터인 것은 예시 값(`…0000`)에 맞춘 것이다.
   - 시퀀스는 달이 바뀌어도 0으로 돌아가지 않는다(결정, 2026-12-04 사용자 "이어지게 두어도 상관없어"). 예: 12월에 `NGR2026120000` · `NGR2026120001` 을 만들고 1월에 만들면 `NGR2027010002` 다. 번호가 빠지는 일(만들기 실패 · DB 재시작)도 있다. 번호는 겹치지 않게 하는 데만 쓰고 뜻을 두지 않는다.
   - 9999를 넘으면 시퀀스가 멈춰 시즌을 만들 수 없다. 한 해 몇 개뿐이라 닿지 않는다고 본다 **(임시)**.
 - **지우지 않은 시즌끼리 이름이 겹치지 않는다**: 함수 유니크 인덱스 `new_grad_recruitment_recruitment_name_unique` `(CASE WHEN is_deleted = 'N' THEN recruitment_name END)`.
+- **마감일(`closed_at`, 결정 2026-12-04)**: 마감한 때가 아니라 **마감일**이다. **그 시즌의 가장 마지막 면접일 + 3일**이다. 면접 일정(지원자 일정 · 면접위원 일정)을 올리거나 조를 고칠 때마다 서버가 다시 계산해 넣는다. 일정이 모두 없어지면 NULL. 상태와 상관없이 채운다.
+  - 예: 마지막 면접일이 12/15이면 마감일은 12/18이다.
+  - "+3일"은 서버 설정 파일에 둔다 **(권장: 면접위원 권한 만료의 +3일과 같은 방식, `../20261201/db-rules.md` 13절 27번)**.
+  - 자동 마감: 진행 중인 시즌은 마감일 다음 날 00:00(예 12/19 00:00)에 상태를 마감으로 바꾼다(수정아이디 `SYSTEM`) **(권장: 마감일 하루까지는 진행 중)**.
+  - 관리자가 직접 마감해도 마감일은 바꾸지 않는다. 누가 마감했는지는 수정아이디 · 수정일에 남는다(마감한 사람 칸 `closed_by` 는 뺐다, 결정 2026-12-04).
+  - **다시 열기는 없다(결정 2026-12-04)**: 마감한 시즌은 다시 진행 중으로 돌리지 못한다. 마감한 시즌은 보기만 된다.
 - 찾기용 인덱스: (`status`, `closed_at`)(자동 마감 작업, 마감 30일 뒤 숨김).
 
 ### 3.2 `new_grad_applicant` — 신입 지원자

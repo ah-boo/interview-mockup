@@ -10,7 +10,6 @@ CREATE TABLE new_grad_recruitment (
   recruitment_half          VARCHAR2(2 CHAR) NOT NULL,
   status                    VARCHAR2(20 CHAR) NOT NULL,
   closed_at                 TIMESTAMP,
-  closed_by                 VARCHAR2(30 CHAR),
   regeneration_scheduled_at TIMESTAMP,
   regeneration_requested_at TIMESTAMP,
   regeneration_requested_by VARCHAR2(30 CHAR),
@@ -25,8 +24,7 @@ CREATE TABLE new_grad_recruitment (
   CONSTRAINT new_grad_recruitment_check_3 CHECK (recruitment_year BETWEEN 2000 AND 2100),
   CONSTRAINT new_grad_recruitment_check_4 CHECK (recruitment_half IN ('H1', 'H2')),
   CONSTRAINT new_grad_recruitment_check_5 CHECK (status IN ('READY', 'OPEN', 'CLOSED')),
-  CONSTRAINT new_grad_recruitment_check_6 CHECK ((status IN ('READY', 'OPEN') AND closed_at IS NULL AND closed_by IS NULL) OR (status = 'CLOSED' AND closed_at IS NOT NULL AND closed_by IS NOT NULL)),
-  CONSTRAINT new_grad_recruitment_check_7 CHECK ((regeneration_scheduled_at IS NULL AND regeneration_requested_at IS NULL AND regeneration_requested_by IS NULL) OR (regeneration_scheduled_at IS NOT NULL AND regeneration_requested_at IS NOT NULL AND regeneration_requested_by IS NOT NULL))
+  CONSTRAINT new_grad_recruitment_check_6 CHECK ((regeneration_scheduled_at IS NULL AND regeneration_requested_at IS NULL AND regeneration_requested_by IS NULL) OR (regeneration_scheduled_at IS NOT NULL AND regeneration_requested_at IS NOT NULL AND regeneration_requested_by IS NOT NULL))
 );
 COMMENT ON TABLE new_grad_recruitment IS '채용 시즌';
 COMMENT ON COLUMN new_grad_recruitment.recruitment_id IS '채용 시즌 ID. NGR + 만든 연월 6자리(YYYYMM) + 시퀀스 번호 4자리(앞을 0으로 채움). 예 NGR2026120000. 만들 때 매기고 바꾸지 않는다';
@@ -34,15 +32,14 @@ COMMENT ON COLUMN new_grad_recruitment.recruitment_name IS '채용 시즌 이름
 COMMENT ON COLUMN new_grad_recruitment.recruitment_year IS '연도(2000 ~ 2100)';
 COMMENT ON COLUMN new_grad_recruitment.recruitment_half IS '반기 H1(상반기) · H2(하반기). 코드 그룹 RECRUITMENT_HALF(codes.md 2.1)';
 COMMENT ON COLUMN new_grad_recruitment.status IS '상태 READY(준비 중) · OPEN(진행 중) · CLOSED(마감). 코드 그룹 RECRUITMENT_STATUS(codes.md 2.2). 만들 때 READY, 지원자 파일을 처음 올리면 OPEN';
-COMMENT ON COLUMN new_grad_recruitment.closed_at IS '마감한 때. 자동 마감은 마지막 면접일의 다음 날 00:00. 진행 중이면 NULL';
-COMMENT ON COLUMN new_grad_recruitment.closed_by IS '마감한 관리자의 사번. 자동 마감이면 SYSTEM. 마감하지 않았으면 NULL';
+COMMENT ON COLUMN new_grad_recruitment.closed_at IS '마감일. 이 시즌 면접 일정의 가장 마지막 면접일 + 3일(그날 00:00). 면접 일정을 올리거나 고칠 때마다 서버가 다시 계산해 고친다. 일정이 없으면 NULL';
 COMMENT ON COLUMN new_grad_recruitment.regeneration_scheduled_at IS '예약한 "확인 필요 모두 다시 만들기"를 시작할 때. 예약이 없으면 NULL';
 COMMENT ON COLUMN new_grad_recruitment.regeneration_requested_at IS '그 예약을 한 때';
 COMMENT ON COLUMN new_grad_recruitment.regeneration_requested_by IS '그 예약을 한 관리자의 사번';
 COMMENT ON COLUMN new_grad_recruitment.is_deleted IS '삭제 유무. N = 지금 시즌, Y = 지운 시즌. 만들 때 N(기본값). 지운 사람 · 때는 수정아이디 · 수정일에 남는다(지운 시즌은 더 고치지 않는다)';
 COMMENT ON COLUMN new_grad_recruitment.created_by IS '등록아이디. 만든 관리자의 사번';
 COMMENT ON COLUMN new_grad_recruitment.created_at IS '등록일. 만든 때';
-COMMENT ON COLUMN new_grad_recruitment.updated_by IS '수정아이디. 마지막으로 고친 관리자의 사번(마감 · 다시 열기 · 지우기 · 이 시즌의 올리기 · 조 고치기 · 다시 만들기). 만들 때는 등록아이디와 같다. 자동 마감처럼 시스템이 고치면 SYSTEM';
+COMMENT ON COLUMN new_grad_recruitment.updated_by IS '수정아이디. 마지막으로 고친 관리자의 사번(마감 · 지우기 · 이 시즌의 올리기 · 조 고치기 · 다시 만들기). 만들 때는 등록아이디와 같다. 자동 마감처럼 시스템이 고치면 SYSTEM';
 COMMENT ON COLUMN new_grad_recruitment.updated_at IS '수정일. 마지막으로 고친 때. 만들 때는 등록일과 같다';
 CREATE UNIQUE INDEX new_grad_recruitment_recruitment_name_unique ON new_grad_recruitment (CASE WHEN is_deleted = 'N' THEN recruitment_name END);
 CREATE INDEX new_grad_recruitment_status_closed_at_index ON new_grad_recruitment (status, closed_at);
