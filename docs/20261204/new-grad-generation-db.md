@@ -81,7 +81,7 @@ erDiagram
 - **기본 키는 채용 시즌 ID와 같은 방식이다(결정, 2026-12-04 사용자 지시 "아이디를 숫자로 하지말고 채용시즌과 동일한 방식으로")**: 머리글자 3자리 + 만든 날짜 8자리(YYYYMMDD) + 시퀀스 번호를 앞을 0으로 채워 붙인다. 머리글자는 사전 리포트 `NGP`, 질문 묶음 `NGQ`, 번호는 8자리다 **(결정, 2026-12-04 사용자 "그런식으로 만들자")**. 질문은 `NGI`(Interview question) **(임시: 머리글자)**. 판단 결과는 다른 표가 가리키지 않아 ID 없이 (묶음, 우선순위)가 키다. 예 `NGP2026120400000001`(19자리). 시퀀스는 표마다 두지 않고 공유 시퀀스를 쓴다: 사전 리포트는 신입용 `new_grad_sequence`, 질문 묶음 · 질문은 질문용 `question_sequence`(`sequences.md`, 결정 2026-12-04).
 - **신입 전용 표로 둔다(권장)**. `../20261201/` 은 신입 · 경력이 함께 쓰는 표(`pre_interview_report` · `interview_question_set`)였고 지원자 번호(`applicant_id`) · 면접 번호(`interview_id`)로 이었다. 새 구상의 신입은 (채용 시즌, 접수번호)가 키이고, 면접 하나는 지원자 일정의 (시즌, 면접 종류, 접수번호) 한 줄이다(`new-grad-schedule-db.md` 3.2). 그래서 같은 글자 키로 잇는다. 경력은 경력 DB를 다시 정할 때 같은 모양의 표를 따로 둘지 함께 쓸지 정한다(4절 1번).
 - 질문 · 판단 결과에는 채용 시즌 칸을 두지 않는다 **(권장)**. 묶음을 따라가면 나오고, 묶음이 채용 시즌으로 외래 키를 건다.
-- 질문 유형(`question_type_id`) · 페르소나(`persona_id`)는 그 표를 아직 다시 정하지 않아 번호 칸 그대로 두고 외래 키를 걸지 않았다(4절 5번).
+- 질문 유형(`question_type_id`)은 그 표를 아직 다시 정하지 않아 번호 칸 그대로 두고 외래 키를 걸지 않았다(4절 5번). 페르소나는 `persona-db.md` 로 다시 정해 글자 ID로 외래 키를 건다.
 
 ## 2. 공통 규칙
 
@@ -219,12 +219,12 @@ SELECT MAX(created_at), MAX(created_by) KEEP (DENSE_RANK LAST ORDER BY created_a
 | `applicant_number` | VARCHAR2(20 CHAR) | N |  | 접수번호. 신입 지원자 표와 (시즌, 접수번호) 글자로 잇는다(외래 키 없음, 2.3의 1번) |
 | `creator_kind` | VARCHAR2(20 CHAR) | N |  | 만든 쪽. `DEFAULT`(기본) · `INTERVIEWER`(면접위원) |
 | `interviewer_employee_number` | VARCHAR2(30 CHAR) | Y |  | 면접위원 묶음을 만든 면접위원의 사번(사내 유저 표, 외래 키 없음). 기본 묶음은 NULL |
-| `persona_id` | NUMBER(19) | Y |  | 만들 때 쓴 페르소나 → `persona.id`. NULL = 페르소나 없이. 외래 키는 페르소나 표를 다시 정할 때 건다 |
+| `persona_id` | VARCHAR2(20 CHAR) | Y |  | 만들 때 쓴 페르소나 → `persona.persona_id`(`persona-db.md`). NULL = 페르소나 없이 |
 | `pre_interview_report_id` | VARCHAR2(20 CHAR) | Y |  | 만들 때 쓴 사전 리포트 → `new_grad_pre_interview_report.pre_interview_report_id`. 리포트가 실패했으면 NULL |
 | `regeneration_scope` | VARCHAR2(20 CHAR) | N |  | 만든 범위. `ALL`(전체. 처음 · 저녁 자동 생성도) · `SELECTED`(고른 질문만, `../20261201/` 3.26의 6번) |
 | `base_question_set_id` | VARCHAR2(20 CHAR) | Y |  | 고른 질문만 다시 만들 때 바탕 묶음 → `new_grad_question_set.question_set_id`. `ALL` 이면 NULL |
 | `target_question_count` | NUMBER(2) | N |  | 목표 질문 수(1~10). 만들기 시작할 때 질문 준비의 최대 질문 수를 옮겨 적는다 |
-| `generation_result` | VARCHAR2(20 CHAR) | N |  | 상태 · 결과. `RUNNING`(만드는 중) · `RETRY`(다시 시도 기다림) · `OK`(정상) · `SHORT`(개수 부족) · `FALLBACK`(대체 질문이 들어감) · `FAILED`(실패) |
+| `generation_result` | VARCHAR2(20 CHAR) | N |  | 상태 · 결과. `RUNNING`(만드는 중) · `RETRY`(다시 시도 기다림) · `OK`(정상) · `SHORT`(개수 부족) · `FALLBACK`(대체 질문이 들어감) · `FAILED`(실패). 코드 그룹 `QUESTION_RESULT`(codes.md 2.7) |
 | `attempt_count` | NUMBER(2) | N | `1` | 이 한 번 만들기에 시도한 횟수. 시작할 때 1, 다시 시도할 때마다 1씩 는다(2.1). 최대는 서버 설정(임시 3번) |
 | `last_attempted_at` | TIMESTAMP | N |  | 마지막으로 시도를 시작한 때. 처음에는 등록일과 같다. 만드는 중이 오래 끝나지 않는 줄을 찾는 데 쓴다 |
 | `next_attempt_at` | TIMESTAMP | Y |  | 다음에 다시 시도할 때. 다시 시도 기다림(`RETRY`)일 때만 채운다 |
@@ -261,7 +261,7 @@ SELECT MAX(created_at), MAX(created_by) KEEP (DENSE_RANK LAST ORDER BY created_a
   - `CHECK (needs_regeneration IN ('Y', 'N'))`
   - `CHECK (needs_regeneration = 'N' OR (creator_kind = 'DEFAULT' AND needs_regeneration_cause IS NOT NULL))`
 - ID 매기기: `'NGQ' || TO_CHAR(SYSDATE, 'YYYYMMDD') || LPAD(question_sequence.NEXTVAL, 8, '0')`. 시퀀스(`question_sequence`)는 다른 표와 나눠 쓰고, 날짜가 바뀌어도 이어지며, 99,999,999 다음은 1이다(`sequences.md`).
-- 외래 키: `recruitment_id` → `new_grad_recruitment.recruitment_id`, `pre_interview_report_id` → `new_grad_pre_interview_report.pre_interview_report_id`, `base_question_set_id` → `new_grad_question_set.question_set_id`.
+- 외래 키: `recruitment_id` → `new_grad_recruitment.recruitment_id`, `pre_interview_report_id` → `new_grad_pre_interview_report.pre_interview_report_id`, `base_question_set_id` → `new_grad_question_set.question_set_id`, `persona_id` → `persona.persona_id`.
 - 함수 유니크 인덱스 `current`: 지금 쓰는 묶음은 (시즌, 면접 종류, 접수번호, 만든 면접위원)마다 하나(기본 묶음은 사번 자리를 `-` 로 센다. 지운 줄은 세지 않는다).
 - 찾기용 인덱스: (`recruitment_id`, `interview_kind_code`, `applicant_number`) 면접의 묶음 찾기, (`generation_result`, `next_attempt_at`) 다시 시도할 줄 찾기, 외래 키 칸 `pre_interview_report_id` · `base_question_set_id` · `persona_id`.
 - 지원자 일정과는 (시즌, 면접 종류, 접수번호) 글자로 잇는다(외래 키 없음).
@@ -315,7 +315,7 @@ SELECT MAX(created_at), MAX(created_by) KEEP (DENSE_RANK LAST ORDER BY created_a
 | `priority_order` | NUMBER(10) | N |  | 판단한 때의 질문 유형 우선순위 |
 | `question_type_id` | NUMBER(19) | Y |  | 어느 질문 유형인가 → `question_type.id`(외래 키는 질문 유형 표를 다시 정할 때 건다). 질문 유형을 지우면 NULL |
 | `question_type_name` | VARCHAR2(100 CHAR) | N |  | 판단한 때의 질문 유형 이름 |
-| `target_kind` | VARCHAR2(10 CHAR) | N |  | 판단한 때의 질문 대상. `RULE`(조건) · `ALL`(모든 지원자) |
+| `target_kind` | VARCHAR2(10 CHAR) | N |  | 판단한 때의 질문 대상. `RULE`(조건에 해당하는 지원자) · `ALL`(모든 지원자). 코드 그룹 `QUESTION_TARGET`(codes.md 2.11) |
 | `target_rule` | VARCHAR2(1000 CHAR) | Y |  | 판단한 때의 대상 조건 글. `ALL` 이면 NULL |
 | `judgment_result` | VARCHAR2(20 CHAR) | N |  | 판단 결과. `HIT`(해당) · `MISS`(해당 없음) · `UNKNOWN`(판단 불가) · `VALUE_MISMATCH`(값 불일치) |
 | `judgment_reason` | VARCHAR2(1000 CHAR) | Y |  | 근거. 판단에 쓴 지원자 정보의 실제 값(예: 환산학점 4.48 · 졸업여부 졸업예정). 값 불일치면 두 값을 함께. `ALL` 이면 NULL |
@@ -348,7 +348,7 @@ SELECT MAX(created_at), MAX(created_by) KEEP (DENSE_RANK LAST ORDER BY created_a
 2. ~~ID 머리글자와 번호 자리 수~~ **정함**(2026-12-04 `NGP` · `NGQ`, 8자리). 숫자 설정: 최대 시도 횟수(3번) · 다시 시도 간격(5분) · 멈춘 것으로 보는 때(30분)(2.1의 4번, 모두 임시).
 3. 오류로 보는 것(2.1의 1번). 특히 질문을 하나도 못 만든 것을 다시 시도할지.
 4. 다시 올릴 때 바뀐 지원자를 견주는 방법과, 빠진 지원자의 사전 리포트 · 질문을 지운 줄로 둘지(2.3의 2 · 3번).
-5. 질문 유형 · 페르소나 표를 새 구상에 맞춰 다시 정하는 것. 그때 질문 · 판단 결과의 `question_type_id`, 질문 묶음의 `persona_id` 에 외래 키를 걸고 형식(번호 · 글자 ID)을 맞춘다.
+5. 질문 유형 표를 새 구상에 맞춰 다시 정하는 것. 그때 질문 · 판단 결과의 `question_type_id` 에 외래 키를 걸고 형식(번호 · 글자 ID)을 맞춘다. 페르소나는 `persona-db.md` 에서 다시 정했다.
 6. 질문 ID 머리글자 `NGI`(임시).
 7. 질문 · 판단 결과를 다시 시도와 어떻게 맞출지(2.4, 권장).
 

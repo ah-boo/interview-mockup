@@ -18,3 +18,7 @@
 | `new-grad-generation-db.sql` | 위 표 4개의 Oracle 생성 스크립트. `tools/db/build-newgrad-generation-20261204.js` 가 만든다 |
 | `sequences.md` | 공유 시퀀스 넷(신입용 · 경력용 · 질문용 · 공용)과 ID 모양, 키가 겹치지 않는 까닭 |
 | `sequences.sql` | 위 시퀀스 넷의 Oracle 생성 스크립트. 다른 생성 스크립트보다 먼저 돌린다 |
+| `persona-db.md` | 페르소나 DB 새 구상(표 1개, 지우기 · 끄기 규칙, 처음 값, 정할 것) |
+| `persona-db.sql` | 위 표의 Oracle 생성 스크립트와 처음 값 다섯. `tools/db/build-persona-20261204.js` 가 만든다 |
+
+생성 스크립트를 돌리는 순서: `sequences.sql` → `new-grad-db.sql` → `persona-db.sql` → `new-grad-schedule-db.sql` → `new-grad-generation-db.sql`(앞의 표를 외래 키로 가리키므로).

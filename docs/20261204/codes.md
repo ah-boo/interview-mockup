@@ -23,9 +23,11 @@
 | 4 | `NEW_GRAD_APPLICANT_TYPE_RULE` | 신입 유형 판정 | (칸 없음. 기본사항을 올릴 때 서버가 읽는다) | Y | **(권장)** `new-grad-db.md` 2절 4번 |
 | 5 | `NEW_GRAD_INTERVIEW_KIND` | 신입 면접 종류 | 평가위원조 · 지원자 일정 · 면접위원 일정 · 질문 묶음의 `interview_kind_code` | Y | **(결정)** 2026-12-04 |
 | 6 | `REPORT_GENERATION_STATUS` | 사전 리포트 상태 | `new_grad_pre_interview_report.generation_status` | Y | **(권장)** `new-grad-generation-db.md` 2.1 |
-| 7 | `QUESTION_GENERATION_RESULT` | 질문 생성 결과 | `new_grad_question_set.generation_result` | Y | **(권장)** 같은 곳 |
+| 7 | `QUESTION_RESULT` | 질문 생성 결과 | `new_grad_question_set.generation_result` | Y | **(결정)** 2026-12-04. 목업 코드 관리와 같은 그룹 코드 |
 | 8 | `GENERATION_CAUSE` | 만든 까닭 | 두 표의 `creation_cause` · `needs_regeneration_cause` | Y | **(권장)** 같은 곳 2.2 |
 | 9 | `JUDGMENT_RESULT` | 판단 결과 | `new_grad_question_type_judgment.judgment_result` | Y | **(권장)** 같은 곳 3.4 |
+| 10 | `QUESTION_LENGTH` | 질문 길이 | `persona.question_length` | Y | **(권장)** `persona-db.md` 2절 8번 |
+| 11 | `QUESTION_TARGET` | 질문 대상 | `new_grad_question_type_judgment.target_kind` (질문 유형 표를 다시 정하면 그 표의 칸도) | Y | **(결정)** 2026-12-04. 목업 코드 관리와 같은 그룹 |
 
 ## 2. 그룹별 코드
 
@@ -112,17 +114,23 @@
 
 - 상태가 바뀌는 때는 `new-grad-generation-db.md` 2.1. `RETRY` 는 2026-12-04에 새로 생겼다(시도 횟수를 남기기로 하면서).
 
-### 2.7 `QUESTION_GENERATION_RESULT` — 질문 생성 결과 (권장)
+### 2.7 `QUESTION_RESULT` — 질문 생성 결과 (결정)
 
-| 순서 | 코드 | 이름 |
-|---|---|---|
-| 1 | `RUNNING` | 만드는 중 |
-| 2 | `RETRY` | 다시 시도 기다림 |
-| 3 | `OK` | 정상 |
-| 4 | `SHORT` | 개수 부족 |
-| 5 | `FALLBACK` | 대체 질문 |
-| 6 | `FAILED` | 실패 |
+2026-12-04 사용자 "반영해줘": 그룹 코드를 목업 코드 관리(`mocks/codes.js`)와 같은 `QUESTION_RESULT` 로 하고(처음 이름 `QUESTION_GENERATION_RESULT`), 화면에만 쓰는 두 값도 코드에 둔다.
 
+| 순서 | 코드 | 이름 | 저장 |
+|---|---|---|---|
+| 1 | `OK` | 정상 | 저장 |
+| 2 | `SHORT` | 개수 부족 | 저장 |
+| 3 | `FALLBACK` | 대체 질문 | 저장 |
+| 4 | `FAILED` | 실패 | 저장 |
+| 5 | `NONE` | 만들기 전 | 화면만(지금 쓰는 기본 묶음이 없음) |
+| 6 | `RUNNING` | 만드는 중 | 저장 |
+| 7 | `RETRY` | 다시 시도 기다림 | 저장 |
+| 8 | `SKIPPED` | 만들지 않음 | 화면만(면접 종류의 사용 여부가 `N`) |
+
+- 순서 1 ~ 6 · 8은 목업 그대로다. `RETRY` 는 2026-12-04에 새로 생겨 목업에 없다. **목업의 `lib/labels.js` `QUESTION_RESULT` 에 더해야 한다**(목업은 이 세션에서 고치지 않는다).
+- 저장 칸(`generation_result`)의 `CHECK` 에는 저장하는 여섯만 둔다. `NONE` · `SKIPPED` 는 서버가 읽을 때 정해 화면에 준다(`new-grad-generation-db.md` 2.5).
 - 개수 부족 · 대체 질문은 다시 시도하지 않는다(`new-grad-generation-db.md` 2.1의 2번).
 
 ### 2.8 `GENERATION_CAUSE` — 만든 까닭 (권장)
@@ -145,9 +153,32 @@
 | 3 | `UNKNOWN` | 판단 불가 |
 | 4 | `VALUE_MISMATCH` | 값 불일치 |
 
-- 뜻은 `../20261201/` 3.30의 4번. 질문 대상(`RULE` · `ALL`)은 질문 유형 표를 다시 정할 때 함께 본다(지금은 `CHECK` 만).
+- 뜻은 `../20261201/` 3.30의 4번. 질문 대상(`RULE` · `ALL`)은 2.11.
+
+### 2.10 `QUESTION_LENGTH` — 질문 길이 (권장)
+
+| 순서 | 코드 | 이름 |
+|---|---|---|
+| 1 | `SHORT` | 짧게 (한 문장) |
+| 2 | `MEDIUM` | 보통 |
+| 3 | `LONG` | 자세히 (배경 설명 포함) |
+
+- 이름은 목업 `lib/labels.js` 의 `QUESTION_LENGTH` 그대로다. 페르소나의 이름 배지 색(`badge_tone`)은 화면 모양 값이라 코드 그룹에 두지 않는다 **(임시)**.
+
+### 2.11 `QUESTION_TARGET` — 질문 대상 (결정)
+
+| 순서 | 코드 | 이름 |
+|---|---|---|
+| 1 | `RULE` | 조건에 해당하는 지원자 |
+| 2 | `ALL` | 모든 지원자 |
+
+- 목업 코드 관리 · `lib/labels.js` 의 `QUESTION_TARGET` 그대로다(2026-12-04 사용자 "반영해줘").
+- 지금은 판단 결과 표의 `target_kind`(판단한 때의 질문 대상을 옮겨 적은 값)에 쓴다. 질문 유형 표를 다시 정하면 그 표의 질문 대상 칸도 이 그룹을 쓴다. 프로그램이 값을 보므로 `CHECK (target_kind IN ('RULE', 'ALL'))` 도 둔다.
 
 ### 코드로 두지 않는 값
+
+- 질문 묶음의 만든 쪽(`creator_kind`) · 만든 범위(`regeneration_scope`), 페르소나 배지 색(`badge_tone`): 화면에 이름으로 보이지 않는 내부 값 · 모양 값이라 `CHECK` 만 둔다(2026-12-04 점검).
+- 지원자 파일의 학력구분 · 병역구분 같은 값: 채용 시스템이 정한 글자를 그대로 저장한다. 우리가 값을 정하지 않는다.
 
 - 신입 면접 시각(`new_grad_applicant_schedule.time_slot`): 파일의 글자 "오전" · "오후"를 그대로 저장한다(2026-12-04 사용자 결정). `CHECK (time_slot IS NULL OR time_slot IN ('오전', '오후'))`.
 

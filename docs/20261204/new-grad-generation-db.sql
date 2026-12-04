@@ -72,7 +72,7 @@ CREATE TABLE new_grad_question_set (
   applicant_number            VARCHAR2(20 CHAR) NOT NULL,
   creator_kind                VARCHAR2(20 CHAR) NOT NULL,
   interviewer_employee_number VARCHAR2(30 CHAR),
-  persona_id                  NUMBER(19),
+  persona_id                  VARCHAR2(20 CHAR),
   pre_interview_report_id     VARCHAR2(20 CHAR),
   regeneration_scope          VARCHAR2(20 CHAR) NOT NULL,
   base_question_set_id        VARCHAR2(20 CHAR),
@@ -119,12 +119,12 @@ COMMENT ON COLUMN new_grad_question_set.interview_kind_code IS '면접 종류 �
 COMMENT ON COLUMN new_grad_question_set.applicant_number IS '접수번호. 신입 지원자 표와 (시즌, 접수번호) 글자로 잇는다(외래 키 없음, 2.3의 1번)';
 COMMENT ON COLUMN new_grad_question_set.creator_kind IS '만든 쪽. DEFAULT(기본) · INTERVIEWER(면접위원)';
 COMMENT ON COLUMN new_grad_question_set.interviewer_employee_number IS '면접위원 묶음을 만든 면접위원의 사번(사내 유저 표, 외래 키 없음). 기본 묶음은 NULL';
-COMMENT ON COLUMN new_grad_question_set.persona_id IS '만들 때 쓴 페르소나 → persona.id. NULL = 페르소나 없이. 외래 키는 페르소나 표를 다시 정할 때 건다';
+COMMENT ON COLUMN new_grad_question_set.persona_id IS '만들 때 쓴 페르소나 → persona.persona_id(persona-db.md). NULL = 페르소나 없이';
 COMMENT ON COLUMN new_grad_question_set.pre_interview_report_id IS '만들 때 쓴 사전 리포트 → new_grad_pre_interview_report.pre_interview_report_id. 리포트가 실패했으면 NULL';
 COMMENT ON COLUMN new_grad_question_set.regeneration_scope IS '만든 범위. ALL(전체. 처음 · 저녁 자동 생성도) · SELECTED(고른 질문만, ../20261201/ 3.26의 6번)';
 COMMENT ON COLUMN new_grad_question_set.base_question_set_id IS '고른 질문만 다시 만들 때 바탕 묶음 → new_grad_question_set.question_set_id. ALL 이면 NULL';
 COMMENT ON COLUMN new_grad_question_set.target_question_count IS '목표 질문 수(1~10). 만들기 시작할 때 질문 준비의 최대 질문 수를 옮겨 적는다';
-COMMENT ON COLUMN new_grad_question_set.generation_result IS '상태 · 결과. RUNNING(만드는 중) · RETRY(다시 시도 기다림) · OK(정상) · SHORT(개수 부족) · FALLBACK(대체 질문이 들어감) · FAILED(실패)';
+COMMENT ON COLUMN new_grad_question_set.generation_result IS '상태 · 결과. RUNNING(만드는 중) · RETRY(다시 시도 기다림) · OK(정상) · SHORT(개수 부족) · FALLBACK(대체 질문이 들어감) · FAILED(실패). 코드 그룹 QUESTION_RESULT(codes.md 2.7)';
 COMMENT ON COLUMN new_grad_question_set.attempt_count IS '이 한 번 만들기에 시도한 횟수. 시작할 때 1, 다시 시도할 때마다 1씩 는다(2.1). 최대는 서버 설정(임시 3번)';
 COMMENT ON COLUMN new_grad_question_set.last_attempted_at IS '마지막으로 시도를 시작한 때. 처음에는 등록일과 같다. 만드는 중이 오래 끝나지 않는 줄을 찾는 데 쓴다';
 COMMENT ON COLUMN new_grad_question_set.next_attempt_at IS '다음에 다시 시도할 때. 다시 시도 기다림(RETRY)일 때만 채운다';
@@ -144,6 +144,7 @@ COMMENT ON COLUMN new_grad_question_set.updated_at IS '수정일. 마지막으�
 ALTER TABLE new_grad_question_set ADD CONSTRAINT new_grad_question_set_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(recruitment_id);
 ALTER TABLE new_grad_question_set ADD CONSTRAINT new_grad_question_set_pre_interview_report_id_foreign_key FOREIGN KEY (pre_interview_report_id) REFERENCES new_grad_pre_interview_report(pre_interview_report_id);
 ALTER TABLE new_grad_question_set ADD CONSTRAINT new_grad_question_set_base_question_set_id_foreign_key FOREIGN KEY (base_question_set_id) REFERENCES new_grad_question_set(question_set_id);
+ALTER TABLE new_grad_question_set ADD CONSTRAINT new_grad_question_set_persona_id_foreign_key FOREIGN KEY (persona_id) REFERENCES persona(persona_id);
 CREATE UNIQUE INDEX new_grad_question_set_current_unique ON new_grad_question_set (CASE WHEN is_current = 'Y' AND is_deleted = 'N' THEN recruitment_id END, CASE WHEN is_current = 'Y' AND is_deleted = 'N' THEN interview_kind_code END, CASE WHEN is_current = 'Y' AND is_deleted = 'N' THEN applicant_number END, CASE WHEN is_current = 'Y' AND is_deleted = 'N' THEN NVL(interviewer_employee_number, '-') END);
 CREATE INDEX new_grad_question_set_recruitment_id_interview_kind_code_applicant_number_index ON new_grad_question_set (recruitment_id, interview_kind_code, applicant_number);
 CREATE INDEX new_grad_question_set_generation_result_next_attempt_at_index ON new_grad_question_set (generation_result, next_attempt_at);
@@ -231,7 +232,7 @@ COMMENT ON COLUMN new_grad_question_type_judgment.question_set_id IS '어느 질
 COMMENT ON COLUMN new_grad_question_type_judgment.priority_order IS '판단한 때의 질문 유형 우선순위';
 COMMENT ON COLUMN new_grad_question_type_judgment.question_type_id IS '어느 질문 유형인가 → question_type.id(외래 키는 질문 유형 표를 다시 정할 때 건다). 질문 유형을 지우면 NULL';
 COMMENT ON COLUMN new_grad_question_type_judgment.question_type_name IS '판단한 때의 질문 유형 이름';
-COMMENT ON COLUMN new_grad_question_type_judgment.target_kind IS '판단한 때의 질문 대상. RULE(조건) · ALL(모든 지원자)';
+COMMENT ON COLUMN new_grad_question_type_judgment.target_kind IS '판단한 때의 질문 대상. RULE(조건에 해당하는 지원자) · ALL(모든 지원자). 코드 그룹 QUESTION_TARGET(codes.md 2.11)';
 COMMENT ON COLUMN new_grad_question_type_judgment.target_rule IS '판단한 때의 대상 조건 글. ALL 이면 NULL';
 COMMENT ON COLUMN new_grad_question_type_judgment.judgment_result IS '판단 결과. HIT(해당) · MISS(해당 없음) · UNKNOWN(판단 불가) · VALUE_MISMATCH(값 불일치)';
 COMMENT ON COLUMN new_grad_question_type_judgment.judgment_reason IS '근거. 판단에 쓴 지원자 정보의 실제 값(예: 환산학점 4.48 · 졸업여부 졸업예정). 값 불일치면 두 값을 함께. ALL 이면 NULL';
