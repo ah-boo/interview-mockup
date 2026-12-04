@@ -72,7 +72,7 @@ COMMENT ON TABLE new_grad_applicant IS '신입 지원자';
 COMMENT ON COLUMN new_grad_applicant.recruitment_id IS '채용 시즌 → new_grad_recruitment.recruitment_id(3.1)';
 COMMENT ON COLUMN new_grad_applicant.applicant_number IS '접수번호';
 COMMENT ON COLUMN new_grad_applicant.name IS '이름';
-COMMENT ON COLUMN new_grad_applicant.applicant_type IS '유형 코드 OPEN(공채) · INTERN(인턴) · SCHOLARSHIP(장학생). 기본사항의 값으로 서버가 정한다(규칙 4)';
+COMMENT ON COLUMN new_grad_applicant.applicant_type IS '유형 코드 OPEN(공채) · INTERN(인턴) · SCHOLARSHIP(장학생). 코드 그룹 NEW_GRAD_APPLICANT_TYPE(codes.md 2.3). 기본사항의 값으로 서버가 정한다(규칙 4)';
 COMMENT ON COLUMN new_grad_applicant.company_name IS '지원회사명';
 COMMENT ON COLUMN new_grad_applicant.recruitment_year IS '채용년도';
 COMMENT ON COLUMN new_grad_applicant.recruitment_category IS '채용구분';
@@ -109,6 +109,20 @@ CREATE TABLE new_grad_applicant_basic (
   job_posting_number                   VARCHAR2(50 CHAR),
   final_education                      VARCHAR2(50 CHAR),
   apply_education                      VARCHAR2(50 CHAR),
+  admission_year_month                 VARCHAR2(6 CHAR),
+  graduation_year_month                VARCHAR2(6 CHAR),
+  graduation_status                    VARCHAR2(20 CHAR),
+  school_name                          VARCHAR2(100 CHAR),
+  major_name                           VARCHAR2(100 CHAR),
+  college_name                         VARCHAR2(100 CHAR),
+  school_region                        VARCHAR2(50 CHAR),
+  grade_point_maximum                  NUMBER(3,2),
+  grade_point_earned                   NUMBER(3,2),
+  grade_point_converted                NUMBER(5,2),
+  academic_note                        CLOB,
+  graduate_detail_major                VARCHAR2(100 CHAR),
+  graduate_thesis_title                VARCHAR2(300 CHAR),
+  advisor                              VARCHAR2(50 CHAR),
   major_credit                         NUMBER(5,1),
   major_grade_point_average            NUMBER(5,2),
   major_grade_point_maximum            NUMBER(5,2),
@@ -122,6 +136,14 @@ CREATE TABLE new_grad_applicant_basic (
   total_grade_point_maximum            NUMBER(5,2),
   total_grade_point_converted          NUMBER(5,2),
   main_activities                      CLOB,
+  military_service_status              VARCHAR2(20 CHAR),
+  military_exemption_type              VARCHAR2(20 CHAR),
+  military_exemption_reason            VARCHAR2(200 CHAR),
+  military_branch                      VARCHAR2(20 CHAR),
+  military_discharge_type              VARCHAR2(20 CHAR),
+  military_discharge_rank              VARCHAR2(20 CHAR),
+  military_enlisted_at                 TIMESTAMP,
+  military_discharged_at               TIMESTAMP,
   required_language                    VARCHAR2(100 CHAR),
   required_language_test_at            TIMESTAMP,
   required_language_grade              VARCHAR2(30 CHAR),
@@ -156,6 +178,20 @@ COMMENT ON COLUMN new_grad_applicant_basic.test_type IS '검사유형';
 COMMENT ON COLUMN new_grad_applicant_basic.job_posting_number IS '지원공고번호';
 COMMENT ON COLUMN new_grad_applicant_basic.final_education IS '최종학력';
 COMMENT ON COLUMN new_grad_applicant_basic.apply_education IS '지원학력';
+COMMENT ON COLUMN new_grad_applicant_basic.admission_year_month IS '입학년월 ''YYYYMM''';
+COMMENT ON COLUMN new_grad_applicant_basic.graduation_year_month IS '졸업년월 ''YYYYMM''';
+COMMENT ON COLUMN new_grad_applicant_basic.graduation_status IS '졸업여부';
+COMMENT ON COLUMN new_grad_applicant_basic.school_name IS '학교명';
+COMMENT ON COLUMN new_grad_applicant_basic.major_name IS '전공명';
+COMMENT ON COLUMN new_grad_applicant_basic.college_name IS '단과대학';
+COMMENT ON COLUMN new_grad_applicant_basic.school_region IS '학교지역';
+COMMENT ON COLUMN new_grad_applicant_basic.grade_point_maximum IS '만점학점';
+COMMENT ON COLUMN new_grad_applicant_basic.grade_point_earned IS '취득학점';
+COMMENT ON COLUMN new_grad_applicant_basic.grade_point_converted IS '환산학점';
+COMMENT ON COLUMN new_grad_applicant_basic.academic_note IS '학업과정중특기사항';
+COMMENT ON COLUMN new_grad_applicant_basic.graduate_detail_major IS '석사이상세부전공';
+COMMENT ON COLUMN new_grad_applicant_basic.graduate_thesis_title IS '석사이상논문명';
+COMMENT ON COLUMN new_grad_applicant_basic.advisor IS '지도교수';
 COMMENT ON COLUMN new_grad_applicant_basic.major_credit IS '전공이수학점';
 COMMENT ON COLUMN new_grad_applicant_basic.major_grade_point_average IS '전공평균평점';
 COMMENT ON COLUMN new_grad_applicant_basic.major_grade_point_maximum IS '전공만점';
@@ -169,6 +205,14 @@ COMMENT ON COLUMN new_grad_applicant_basic.total_grade_point_average IS '전체�
 COMMENT ON COLUMN new_grad_applicant_basic.total_grade_point_maximum IS '전체만점';
 COMMENT ON COLUMN new_grad_applicant_basic.total_grade_point_converted IS '전체환산학점';
 COMMENT ON COLUMN new_grad_applicant_basic.main_activities IS '주요활동사항';
+COMMENT ON COLUMN new_grad_applicant_basic.military_service_status IS '병역사항(군필 · 미필 · 면제 · 비대상)';
+COMMENT ON COLUMN new_grad_applicant_basic.military_exemption_type IS '비대상면제구분';
+COMMENT ON COLUMN new_grad_applicant_basic.military_exemption_reason IS '면제세부사유';
+COMMENT ON COLUMN new_grad_applicant_basic.military_branch IS '군별';
+COMMENT ON COLUMN new_grad_applicant_basic.military_discharge_type IS '전역구분';
+COMMENT ON COLUMN new_grad_applicant_basic.military_discharge_rank IS '전역계급';
+COMMENT ON COLUMN new_grad_applicant_basic.military_enlisted_at IS '입대일';
+COMMENT ON COLUMN new_grad_applicant_basic.military_discharged_at IS '전역일';
 COMMENT ON COLUMN new_grad_applicant_basic.required_language IS '필수어학';
 COMMENT ON COLUMN new_grad_applicant_basic.required_language_test_at IS '필수어학 응시일자';
 COMMENT ON COLUMN new_grad_applicant_basic.required_language_grade IS '필수어학 등급';
@@ -187,8 +231,8 @@ CREATE TABLE new_grad_applicant_education (
   applicant_number      VARCHAR2(20 CHAR) NOT NULL,
   sequence_number       NUMBER(10) NOT NULL,
   education_level       VARCHAR2(30 CHAR),
-  admission_year_month  VARCHAR2(7 CHAR),
-  graduation_year_month VARCHAR2(7 CHAR),
+  admission_year_month  VARCHAR2(6 CHAR),
+  graduation_year_month VARCHAR2(6 CHAR),
   graduation_status     VARCHAR2(20 CHAR),
   school_code           VARCHAR2(20 CHAR),
   school_name           VARCHAR2(100 CHAR),
@@ -196,6 +240,8 @@ CREATE TABLE new_grad_applicant_education (
   major_field           VARCHAR2(50 CHAR),
   major_name            VARCHAR2(100 CHAR),
   college_name          VARCHAR2(100 CHAR),
+  school_region_code    VARCHAR2(20 CHAR),
+  school_region         VARCHAR2(50 CHAR),
   grade_point_maximum   NUMBER(3,2),
   grade_point_earned    NUMBER(3,2),
   grade_point_converted NUMBER(5,2),
@@ -217,8 +263,8 @@ COMMENT ON COLUMN new_grad_applicant_education.recruitment_id IS '채용 시즌 
 COMMENT ON COLUMN new_grad_applicant_education.applicant_number IS '접수번호';
 COMMENT ON COLUMN new_grad_applicant_education.sequence_number IS '순번(파일의 "순서")';
 COMMENT ON COLUMN new_grad_applicant_education.education_level IS '학력';
-COMMENT ON COLUMN new_grad_applicant_education.admission_year_month IS '입학년월 ''YYYY-MM''';
-COMMENT ON COLUMN new_grad_applicant_education.graduation_year_month IS '졸업년월 ''YYYY-MM''';
+COMMENT ON COLUMN new_grad_applicant_education.admission_year_month IS '입학년월 ''YYYYMM''';
+COMMENT ON COLUMN new_grad_applicant_education.graduation_year_month IS '졸업년월 ''YYYYMM''';
 COMMENT ON COLUMN new_grad_applicant_education.graduation_status IS '졸업여부';
 COMMENT ON COLUMN new_grad_applicant_education.school_code IS '학교코드';
 COMMENT ON COLUMN new_grad_applicant_education.school_name IS '학교명';
@@ -226,6 +272,8 @@ COMMENT ON COLUMN new_grad_applicant_education.is_apply_education IS '지원학�
 COMMENT ON COLUMN new_grad_applicant_education.major_field IS '전공계열';
 COMMENT ON COLUMN new_grad_applicant_education.major_name IS '전공명';
 COMMENT ON COLUMN new_grad_applicant_education.college_name IS '단과대학';
+COMMENT ON COLUMN new_grad_applicant_education.school_region_code IS '학교지역코드';
+COMMENT ON COLUMN new_grad_applicant_education.school_region IS '학교지역';
 COMMENT ON COLUMN new_grad_applicant_education.grade_point_maximum IS '만점학점';
 COMMENT ON COLUMN new_grad_applicant_education.grade_point_earned IS '취득학점';
 COMMENT ON COLUMN new_grad_applicant_education.grade_point_converted IS '환산학점';
@@ -332,7 +380,7 @@ CREATE TABLE new_grad_applicant_award (
   applicant_number   VARCHAR2(20 CHAR) NOT NULL,
   sequence_number    NUMBER(10) NOT NULL,
   award_type         VARCHAR2(20 CHAR),
-  award_year_month   VARCHAR2(7 CHAR),
+  award_year_month   VARCHAR2(6 CHAR),
   award_name         VARCHAR2(200 CHAR),
   award_organization VARCHAR2(100 CHAR),
   award_detail       CLOB,
@@ -350,7 +398,7 @@ COMMENT ON COLUMN new_grad_applicant_award.recruitment_id IS '채용 시즌 → 
 COMMENT ON COLUMN new_grad_applicant_award.applicant_number IS '접수번호';
 COMMENT ON COLUMN new_grad_applicant_award.sequence_number IS '순번(파일의 "입력순서")';
 COMMENT ON COLUMN new_grad_applicant_award.award_type IS '구분';
-COMMENT ON COLUMN new_grad_applicant_award.award_year_month IS '수상년월 ''YYYY-MM''';
+COMMENT ON COLUMN new_grad_applicant_award.award_year_month IS '수상년월 ''YYYYMM''';
 COMMENT ON COLUMN new_grad_applicant_award.award_name IS '수상명';
 COMMENT ON COLUMN new_grad_applicant_award.award_organization IS '수상단체';
 COMMENT ON COLUMN new_grad_applicant_award.award_detail IS '수상상세설명';
@@ -370,8 +418,8 @@ CREATE TABLE new_grad_applicant_activity (
   category_code    VARCHAR2(20 CHAR),
   category         VARCHAR2(20 CHAR),
   activity_type    VARCHAR2(30 CHAR),
-  start_year_month VARCHAR2(7 CHAR),
-  end_year_month   VARCHAR2(7 CHAR),
+  start_year_month VARCHAR2(6 CHAR),
+  end_year_month   VARCHAR2(6 CHAR),
   activity_name    VARCHAR2(200 CHAR),
   activity_detail  CLOB,
   is_deleted       VARCHAR2(1 CHAR) DEFAULT 'N' NOT NULL,
@@ -389,8 +437,8 @@ COMMENT ON COLUMN new_grad_applicant_activity.sequence_number IS '순번(파일�
 COMMENT ON COLUMN new_grad_applicant_activity.category_code IS 'GBNCD(구분의 코드로 본다. 확인 필요)';
 COMMENT ON COLUMN new_grad_applicant_activity.category IS '구분';
 COMMENT ON COLUMN new_grad_applicant_activity.activity_type IS '활동구분';
-COMMENT ON COLUMN new_grad_applicant_activity.start_year_month IS '시작년월 ''YYYY-MM''';
-COMMENT ON COLUMN new_grad_applicant_activity.end_year_month IS '종료년월 ''YYYY-MM''';
+COMMENT ON COLUMN new_grad_applicant_activity.start_year_month IS '시작년월 ''YYYYMM''';
+COMMENT ON COLUMN new_grad_applicant_activity.end_year_month IS '종료년월 ''YYYYMM''';
 COMMENT ON COLUMN new_grad_applicant_activity.activity_name IS '활동명';
 COMMENT ON COLUMN new_grad_applicant_activity.activity_detail IS '활동상세설명';
 COMMENT ON COLUMN new_grad_applicant_activity.is_deleted IS '삭제 유무. N = 쓰는 줄, Y = 지운 줄. 넣을 때 N(기본값)';
@@ -407,8 +455,8 @@ CREATE TABLE new_grad_applicant_career (
   sequence_number  NUMBER(10) NOT NULL,
   company_name     VARCHAR2(100 CHAR),
   is_employed      VARCHAR2(1 CHAR),
-  join_year_month  VARCHAR2(7 CHAR),
-  leave_year_month VARCHAR2(7 CHAR),
+  join_year_month  VARCHAR2(6 CHAR),
+  leave_year_month VARCHAR2(6 CHAR),
   department       VARCHAR2(100 CHAR),
   position         VARCHAR2(50 CHAR),
   job_duty         VARCHAR2(100 CHAR),
@@ -431,8 +479,8 @@ COMMENT ON COLUMN new_grad_applicant_career.applicant_number IS '접수번호';
 COMMENT ON COLUMN new_grad_applicant_career.sequence_number IS '순번(파일의 "경력입력순서")';
 COMMENT ON COLUMN new_grad_applicant_career.company_name IS '근무처';
 COMMENT ON COLUMN new_grad_applicant_career.is_employed IS '재직여부 Y · N';
-COMMENT ON COLUMN new_grad_applicant_career.join_year_month IS '입사년월 ''YYYY-MM''';
-COMMENT ON COLUMN new_grad_applicant_career.leave_year_month IS '퇴직년월 ''YYYY-MM''. 재직 중이면 NULL';
+COMMENT ON COLUMN new_grad_applicant_career.join_year_month IS '입사년월 ''YYYYMM''';
+COMMENT ON COLUMN new_grad_applicant_career.leave_year_month IS '퇴직년월 ''YYYYMM''. 재직 중이면 NULL';
 COMMENT ON COLUMN new_grad_applicant_career.department IS '부서명';
 COMMENT ON COLUMN new_grad_applicant_career.position IS '직위';
 COMMENT ON COLUMN new_grad_applicant_career.job_duty IS '직무';

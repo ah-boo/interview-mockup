@@ -66,7 +66,7 @@ erDiagram
     new_grad_applicant_basic {
         VARCHAR2 recruitment_id PK, FK
         VARCHAR2 applicant_number PK
-        VARCHAR2 etc "기본사항 나머지 36칸(3.3)"
+        VARCHAR2 etc "기본사항 나머지 58칸(3.3)"
     }
     new_grad_applicant_education {
         VARCHAR2 recruitment_id PK, FK
@@ -128,17 +128,18 @@ erDiagram
 2. **신입 지원자 표에 두는 것(결정 · 권장)**: 사용자가 말한 "지원구분, 이름, 전체 공통항목". 여러 파일에 반복되는 채용 구분 넷(지원회사명 · 채용년도 · 채용구분 · 채용차수), 이름, 지원부문 · 그룹직군 · 지원직군과 유형이다. 값은 기본사항 파일에서 읽는다. 다른 파일에 같은 항목이 있어도 읽지 않는다 **(권장)**. 파일마다 값이 다를 때 어느 것을 믿을지 정하지 않아도 되게 하려는 것이다.
 3. **저장하지 않는 것(권장)**:
    - 주민번호 · 생년월일: 접수번호로 잇는다. 읽지도 저장하지도 않는다.
-   - 블라인드: 국적, 병역 8개, 학교지역 · 학교지역코드(`../20261201/` 3.4의 4번과 같다).
+   - 블라인드: 국적(`../20261201/` 3.4의 4번과 같다).
+   - **병역 8개(병역사항 ~ 전역일)는 기본사항 표에 저장한다(결정, 2026-12-04 사용자 "기본 정보의 병역사항은 넣어주자")**. 전에는 블라인드라 뺐다. **일단 저장만 한다(결정, 2026-12-04)**: 사전 리포트 · 질문 만들기 · 면접위원 화면에 보내지 않고, 쓸지는 필요할 때 정한다(4절 9번).
+   - **기본사항의 지원학력 학교 정보 14개(입학년월 ~ 지도교수)도 저장한다(결정, 2026-12-04 사용자 "일단은 저장해두고 필요시 사용여부를 정하자")**. 전에는 학력사항과 겹친다고 뺐다. 범위 안의 학교지역도 저장한다. **학력사항의 학교지역 · 학교지역코드도 저장한다(결정, 2026-12-04 사용자 "일단 저장하자")**. 이 14개도 쓸지는 필요할 때 정한다.
    - 개인 연락 · 민감 정보: 주소 · 연락처 · 이메일, 보훈 · 장애 · 저소득층.
    - 면접 · 질문에 쓰지 않는 것: 정보제공동의회사, 적성검사 응시 정보(응시지역 · 응시언어 · 영어사유 · 도움여부 · 요청사항).
-   - 겹치는 것: 기본사항의 학교 · 학점 요약(학력사항의 지원학력 줄과 같다고 본다). 단 **전공 · 교양 · 전체 학점 12개는 학력사항에 없으므로 기본사항 표에 둔다**.
    - 표마다 무엇을 뺐는지는 3절에 적었다.
-4. **유형(결정 · 권장)**: 기본사항의 값으로 서버가 유형(공채 · 인턴 · 장학생)을 정해 신입 지원자 표 `applicant_type` 에 넣는다 **(결정)**. 어느 항목의 어떤 값이 어느 유형인지는 아직 모른다(채용구분인지도 확실하지 않다). 판정 규칙은 코드 관리의 코드 그룹 하나에 둔다 **(권장)**:
+4. **유형(결정 · 권장)**: 기본사항의 값으로 서버가 유형(공채 · 인턴 · 장학생)을 정해 신입 지원자 표 `applicant_type` 에 넣는다 **(결정)**. 어느 항목의 어떤 값이 어느 유형인지는 아직 모른다(채용구분인지도 확실하지 않다). 유형 코드 자체도 코드로 관리한다(코드 그룹 `NEW_GRAD_APPLICANT_TYPE`, `codes.md` 2.3, 결정 2026-12-04). 판정 규칙은 코드 관리의 코드 그룹 하나에 둔다 **(권장)**:
    - 그룹 코드 `NEW_GRAD_APPLICANT_TYPE_RULE`, 이름 "신입 유형 판정" **(임시)**.
    - 코드 하나 = 규칙 하나. 추가 내용 1 = 기본사항 항목 이름(예 "채용구분"), 추가 내용 2 = 그 값, 추가 내용 3 = 유형 코드(`OPEN` · `INTERN` · `SCHOLARSHIP`). 순서가 앞인 규칙부터 맞춰 보고 처음 맞는 것을 쓴다.
    - 어느 규칙에도 맞지 않는 줄이 있으면 파일 전체를 거절한다(400 `APPLICANT_TYPE_INVALID`). 규칙이 하나도 없으면 기본사항을 올릴 수 없다(400 `APPLICANT_TYPE_RULE_EMPTY` **(임시)**).
 5. **외래 키**: 모든 표 → 채용 시즌. 2 ~ 9번 표에서 1번 표로는 외래 키를 걸지 않는다 **(권장)**. 기본사항에 없는 접수번호의 줄도 받아 두고 화면에 "기본사항에 없는 접수번호 N명"으로 알리기 위해서다(`../20261201/` 3.4의 5번과 같다).
-6. **형식**: 날짜 → `TIMESTAMP`, 긴 글 → `CLOB`, 년월 → `VARCHAR2(7 CHAR)`('YYYY-MM'), 여부 → `VARCHAR2(1 CHAR)` `Y` · `N`. `../20261201/` 에 있던 칸은 그 형식 그대로다. **새로 생긴 칸의 길이 · 자리는 임시다**(값을 받아 보고 맞춘다).
+6. **형식**: 날짜 → `TIMESTAMP`, 긴 글 → `CLOB`, 년월 → `VARCHAR2(6 CHAR)`('YYYYMM', 예 `202603`. 2026-12-04 사용자 지시로 'YYYY-MM' 에서 바꿨다), 여부 → `VARCHAR2(1 CHAR)` `Y` · `N`. `../20261201/` 에 있던 칸은 그 형식 그대로다. **새로 생긴 칸의 길이 · 자리는 임시다**(값을 받아 보고 맞춘다).
 7. **칸 이름**: 영어 단어를 줄이지 않는다(`../20261201/db-rules.md` 0절). 원본 항목 이름은 3절 표의 "원본 항목" 열에 적는다. 2026-12-02의 "원본 항목 이름을 적지 않는다"(`../20261201/db-rules.md` 0절 13번)는 항목 목록을 받았으므로 이 구상에서는 쓰지 않는다 **(권장)**.
 8. **모든 표의 끝 다섯 칸(결정, 2026-12-04 사용자 지시)**: 삭제 유무(`is_deleted`), 등록아이디(`created_by`), 등록일(`created_at`), 수정아이디(`updated_by`), 수정일(`updated_at`). 사용자가 말한 순서대로 둔다. **다섯 칸 모두 비워 두지 않는다(NOT NULL)**.
    - 처음 넣을 때 수정아이디 · 수정일은 등록아이디 · 등록일과 같은 값을 넣는다(결정).
@@ -210,7 +211,7 @@ erDiagram
 | `recruitment_id` | VARCHAR2(20 CHAR) | N | 채용 시즌 → `new_grad_recruitment.recruitment_id`(3.1) | - |
 | `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | 접수번호 |
 | `name` | VARCHAR2(50 CHAR) | N | 이름 | 이름 |
-| `applicant_type` | VARCHAR2(20 CHAR) | N | 유형 코드 `OPEN`(공채) · `INTERN`(인턴) · `SCHOLARSHIP`(장학생). 기본사항의 값으로 서버가 정한다(규칙 4) | (판정) |
+| `applicant_type` | VARCHAR2(20 CHAR) | N | 유형 코드 `OPEN`(공채) · `INTERN`(인턴) · `SCHOLARSHIP`(장학생). 코드 그룹 `NEW_GRAD_APPLICANT_TYPE`(codes.md 2.3). 기본사항의 값으로 서버가 정한다(규칙 4) | (판정) |
 | `company_name` | VARCHAR2(100 CHAR) | Y | 지원회사명 | 지원회사명 |
 | `recruitment_year` | NUMBER(4) | Y | 채용년도 | 채용년도 |
 | `recruitment_category` | VARCHAR2(50 CHAR) | Y | 채용구분 | 채용구분 |
@@ -253,6 +254,20 @@ erDiagram
 | `job_posting_number` | VARCHAR2(50 CHAR) | Y | 지원공고번호 | 지원공고번호 |
 | `final_education` | VARCHAR2(50 CHAR) | Y | 최종학력 | 최종학력 |
 | `apply_education` | VARCHAR2(50 CHAR) | Y | 지원학력 | 지원학력 |
+| `admission_year_month` | VARCHAR2(6 CHAR) | Y | 입학년월 'YYYYMM' | 입학년월 |
+| `graduation_year_month` | VARCHAR2(6 CHAR) | Y | 졸업년월 'YYYYMM' | 졸업년월 |
+| `graduation_status` | VARCHAR2(20 CHAR) | Y | 졸업여부 | 졸업여부 |
+| `school_name` | VARCHAR2(100 CHAR) | Y | 학교명 | 학교명 |
+| `major_name` | VARCHAR2(100 CHAR) | Y | 전공명 | 전공명 |
+| `college_name` | VARCHAR2(100 CHAR) | Y | 단과대학 | 단과대학 |
+| `school_region` | VARCHAR2(50 CHAR) | Y | 학교지역 | 학교지역 |
+| `grade_point_maximum` | NUMBER(3,2) | Y | 만점학점 | 만점학점 |
+| `grade_point_earned` | NUMBER(3,2) | Y | 취득학점 | 취득학점 |
+| `grade_point_converted` | NUMBER(5,2) | Y | 환산학점 | 환산학점 |
+| `academic_note` | CLOB | Y | 학업과정중특기사항 | 학업과정중특기사항 |
+| `graduate_detail_major` | VARCHAR2(100 CHAR) | Y | 석사이상세부전공 | 석사이상세부전공 |
+| `graduate_thesis_title` | VARCHAR2(300 CHAR) | Y | 석사이상논문명 | 석사이상논문명 |
+| `advisor` | VARCHAR2(50 CHAR) | Y | 지도교수 | 지도교수 |
 | `major_credit` | NUMBER(5,1) | Y | 전공이수학점 | 전공이수학점 |
 | `major_grade_point_average` | NUMBER(5,2) | Y | 전공평균평점 | 전공평균평점 |
 | `major_grade_point_maximum` | NUMBER(5,2) | Y | 전공만점 | 전공만점 |
@@ -266,6 +281,14 @@ erDiagram
 | `total_grade_point_maximum` | NUMBER(5,2) | Y | 전체만점 | 전체만점 |
 | `total_grade_point_converted` | NUMBER(5,2) | Y | 전체환산학점 | 전체환산학점 |
 | `main_activities` | CLOB | Y | 주요활동사항 | 주요활동사항 |
+| `military_service_status` | VARCHAR2(20 CHAR) | Y | 병역사항(군필 · 미필 · 면제 · 비대상) | 병역사항 |
+| `military_exemption_type` | VARCHAR2(20 CHAR) | Y | 비대상면제구분 | 비대상면제구분 |
+| `military_exemption_reason` | VARCHAR2(200 CHAR) | Y | 면제세부사유 | 면제세부사유 |
+| `military_branch` | VARCHAR2(20 CHAR) | Y | 군별 | 군별 |
+| `military_discharge_type` | VARCHAR2(20 CHAR) | Y | 전역구분 | 전역구분 |
+| `military_discharge_rank` | VARCHAR2(20 CHAR) | Y | 전역계급 | 전역계급 |
+| `military_enlisted_at` | TIMESTAMP | Y | 입대일 | 입대일 |
+| `military_discharged_at` | TIMESTAMP | Y | 전역일 | 전역일 |
 | `required_language` | VARCHAR2(100 CHAR) | Y | 필수어학 | 필수어학 |
 | `required_language_test_at` | TIMESTAMP | Y | 필수어학 응시일자 | 응시일자 |
 | `required_language_grade` | VARCHAR2(30 CHAR) | Y | 필수어학 등급 | 등급 |
@@ -289,10 +312,7 @@ erDiagram
   - 보훈구분 · 보훈번호 · 장애구분 · 장애등급: 저장하지 않는다(개인 연락 · 민감 정보)
   - 적성검사응시지역 · 응시언어 · 영어사유 · 도움여부 · 요청사항: 저장하지 않는다(면접 · 질문에 쓰지 않는다)
   - 저소득층여부 · 저소득층구분: 저장하지 않는다(개인 연락 · 민감 정보)
-  - 입학년월 · 졸업년월 · 졸업여부 · 학교명 · 전공명 · 단과대학 · 만점학점 · 취득학점 · 환산학점 · 학업과정중특기사항 · 석사이상세부전공 · 석사이상논문명 · 지도교수: 저장하지 않는다(학력사항의 지원학력 줄과 같은 값으로 본다. 다르면 다시 정한다)
-  - 학교지역: 저장하지 않는다(블라인드)
   - 우편번호 · 주소 · 주소상세 · 연락처 · 휴대폰 · 이메일1 · 이메일2: 저장하지 않는다(개인 연락 · 민감 정보)
-  - 병역사항 · 비대상면제구분 · 면제세부사유 · 군별 · 전역구분 · 전역계급 · 입대일 · 전역일: 저장하지 않는다(블라인드)
 
 ### 3.4 `new_grad_applicant_education` — 학력사항
 
@@ -304,8 +324,8 @@ erDiagram
 | `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | 접수번호 |
 | `sequence_number` | NUMBER(10) | N | 순번(파일의 "순서") | 순서 |
 | `education_level` | VARCHAR2(30 CHAR) | Y | 학력 | 학력 |
-| `admission_year_month` | VARCHAR2(7 CHAR) | Y | 입학년월 'YYYY-MM' | 입학년월 |
-| `graduation_year_month` | VARCHAR2(7 CHAR) | Y | 졸업년월 'YYYY-MM' | 졸업년월 |
+| `admission_year_month` | VARCHAR2(6 CHAR) | Y | 입학년월 'YYYYMM' | 입학년월 |
+| `graduation_year_month` | VARCHAR2(6 CHAR) | Y | 졸업년월 'YYYYMM' | 졸업년월 |
 | `graduation_status` | VARCHAR2(20 CHAR) | Y | 졸업여부 | 졸업여부 |
 | `school_code` | VARCHAR2(20 CHAR) | Y | 학교코드 | 학교코드 |
 | `school_name` | VARCHAR2(100 CHAR) | Y | 학교명 | 학교명 |
@@ -313,6 +333,8 @@ erDiagram
 | `major_field` | VARCHAR2(50 CHAR) | Y | 전공계열 | 전공계열 |
 | `major_name` | VARCHAR2(100 CHAR) | Y | 전공명 | 전공명 |
 | `college_name` | VARCHAR2(100 CHAR) | Y | 단과대학 | 단과대학 |
+| `school_region_code` | VARCHAR2(20 CHAR) | Y | 학교지역코드 | 학교지역코드 |
+| `school_region` | VARCHAR2(50 CHAR) | Y | 학교지역 | 학교지역 |
 | `grade_point_maximum` | NUMBER(3,2) | Y | 만점학점 | 만점학점 |
 | `grade_point_earned` | NUMBER(3,2) | Y | 취득학점 | 취득학점 |
 | `grade_point_converted` | NUMBER(5,2) | Y | 환산학점 | 환산학점 |
@@ -333,7 +355,6 @@ erDiagram
   - 접수번호: 키 칸
   - 주민번호: 저장하지 않는다(주민번호 · 생년월일. 접수번호로 잇는다)
   - 이름: 신입 지원자 표에 한 번만 둔다
-  - 학교지역코드 · 학교지역: 저장하지 않는다(블라인드)
 
 ### 3.5 `new_grad_applicant_course` — 입력과목
 
@@ -410,7 +431,7 @@ erDiagram
 | `applicant_number` | VARCHAR2(20 CHAR) | N | 접수번호 | 접수번호 |
 | `sequence_number` | NUMBER(10) | N | 순번(파일의 "입력순서") | 입력순서 |
 | `award_type` | VARCHAR2(20 CHAR) | Y | 구분 | 구분 |
-| `award_year_month` | VARCHAR2(7 CHAR) | Y | 수상년월 'YYYY-MM' | 수상년월 |
+| `award_year_month` | VARCHAR2(6 CHAR) | Y | 수상년월 'YYYYMM' | 수상년월 |
 | `award_name` | VARCHAR2(200 CHAR) | Y | 수상명 | 수상명 |
 | `award_organization` | VARCHAR2(100 CHAR) | Y | 수상단체 | 수상단체 |
 | `award_detail` | CLOB | Y | 수상상세설명 | 수상상세설명 |
@@ -441,8 +462,8 @@ erDiagram
 | `category_code` | VARCHAR2(20 CHAR) | Y | GBNCD(구분의 코드로 본다. 확인 필요) | GBNCD |
 | `category` | VARCHAR2(20 CHAR) | Y | 구분 | 구분 |
 | `activity_type` | VARCHAR2(30 CHAR) | Y | 활동구분 | 활동구분 |
-| `start_year_month` | VARCHAR2(7 CHAR) | Y | 시작년월 'YYYY-MM' | 시작년월 |
-| `end_year_month` | VARCHAR2(7 CHAR) | Y | 종료년월 'YYYY-MM' | 종료년월 |
+| `start_year_month` | VARCHAR2(6 CHAR) | Y | 시작년월 'YYYYMM' | 시작년월 |
+| `end_year_month` | VARCHAR2(6 CHAR) | Y | 종료년월 'YYYYMM' | 종료년월 |
 | `activity_name` | VARCHAR2(200 CHAR) | Y | 활동명 | 활동명 |
 | `activity_detail` | CLOB | Y | 활동상세설명 | 활동상세설명 |
 | `is_deleted` | VARCHAR2(1 CHAR) | N | 삭제 유무. `N` = 쓰는 줄, `Y` = 지운 줄. 넣을 때 `N`(기본값) | - |
@@ -470,8 +491,8 @@ erDiagram
 | `sequence_number` | NUMBER(10) | N | 순번(파일의 "경력입력순서") | 경력입력순서 |
 | `company_name` | VARCHAR2(100 CHAR) | Y | 근무처 | 근무처 |
 | `is_employed` | VARCHAR2(1 CHAR) | Y | 재직여부 `Y` · `N` | 재직여부 |
-| `join_year_month` | VARCHAR2(7 CHAR) | Y | 입사년월 'YYYY-MM' | 입사년월 |
-| `leave_year_month` | VARCHAR2(7 CHAR) | Y | 퇴직년월 'YYYY-MM'. 재직 중이면 NULL | 퇴직년월 |
+| `join_year_month` | VARCHAR2(6 CHAR) | Y | 입사년월 'YYYYMM' | 입사년월 |
+| `leave_year_month` | VARCHAR2(6 CHAR) | Y | 퇴직년월 'YYYYMM'. 재직 중이면 NULL | 퇴직년월 |
 | `department` | VARCHAR2(100 CHAR) | Y | 부서명 | 부서명 |
 | `position` | VARCHAR2(50 CHAR) | Y | 직위 | 직위 |
 | `job_duty` | VARCHAR2(100 CHAR) | Y | 직무 | 직무 |
@@ -535,13 +556,15 @@ erDiagram
 6. 채용 구분 넷(지원회사명 · 채용년도 · 채용구분 · 채용차수)으로 올린 파일이 고른 채용 시즌의 것인지 검사할지. 지금은 저장만 한다.
 7. 공통 지원자 표의 유형과의 관계(2.2).
 8. 새로 생긴 칸의 길이 · 자리(2절 6번).
+9. 저장만 한 항목(병역 8개, 기본사항의 학교 정보 14개, 학력사항 · 기본사항의 학교지역)을 쓸지. 쓰게 되면 블라인드 원칙(`../20261201/` 3.4의 4번)과 함께 본다.
+10. ~~학력사항의 학교지역 · 학교지역코드도 저장할지~~ **정함**(2026-12-04 저장한다).
 
 ## 5. `../20261201/` 설계와 다른 점
 
 - 기본사항 한 표(3.5)를 신입 지원자 · 기본사항 두 표로 나눴다.
 - 유형을 파일의 "유형" 값이 아니라 기본사항의 값으로 판정해 넣는다. 다른 일곱 파일의 유형 값은 쓰지 않는다(`../20261201/db-rules.md` 13절 35번이 바뀐다).
 - 기본사항을 먼저 올려야 다른 파일을 받는다(전에는 순서와 상관없이 받았다).
-- 새로 저장하는 항목: 채용 구분 넷, 진행단계 · 합불상태, 지원부문_1 · 그룹직군_1, 희망직군 · 희망지역, 지원공고번호, 전공 · 교양 · 전체 학점 12개, 필수어학 5개, 학교코드, SEASONID, GBNCD, RW, 경력사항의 재직여부 · 입사년월 · 퇴직년월.
+- 새로 저장하는 항목: 병역 8개, 기본사항의 지원학력 학교 정보 14개(학교지역 포함), 학력사항의 학교지역 · 학교지역코드, 채용 구분 넷, 진행단계 · 합불상태, 지원부문_1 · 그룹직군_1, 희망직군 · 희망지역, 지원공고번호, 전공 · 교양 · 전체 학점 12개, 필수어학 5개, 학교코드, SEASONID, GBNCD, RW, 경력사항의 재직여부 · 입사년월 · 퇴직년월.
 - 원본 항목 이름을 문서에 적는다.
 - 채용 시즌의 키를 `id` NUMBER(19)에서 `recruitment_id` VARCHAR2(20 CHAR)(`NGR2026120000` 모양)로 바꿨다. `../20261201/` 에서 채용 시즌을 가리키는 다른 표(올린 기록 3.3, 공통 지원자 3.24의 `new_grad_recruitment_id`, 신입 일정 3.31 ~ 3.34)도 같은 형식으로 바꿔야 한다. 그 표들은 이 구상에서 다시 정할 때 함께 고친다.
 - 모든 표에 삭제 유무 · 등록아이디 · 등록일 · 수정아이디 · 수정일을 두고 모두 비워 두지 않는다. 시스템이 한 일은 `SYSTEM`. 신입 표 9개에서 올린 기록 번호(`upload_id`)를 뺐다. 채용 시즌의 삭제일 · 지운 사람 칸을 뺐다.

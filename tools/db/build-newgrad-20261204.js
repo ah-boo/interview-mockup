@@ -6,7 +6,7 @@ const fs = require('fs')
 const path = require('path')
 
 const V = (n) => `VARCHAR2(${n} CHAR)`
-const YM = V(7)
+const YM = V(6) // 년월은 'YYYYMM' 여섯 자리(2026-12-04 사용자 지시. 전에는 'YYYY-MM')
 const YN = V(1)
 const CLOB = 'CLOB'
 const TS = 'TIMESTAMP'
@@ -35,7 +35,7 @@ const TABLES = [
     multi: false,
     cols: [
       ['name', V(50), 'N', '이름', '이름'],
-      ['applicant_type', V(20), 'N', '유형 코드 `OPEN`(공채) · `INTERN`(인턴) · `SCHOLARSHIP`(장학생). 기본사항의 값으로 서버가 정한다(규칙 4)', '(판정)'],
+      ['applicant_type', V(20), 'N', '유형 코드 `OPEN`(공채) · `INTERN`(인턴) · `SCHOLARSHIP`(장학생). 코드 그룹 `NEW_GRAD_APPLICANT_TYPE`(codes.md 2.3). 기본사항의 값으로 서버가 정한다(규칙 4)', '(판정)'],
       ['company_name', V(100), 'Y', '지원회사명', '지원회사명'],
       ['recruitment_year', N(4), 'Y', '채용년도', '채용년도'],
       ['recruitment_category', V(50), 'Y', '채용구분', '채용구분'],
@@ -72,6 +72,22 @@ const TABLES = [
       ['job_posting_number', V(50), 'Y', '지원공고번호', '지원공고번호'],
       ['final_education', V(50), 'Y', '최종학력', '최종학력'],
       ['apply_education', V(50), 'Y', '지원학력', '지원학력'],
+      // 지원학력의 학교 정보 14개(입학년월 ~ 지도교수). 2026-12-04 사용자 지시 "기본정보에도 입학년월~지도교수까지 저장하자. 일단은 저장해두고 필요시 사용여부를 정하자".
+      // 학력사항의 같은 칸과 형식을 맞췄다. 학교지역도 범위 안이라 저장한다(학력사항에서는 블라인드로 뺀 칸이다)
+      ['admission_year_month', YM, 'Y', '입학년월 \'YYYYMM\'', '입학년월'],
+      ['graduation_year_month', YM, 'Y', '졸업년월 \'YYYYMM\'', '졸업년월'],
+      ['graduation_status', V(20), 'Y', '졸업여부', '졸업여부'],
+      ['school_name', V(100), 'Y', '학교명', '학교명'],
+      ['major_name', V(100), 'Y', '전공명', '전공명'],
+      ['college_name', V(100), 'Y', '단과대학', '단과대학'],
+      ['school_region', V(50), 'Y', '학교지역', '학교지역'],
+      ['grade_point_maximum', N(3, 2), 'Y', '만점학점', '만점학점'],
+      ['grade_point_earned', N(3, 2), 'Y', '취득학점', '취득학점'],
+      ['grade_point_converted', N(5, 2), 'Y', '환산학점', '환산학점'],
+      ['academic_note', CLOB, 'Y', '학업과정중특기사항', '학업과정중특기사항'],
+      ['graduate_detail_major', V(100), 'Y', '석사이상세부전공', '석사이상세부전공'],
+      ['graduate_thesis_title', V(300), 'Y', '석사이상논문명', '석사이상논문명'],
+      ['advisor', V(50), 'Y', '지도교수', '지도교수'],
       ['major_credit', N(5, 1), 'Y', '전공이수학점', '전공이수학점'],
       ['major_grade_point_average', N(5, 2), 'Y', '전공평균평점', '전공평균평점'],
       ['major_grade_point_maximum', N(5, 2), 'Y', '전공만점', '전공만점'],
@@ -85,6 +101,15 @@ const TABLES = [
       ['total_grade_point_maximum', N(5, 2), 'Y', '전체만점', '전체만점'],
       ['total_grade_point_converted', N(5, 2), 'Y', '전체환산학점', '전체환산학점'],
       ['main_activities', CLOB, 'Y', '주요활동사항', '주요활동사항'],
+      // 병역 8개는 2026-12-04 사용자 지시 "기본 정보의 병역사항은 넣어주자"로 저장한다(전에는 블라인드라 뺐다). 형식은 11/26 받은 구조를 따랐다
+      ['military_service_status', V(20), 'Y', '병역사항(군필 · 미필 · 면제 · 비대상)', '병역사항'],
+      ['military_exemption_type', V(20), 'Y', '비대상면제구분', '비대상면제구분'],
+      ['military_exemption_reason', V(200), 'Y', '면제세부사유', '면제세부사유'],
+      ['military_branch', V(20), 'Y', '군별', '군별'],
+      ['military_discharge_type', V(20), 'Y', '전역구분', '전역구분'],
+      ['military_discharge_rank', V(20), 'Y', '전역계급', '전역계급'],
+      ['military_enlisted_at', TS, 'Y', '입대일', '입대일'],
+      ['military_discharged_at', TS, 'Y', '전역일', '전역일'],
       ['required_language', V(100), 'Y', '필수어학', '필수어학'],
       ['required_language_test_at', TS, 'Y', '필수어학 응시일자', '응시일자'],
       ['required_language_grade', V(30), 'Y', '필수어학 등급', '등급'],
@@ -95,9 +120,7 @@ const TABLES = [
       [RECRUIT.join(' · '), 'COMMON'], ['접수번호', 'KEY'], ['생년월일', 'ID'], ['이름 · 지원부문 · 그룹직군 · 지원직군', 'COMMON'],
       ['정보제공동의회사1 ~ 3', 'UNUSED'], ['국적', 'BLIND'], ['보훈구분 · 보훈번호 · 장애구분 · 장애등급', 'PRIVATE'],
       ['적성검사응시지역 · 응시언어 · 영어사유 · 도움여부 · 요청사항', 'UNUSED'], ['저소득층여부 · 저소득층구분', 'PRIVATE'],
-      ['입학년월 · 졸업년월 · 졸업여부 · 학교명 · 전공명 · 단과대학 · 만점학점 · 취득학점 · 환산학점 · 학업과정중특기사항 · 석사이상세부전공 · 석사이상논문명 · 지도교수', 'DUP'],
-      ['학교지역', 'BLIND'], ['우편번호 · 주소 · 주소상세 · 연락처 · 휴대폰 · 이메일1 · 이메일2', 'PRIVATE'],
-      ['병역사항 · 비대상면제구분 · 면제세부사유 · 군별 · 전역구분 · 전역계급 · 입대일 · 전역일', 'BLIND'],
+      ['우편번호 · 주소 · 주소상세 · 연락처 · 휴대폰 · 이메일1 · 이메일2', 'PRIVATE'],
     ],
   },
   {
@@ -109,8 +132,8 @@ const TABLES = [
     seqFrom: '순서',
     cols: [
       ['education_level', V(30), 'Y', '학력', '학력'],
-      ['admission_year_month', YM, 'Y', '입학년월 \'YYYY-MM\'', '입학년월'],
-      ['graduation_year_month', YM, 'Y', '졸업년월 \'YYYY-MM\'', '졸업년월'],
+      ['admission_year_month', YM, 'Y', '입학년월 \'YYYYMM\'', '입학년월'],
+      ['graduation_year_month', YM, 'Y', '졸업년월 \'YYYYMM\'', '졸업년월'],
       ['graduation_status', V(20), 'Y', '졸업여부', '졸업여부'],
       ['school_code', V(20), 'Y', '학교코드', '학교코드'],
       ['school_name', V(100), 'Y', '학교명', '학교명'],
@@ -118,6 +141,9 @@ const TABLES = [
       ['major_field', V(50), 'Y', '전공계열', '전공계열'],
       ['major_name', V(100), 'Y', '전공명', '전공명'],
       ['college_name', V(100), 'Y', '단과대학', '단과대학'],
+      // 학교지역코드 · 학교지역은 2026-12-04 사용자 "일단 저장하자"로 저장한다(전에는 블라인드라 뺐다. 쓸지는 필요할 때 정한다)
+      ['school_region_code', V(20), 'Y', '학교지역코드', '학교지역코드'],
+      ['school_region', V(50), 'Y', '학교지역', '학교지역'],
       ['grade_point_maximum', N(3, 2), 'Y', '만점학점', '만점학점'],
       ['grade_point_earned', N(3, 2), 'Y', '취득학점', '취득학점'],
       ['grade_point_converted', N(5, 2), 'Y', '환산학점', '환산학점'],
@@ -127,7 +153,7 @@ const TABLES = [
       ['advisor', V(50), 'Y', '지도교수', '지도교수'],
     ],
     checks: ["is_apply_education IS NULL OR is_apply_education IN ('Y', 'N')"],
-    skipped: [[RECRUIT.join(' · '), 'COMMON'], ['접수번호', 'KEY'], ['주민번호', 'ID'], ['이름', 'COMMON'], ['학교지역코드 · 학교지역', 'BLIND']],
+    skipped: [[RECRUIT.join(' · '), 'COMMON'], ['접수번호', 'KEY'], ['주민번호', 'ID'], ['이름', 'COMMON']],
   },
   {
     name: 'new_grad_applicant_course',
@@ -179,7 +205,7 @@ const TABLES = [
     seqFrom: '입력순서',
     cols: [
       ['award_type', V(20), 'Y', '구분', '구분'],
-      ['award_year_month', YM, 'Y', '수상년월 \'YYYY-MM\'', '수상년월'],
+      ['award_year_month', YM, 'Y', '수상년월 \'YYYYMM\'', '수상년월'],
       ['award_name', V(200), 'Y', '수상명', '수상명'],
       ['award_organization', V(100), 'Y', '수상단체', '수상단체'],
       ['award_detail', CLOB, 'Y', '수상상세설명', '수상상세설명'],
@@ -198,8 +224,8 @@ const TABLES = [
       ['category_code', V(20), 'Y', 'GBNCD(구분의 코드로 본다. 확인 필요)', 'GBNCD'],
       ['category', V(20), 'Y', '구분', '구분'],
       ['activity_type', V(30), 'Y', '활동구분', '활동구분'],
-      ['start_year_month', YM, 'Y', '시작년월 \'YYYY-MM\'', '시작년월'],
-      ['end_year_month', YM, 'Y', '종료년월 \'YYYY-MM\'', '종료년월'],
+      ['start_year_month', YM, 'Y', '시작년월 \'YYYYMM\'', '시작년월'],
+      ['end_year_month', YM, 'Y', '종료년월 \'YYYYMM\'', '종료년월'],
       ['activity_name', V(200), 'Y', '활동명', '활동명'],
       ['activity_detail', CLOB, 'Y', '활동상세설명', '활동상세설명'],
     ],
@@ -215,8 +241,8 @@ const TABLES = [
     cols: [
       ['company_name', V(100), 'Y', '근무처', '근무처'],
       ['is_employed', YN, 'Y', '재직여부 `Y` · `N`', '재직여부'],
-      ['join_year_month', YM, 'Y', '입사년월 \'YYYY-MM\'', '입사년월'],
-      ['leave_year_month', YM, 'Y', '퇴직년월 \'YYYY-MM\'. 재직 중이면 NULL', '퇴직년월'],
+      ['join_year_month', YM, 'Y', '입사년월 \'YYYYMM\'', '입사년월'],
+      ['leave_year_month', YM, 'Y', '퇴직년월 \'YYYYMM\'. 재직 중이면 NULL', '퇴직년월'],
       ['department', V(100), 'Y', '부서명', '부서명'],
       ['position', V(50), 'Y', '직위', '직위'],
       ['job_duty', V(100), 'Y', '직무', '직무'],
