@@ -25,6 +25,7 @@
 | 6 | `REPORT_GENERATION_STATUS` | 사전 리포트 상태 | `new_grad_pre_interview_report.generation_status` | Y | **(권장)** `new-grad-generation-db.md` 2.1 |
 | 7 | `QUESTION_GENERATION_RESULT` | 질문 생성 결과 | `new_grad_question_set.generation_result` | Y | **(권장)** 같은 곳 |
 | 8 | `GENERATION_CAUSE` | 만든 까닭 | 두 표의 `creation_cause` · `needs_regeneration_cause` | Y | **(권장)** 같은 곳 2.2 |
+| 9 | `JUDGMENT_RESULT` | 판단 결과 | `new_grad_question_type_judgment.judgment_result` | Y | **(권장)** 같은 곳 3.4 |
 
 ## 2. 그룹별 코드
 
@@ -134,6 +135,17 @@
 
 - 경력의 `ATTACHMENT_CHANGED`(첨부파일이 바뀜)는 경력 DB를 다시 정할 때 더한다.
 - 질문 묶음의 만든 쪽(`DEFAULT` · `INTERVIEWER`)과 범위(`ALL` · `SELECTED`)는 화면에 이름으로 내지 않는 내부 값이라 코드 그룹에 두지 않고 `CHECK` 만 둔다 **(임시)**.
+
+### 2.9 `JUDGMENT_RESULT` — 판단 결과 (권장)
+
+| 순서 | 코드 | 이름 |
+|---|---|---|
+| 1 | `HIT` | 해당 |
+| 2 | `MISS` | 해당 없음 |
+| 3 | `UNKNOWN` | 판단 불가 |
+| 4 | `VALUE_MISMATCH` | 값 불일치 |
+
+- 뜻은 `../20261201/` 3.30의 4번. 질문 대상(`RULE` · `ALL`)은 질문 유형 표를 다시 정할 때 함께 본다(지금은 `CHECK` 만).
 
 ### 코드로 두지 않는 값
 
