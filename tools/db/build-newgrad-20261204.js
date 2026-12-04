@@ -283,7 +283,7 @@ const RECRUITMENT = {
   desc: '신입 채용 한 번(예 2026년 하반기 신입 채용). 관리자가 신입 > 채용 시즌에서 만든다. 신입 표 9개가 `recruitment_id` 로 가리킨다. 마감 · 지우기 · 다시 만들기 예약 규칙은 `../20261201/db-design.md` 3.2a와 같다.',
   pk: ['recruitment_id'],
   cols: [
-    ['recruitment_id', V(20), 'N', '채용 시즌 ID. `NGR` + 만든 연월 6자리(YYYYMM) + 시퀀스 번호 4자리(앞을 0으로 채움). 예 `NGR2026120000`. 만들 때 매기고 바꾸지 않는다', '-'],
+    ['recruitment_id', V(20), 'N', '채용 시즌 ID. `NGR` + 만든 연월 6자리(YYYYMM) + 시퀀스 번호 8자리(앞을 0으로 채움). 예 `NGR20261200000001`. 만들 때 매기고 바꾸지 않는다', '-'],
     ['recruitment_name', V(60), 'N', '채용 시즌 이름(예 "2026년 하반기 신입 채용"). 지우지 않은 시즌끼리 겹치지 않는다', '-'],
     ['recruitment_year', N(4), 'N', '연도(2000 ~ 2100)', '-'],
     ['recruitment_half', V(2), 'N', '반기 `H1`(상반기) · `H2`(하반기). 코드 그룹 `RECRUITMENT_HALF`(codes.md 2.1)', '-'],
@@ -301,17 +301,16 @@ const RECRUITMENT = {
     updated_at: '수정일. 마지막으로 고친 때. 만들 때는 등록일과 같다',
   },
   checks: [
-    "REGEXP_LIKE(recruitment_id, '^NGR[0-9]{10}$')",
+    "REGEXP_LIKE(recruitment_id, '^NGR[0-9]{14}$')",
     'recruitment_year BETWEEN 2000 AND 2100',
     "recruitment_half IN ('H1', 'H2')",
     "status IN ('READY', 'OPEN', 'CLOSED')",
     '(regeneration_scheduled_at IS NULL AND regeneration_requested_at IS NULL AND regeneration_requested_by IS NULL) OR (regeneration_scheduled_at IS NOT NULL AND regeneration_requested_at IS NOT NULL AND regeneration_requested_by IS NOT NULL)',
   ],
   mdExtra: [
-    "- **ID 매기기(결정, 2026-12-04 사용자 지시 \"순번 대신 시퀀스, 빈자리는 0으로 채움\")**: `'NGR' || TO_CHAR(SYSDATE, 'YYYYMM') || LPAD(new_grad_recruitment_sequence.NEXTVAL, 4, '0')`. 예 `NGR2026120000`.",
-    '  - 시퀀스 `new_grad_recruitment_sequence`: 0부터 1씩, 9999까지 **(임시)**. 0부터인 것은 예시 값(`…0000`)에 맞춘 것이다.',
-    '  - 시퀀스는 달이 바뀌어도 0으로 돌아가지 않는다(결정, 2026-12-04 사용자 "이어지게 두어도 상관없어"). 예: 12월에 `NGR2026120000` · `NGR2026120001` 을 만들고 1월에 만들면 `NGR2027010002` 다. 번호가 빠지는 일(만들기 실패 · DB 재시작)도 있다. 번호는 겹치지 않게 하는 데만 쓰고 뜻을 두지 않는다.',
-    '  - 9999를 넘으면 시퀀스가 멈춰 시즌을 만들 수 없다. 한 해 몇 개뿐이라 닿지 않는다고 본다 **(임시)**.',
+    "- **ID 매기기(결정, 2026-12-04 사용자 지시 \"순번 대신 시퀀스, 빈자리는 0으로 채움\")**: `'NGR' || TO_CHAR(SYSDATE, 'YYYYMM') || LPAD(new_grad_sequence.NEXTVAL, 8, '0')`. 예 `NGR20261200000001`.",
+    '  - 시퀀스는 신입용 공유 시퀀스 `new_grad_sequence`(1 ~ 99,999,999, 1씩, 다 쓰면 1로 돌아감)다. 신입 사전 리포트와 함께 쓴다(`sequences.md`, 결정 2026-12-04 사용자 "신입용 · 경력용 · 질문용 · 공용 시퀀스, 최대 8자리, 순환"). 그래서 번호가 4자리에서 8자리로 늘었다. 4자리로 자르면 공유 시퀀스의 큰 번호가 잘려 겹친다.',
+    '  - 시퀀스는 달이 바뀌어도 1로 돌아가지 않는다(결정, 2026-12-04 사용자 "이어지게 두어도 상관없어"). 다른 표와 나눠 쓰므로 시즌 ID의 번호는 띄엄띄엄이다. 번호는 겹치지 않게 하는 데만 쓰고 뜻을 두지 않는다.',
     "- **지우지 않은 시즌끼리 이름이 겹치지 않는다**: 함수 유니크 인덱스 `new_grad_recruitment_recruitment_name_unique` `(CASE WHEN is_deleted = 'N' THEN recruitment_name END)`.",
     '- **마감일(`closed_at`, 결정 2026-12-04)**: 마감한 때가 아니라 **마감일**이다. **그 시즌의 가장 마지막 면접일 + 3일**이다. 면접 일정(지원자 일정 · 면접위원 일정)을 올리거나 조를 고칠 때마다 서버가 다시 계산해 넣는다. 일정이 모두 없어지면 NULL. 상태와 상관없이 채운다.',
     '  - 예: 마지막 면접일이 12/15이면 마감일은 12/18이다.',
@@ -324,8 +323,7 @@ const RECRUITMENT = {
   extraSql: [
     "CREATE UNIQUE INDEX new_grad_recruitment_recruitment_name_unique ON new_grad_recruitment (CASE WHEN is_deleted = 'N' THEN recruitment_name END);",
     'CREATE INDEX new_grad_recruitment_status_closed_at_index ON new_grad_recruitment (status, closed_at);',
-    "-- ID: 'NGR' || TO_CHAR(SYSDATE, 'YYYYMM') || LPAD(new_grad_recruitment_sequence.NEXTVAL, 4, '0')",
-    'CREATE SEQUENCE new_grad_recruitment_sequence START WITH 0 MINVALUE 0 MAXVALUE 9999 INCREMENT BY 1 NOCYCLE;',
+    "-- ID: 'NGR' || TO_CHAR(SYSDATE, 'YYYYMM') || LPAD(new_grad_sequence.NEXTVAL, 8, '0'). 시퀀스는 sequences.sql 이 먼저 만든다",
   ],
   skipped: [],
 }

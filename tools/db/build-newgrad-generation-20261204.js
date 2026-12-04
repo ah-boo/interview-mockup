@@ -38,11 +38,11 @@ const COMMON_CHECKS = [
 ]
 
 // 기본 키: 채용 시즌 ID와 같은 방식(2026-12-04 사용자 지시 "아이디를 숫자로 하지말고 채용시즌과 동일한 방식으로").
-// 머리글자 3자리 + 만든 연월 6자리 + 시퀀스 번호(앞을 0으로 채움). 줄이 많으므로 번호는 8자리(채용 시즌은 4자리).
+// 머리글자 3자리 + 만든 연월 6자리 + 시퀀스 번호 8자리(앞을 0으로 채움). 시퀀스는 공유 시퀀스 넷 가운데 하나(docs/20261204/sequences.md).
 const KEY_DIGITS = 8
 const KEY = (col, label, prefix) => [col, V(20), 'N', `${label}. \`${prefix}\` + 만든 연월 6자리(YYYYMM) + 시퀀스 번호 ${KEY_DIGITS}자리(앞을 0으로 채움). 예 \`${prefix}202612${'1'.padStart(KEY_DIGITS, '0')}\`. 만들 때 매기고 바꾸지 않는다`, prefix]
 const keyCheck = (t) => `REGEXP_LIKE(${t.pk}, '^${t.prefix}[0-9]{${6 + KEY_DIGITS}}$')`
-const keyExpr = (t) => `'${t.prefix}' || TO_CHAR(SYSDATE, 'YYYYMM') || LPAD(${t.name}_sequence.NEXTVAL, ${KEY_DIGITS}, '0')`
+const keyExpr = (t) => `'${t.prefix}' || TO_CHAR(SYSDATE, 'YYYYMM') || LPAD(${t.seq}.NEXTVAL, ${KEY_DIGITS}, '0')`
 
 // 칸: [이름, 형식, NULL 가능(Y/N), 뜻]
 const TABLES = [
@@ -51,6 +51,7 @@ const TABLES = [
     title: '사전 리포트',
     pk: 'pre_interview_report_id',
     prefix: 'NGP',
+    seq: 'new_grad_sequence',
     desc: '신입 지원자 한 명의 사전 리포트를 한 번 만든 것. 다시 만들면 새 줄, 다시 시도하면 같은 줄을 고친다.',
     sequence: true,
     cols: [
@@ -82,6 +83,7 @@ const TABLES = [
     title: '질문 묶음',
     pk: 'question_set_id',
     prefix: 'NGQ',
+    seq: 'question_sequence',
     desc: '신입 지원자 한 명 × 면접 종류 하나의 질문을 한 번 만든 것. 기본 묶음(관리자 · 저녁 자동 생성)과 면접위원 묶음을 `creator_kind` 로 나눈다. 질문 한 줄은 `../20261201/` 3.29가 이 `question_set_id` 를 가리킨다.',
     sequence: true,
     cols: [
@@ -131,6 +133,7 @@ const TABLES = [
     title: '면접 질문',
     pk: 'question_id',
     prefix: 'NGI',
+    seq: 'question_sequence',
     noRecruitment: true,
     desc: '질문 묶음 안의 질문 하나. 예상 꼬리 질문도 이 표에 두고 위 질문을 가리킨다. 결과가 나올 때 묶음의 상태와 한 트랜잭션에서 한꺼번에 넣는다(2.4). 면접 방의 받아 적은 말 · 꼬리 질문 추천 · 물었음 표시가 이 ID를 가리킨다.',
     cols: [
@@ -212,7 +215,7 @@ const allCols = (t) => [...t.cols, ...tail()]
 for (const t of TABLES) {
   const seen = new Set()
   for (const [c] of allCols(t)) { if (seen.has(c)) throw new Error(`${t.name}.${c} 겹침`); seen.add(c) }
-  const names = [t.name, `${t.name}_primary_key`, `${t.name}_sequence`, ...t.fks.map(([c]) => `${t.name}_${c}_foreign_key`), ...t.indexes.map((ix) => `${t.name}_${ix.join('_')}_index`)]
+  const names = [t.name, `${t.name}_primary_key`, ...t.fks.map(([c]) => `${t.name}_${c}_foreign_key`), ...t.indexes.map((ix) => `${t.name}_${ix.join('_')}_index`)]
   for (const n of names) if (n.length > 128) throw new Error(`이름이 깁니다: ${n}`)
 }
 
@@ -236,7 +239,7 @@ TABLES.forEach((t, i) => {
   md.push('')
   md.push('- 제약:', `  - 기본 키 (${pkList(t).map((c) => `\`${c}\``).join(', ')})`)
   for (const c of checksOf(t)) md.push(`  - \`CHECK (${c})\``)
-  if (t.prefix) md.push(`- ID 매기기: \`${keyExpr(t)}\`. 시퀀스는 달이 바뀌어도 이어진다.`)
+  if (t.prefix) md.push(`- ID 매기기: \`${keyExpr(t)}\`. 시퀀스(\`${t.seq}\`)는 다른 표와 나눠 쓰고, 달이 바뀌어도 이어지며, 99,999,999 다음은 1이다(\`sequences.md\`).`)
   md.push(`- 외래 키: ${fksOf(t).map(([c, rt, rc]) => `\`${c}\` → \`${rt}.${rc}\``).join(', ')}.`)
   md.push(...t.notes, '')
 })
@@ -253,7 +256,7 @@ fs.writeFileSync(DOC, doc)
 const sql = [
   `-- 새 구상(docs/20261204/new-grad-generation-db.md)의 신입 사전 리포트 · 질문 묶음 · 질문 · 판단 결과 표 ${TABLES.length}개. Oracle 19c.`,
   '-- tools/db/build-newgrad-generation-20261204.js 가 만든다. 손으로 고치지 않는다.',
-  '-- 채용 시즌(new_grad_recruitment)은 new-grad-db.sql 이 먼저 만든다.',
+  '-- 시퀀스는 sequences.sql, 채용 시즌(new_grad_recruitment)은 new-grad-db.sql 이 먼저 만든다.',
   '',
 ]
 for (const t of TABLES) {
@@ -267,8 +270,7 @@ for (const t of TABLES) {
   sql.push(`COMMENT ON TABLE ${t.name} IS '${t.title}';`)
   for (const [c, , , m] of cols) sql.push(`COMMENT ON COLUMN ${t.name}.${c} IS '${m.replace(/`/g, '').replace(/\*/g, '').replace(/'/g, "''")}';`)
   if (t.prefix) {
-    sql.push(`-- ID: ${keyExpr(t)}`)
-    sql.push(`CREATE SEQUENCE ${t.name}_sequence START WITH 1 INCREMENT BY 1;`)
+    sql.push(`-- ID: ${keyExpr(t)}. 시퀀스는 sequences.sql 이 먼저 만든다`)
   }
   for (const [c, rt, rc] of fksOf(t)) sql.push(`ALTER TABLE ${t.name} ADD CONSTRAINT ${t.name}_${c}_foreign_key FOREIGN KEY (${c}) REFERENCES ${rt}(${rc});`)
   for (const u of t.rawUniques || []) sql.push(`CREATE UNIQUE INDEX ${t.name}_${u.suffix}_unique ON ${t.name} (${u.expr});`)

@@ -16,3 +16,5 @@
 | `new-grad-schedule-db.sql` | 위 표 3개의 Oracle 생성 스크립트. `tools/db/build-newgrad-schedule-20261204.js` 가 만든다 |
 | `new-grad-generation-db.md` | 신입 사전 리포트 · 질문 묶음 · 질문 · 판단 결과 DB 새 구상(표 4개, 상태와 다시 시도, 저장하지 않고 계산하는 상태, 정할 것) |
 | `new-grad-generation-db.sql` | 위 표 4개의 Oracle 생성 스크립트. `tools/db/build-newgrad-generation-20261204.js` 가 만든다 |
+| `sequences.md` | 공유 시퀀스 넷(신입용 · 경력용 · 질문용 · 공용)과 ID 모양, 키가 겹치지 않는 까닭 |
+| `sequences.sql` | 위 시퀀스 넷의 Oracle 생성 스크립트. 다른 생성 스크립트보다 먼저 돌린다 |

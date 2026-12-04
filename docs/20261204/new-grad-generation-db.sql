@@ -1,6 +1,6 @@
 -- 새 구상(docs/20261204/new-grad-generation-db.md)의 신입 사전 리포트 · 질문 묶음 · 질문 · 판단 결과 표 4개. Oracle 19c.
 -- tools/db/build-newgrad-generation-20261204.js 가 만든다. 손으로 고치지 않는다.
--- 채용 시즌(new_grad_recruitment)은 new-grad-db.sql 이 먼저 만든다.
+-- 시퀀스는 sequences.sql, 채용 시즌(new_grad_recruitment)은 new-grad-db.sql 이 먼저 만든다.
 
 -- 사전 리포트
 CREATE TABLE new_grad_pre_interview_report (
@@ -58,8 +58,7 @@ COMMENT ON COLUMN new_grad_pre_interview_report.created_by IS '등록아이디. 
 COMMENT ON COLUMN new_grad_pre_interview_report.created_at IS '등록일. 만들기 시작한 때';
 COMMENT ON COLUMN new_grad_pre_interview_report.updated_by IS '수정아이디. 마지막으로 고친 사람의 사번. 처음 넣을 때는 등록아이디와 같다. 다시 시도 · 상태 바꾸기 등 시스템이 고치면 SYSTEM';
 COMMENT ON COLUMN new_grad_pre_interview_report.updated_at IS '수정일. 마지막으로 고친 때. 처음 넣을 때는 등록일과 같다';
--- ID: 'NGP' || TO_CHAR(SYSDATE, 'YYYYMM') || LPAD(new_grad_pre_interview_report_sequence.NEXTVAL, 8, '0')
-CREATE SEQUENCE new_grad_pre_interview_report_sequence START WITH 1 INCREMENT BY 1;
+-- ID: 'NGP' || TO_CHAR(SYSDATE, 'YYYYMM') || LPAD(new_grad_sequence.NEXTVAL, 8, '0'). 시퀀스는 sequences.sql 이 먼저 만든다
 ALTER TABLE new_grad_pre_interview_report ADD CONSTRAINT new_grad_pre_interview_report_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(recruitment_id);
 CREATE UNIQUE INDEX new_grad_pre_interview_report_current_unique ON new_grad_pre_interview_report (CASE WHEN is_current = 'Y' AND is_deleted = 'N' THEN recruitment_id END, CASE WHEN is_current = 'Y' AND is_deleted = 'N' THEN applicant_number END);
 CREATE INDEX new_grad_pre_interview_report_recruitment_id_applicant_number_index ON new_grad_pre_interview_report (recruitment_id, applicant_number);
@@ -141,8 +140,7 @@ COMMENT ON COLUMN new_grad_question_set.created_by IS '등록아이디. 만들�
 COMMENT ON COLUMN new_grad_question_set.created_at IS '등록일. 만들기 시작한 때';
 COMMENT ON COLUMN new_grad_question_set.updated_by IS '수정아이디. 마지막으로 고친 사람의 사번. 처음 넣을 때는 등록아이디와 같다. 다시 시도 · 상태 바꾸기 등 시스템이 고치면 SYSTEM';
 COMMENT ON COLUMN new_grad_question_set.updated_at IS '수정일. 마지막으로 고친 때. 처음 넣을 때는 등록일과 같다';
--- ID: 'NGQ' || TO_CHAR(SYSDATE, 'YYYYMM') || LPAD(new_grad_question_set_sequence.NEXTVAL, 8, '0')
-CREATE SEQUENCE new_grad_question_set_sequence START WITH 1 INCREMENT BY 1;
+-- ID: 'NGQ' || TO_CHAR(SYSDATE, 'YYYYMM') || LPAD(question_sequence.NEXTVAL, 8, '0'). 시퀀스는 sequences.sql 이 먼저 만든다
 ALTER TABLE new_grad_question_set ADD CONSTRAINT new_grad_question_set_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(recruitment_id);
 ALTER TABLE new_grad_question_set ADD CONSTRAINT new_grad_question_set_pre_interview_report_id_foreign_key FOREIGN KEY (pre_interview_report_id) REFERENCES new_grad_pre_interview_report(pre_interview_report_id);
 ALTER TABLE new_grad_question_set ADD CONSTRAINT new_grad_question_set_base_question_set_id_foreign_key FOREIGN KEY (base_question_set_id) REFERENCES new_grad_question_set(question_set_id);
@@ -195,8 +193,7 @@ COMMENT ON COLUMN new_grad_question.created_by IS '등록아이디. 만들기를
 COMMENT ON COLUMN new_grad_question.created_at IS '등록일. 만들기 시작한 때';
 COMMENT ON COLUMN new_grad_question.updated_by IS '수정아이디. 마지막으로 고친 사람의 사번. 처음 넣을 때는 등록아이디와 같다. 다시 시도 · 상태 바꾸기 등 시스템이 고치면 SYSTEM';
 COMMENT ON COLUMN new_grad_question.updated_at IS '수정일. 마지막으로 고친 때. 처음 넣을 때는 등록일과 같다';
--- ID: 'NGI' || TO_CHAR(SYSDATE, 'YYYYMM') || LPAD(new_grad_question_sequence.NEXTVAL, 8, '0')
-CREATE SEQUENCE new_grad_question_sequence START WITH 1 INCREMENT BY 1;
+-- ID: 'NGI' || TO_CHAR(SYSDATE, 'YYYYMM') || LPAD(question_sequence.NEXTVAL, 8, '0'). 시퀀스는 sequences.sql 이 먼저 만든다
 ALTER TABLE new_grad_question ADD CONSTRAINT new_grad_question_question_set_id_foreign_key FOREIGN KEY (question_set_id) REFERENCES new_grad_question_set(question_set_id);
 ALTER TABLE new_grad_question ADD CONSTRAINT new_grad_question_parent_question_id_foreign_key FOREIGN KEY (parent_question_id) REFERENCES new_grad_question(question_id);
 ALTER TABLE new_grad_question ADD CONSTRAINT new_grad_question_copied_from_question_id_foreign_key FOREIGN KEY (copied_from_question_id) REFERENCES new_grad_question(question_id);
