@@ -1,10 +1,62 @@
--- 새 구상(docs/20261204/new-grad-db.md)의 신입 지원자 표 9개. Oracle 19c.
+-- 새 구상(docs/20261204/new-grad-db.md)의 채용 시즌 표와 신입 지원자 표 9개. Oracle 19c.
 -- tools/db/build-newgrad-20261204.js 가 만든다. 손으로 고치지 않는다.
--- 채용 시즌(new_grad_recruitment)과 올린 기록(new_grad_applicant_upload)은 ../20261201/db-schema-oracle.sql 의 것을 쓴다.
+-- 올린 기록(new_grad_applicant_upload)은 ../20261201/db-schema-oracle.sql 의 것을 쓰되, 그 표의 recruitment_id 도 VARCHAR2(20 CHAR) 로 바꿔야 한다(문서 5절).
+
+-- 채용 시즌
+CREATE TABLE new_grad_recruitment (
+  recruitment_id            VARCHAR2(20 CHAR) NOT NULL,
+  recruitment_name          VARCHAR2(60 CHAR) NOT NULL,
+  recruitment_year          NUMBER(4) NOT NULL,
+  recruitment_half          VARCHAR2(2 CHAR) NOT NULL,
+  status                    VARCHAR2(20 CHAR) NOT NULL,
+  closed_at                 TIMESTAMP,
+  closed_by                 VARCHAR2(30 CHAR),
+  deleted_date              VARCHAR2(8 CHAR),
+  deleted_by                VARCHAR2(30 CHAR),
+  regeneration_scheduled_at TIMESTAMP,
+  regeneration_requested_at TIMESTAMP,
+  regeneration_requested_by VARCHAR2(30 CHAR),
+  is_deleted                VARCHAR2(1 CHAR) DEFAULT 'N' NOT NULL,
+  created_by                VARCHAR2(30 CHAR) NOT NULL,
+  created_at                TIMESTAMP NOT NULL,
+  updated_by                VARCHAR2(30 CHAR),
+  updated_at                TIMESTAMP,
+  CONSTRAINT new_grad_recruitment_primary_key PRIMARY KEY (recruitment_id),
+  CONSTRAINT new_grad_recruitment_check_1 CHECK (is_deleted IN ('Y', 'N')),
+  CONSTRAINT new_grad_recruitment_check_2 CHECK (REGEXP_LIKE(recruitment_id, '^NGR[0-9]{10}$')),
+  CONSTRAINT new_grad_recruitment_check_3 CHECK (recruitment_year BETWEEN 2000 AND 2100),
+  CONSTRAINT new_grad_recruitment_check_4 CHECK (recruitment_half IN ('H1', 'H2')),
+  CONSTRAINT new_grad_recruitment_check_5 CHECK (status IN ('OPEN', 'CLOSED')),
+  CONSTRAINT new_grad_recruitment_check_6 CHECK ((status = 'OPEN' AND closed_at IS NULL AND closed_by IS NULL) OR (status = 'CLOSED' AND closed_at IS NOT NULL)),
+  CONSTRAINT new_grad_recruitment_check_7 CHECK ((is_deleted = 'N' AND deleted_date IS NULL AND deleted_by IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$') AND deleted_by IS NOT NULL)),
+  CONSTRAINT new_grad_recruitment_check_8 CHECK ((regeneration_scheduled_at IS NULL AND regeneration_requested_at IS NULL AND regeneration_requested_by IS NULL) OR (regeneration_scheduled_at IS NOT NULL AND regeneration_requested_at IS NOT NULL AND regeneration_requested_by IS NOT NULL))
+);
+COMMENT ON TABLE new_grad_recruitment IS '채용 시즌';
+COMMENT ON COLUMN new_grad_recruitment.recruitment_id IS '채용 시즌 ID. NGR + 만든 연월 6자리(YYYYMM) + 시퀀스 번호 4자리(앞을 0으로 채움). 예 NGR2026120000. 만들 때 매기고 바꾸지 않는다';
+COMMENT ON COLUMN new_grad_recruitment.recruitment_name IS '채용 시즌 이름(예 "2026년 하반기 신입 채용"). 지우지 않은 시즌끼리 겹치지 않는다';
+COMMENT ON COLUMN new_grad_recruitment.recruitment_year IS '연도(2000 ~ 2100)';
+COMMENT ON COLUMN new_grad_recruitment.recruitment_half IS '반기 H1(상반기) · H2(하반기)';
+COMMENT ON COLUMN new_grad_recruitment.status IS '상태 OPEN(진행 중) · CLOSED(마감). 만들 때 OPEN';
+COMMENT ON COLUMN new_grad_recruitment.closed_at IS '마감한 때. 자동 마감은 마지막 면접일의 다음 날 00:00. 진행 중이면 NULL';
+COMMENT ON COLUMN new_grad_recruitment.closed_by IS '마감한 관리자의 사번. 자동 마감 · 진행 중이면 NULL';
+COMMENT ON COLUMN new_grad_recruitment.deleted_date IS '삭제일 ''YYYYMMDD''. 삭제 유무가 N 이면 NULL';
+COMMENT ON COLUMN new_grad_recruitment.deleted_by IS '지운 관리자의 사번. 삭제 유무가 N 이면 NULL';
+COMMENT ON COLUMN new_grad_recruitment.regeneration_scheduled_at IS '예약한 "확인 필요 모두 다시 만들기"를 시작할 때. 예약이 없으면 NULL';
+COMMENT ON COLUMN new_grad_recruitment.regeneration_requested_at IS '그 예약을 한 때';
+COMMENT ON COLUMN new_grad_recruitment.regeneration_requested_by IS '그 예약을 한 관리자의 사번';
+COMMENT ON COLUMN new_grad_recruitment.is_deleted IS '삭제 유무. N = 지금 시즌, Y = 지운 시즌. 만들 때 N(기본값)';
+COMMENT ON COLUMN new_grad_recruitment.created_by IS '등록아이디. 만든 관리자의 사번';
+COMMENT ON COLUMN new_grad_recruitment.created_at IS '등록일. 만든 때';
+COMMENT ON COLUMN new_grad_recruitment.updated_by IS '수정아이디. 마지막으로 고친 관리자의 사번(마감 · 다시 열기 · 지우기 · 이 시즌의 올리기 · 조 고치기 · 다시 만들기). 자동 마감이면 NULL';
+COMMENT ON COLUMN new_grad_recruitment.updated_at IS '수정일. 마지막으로 고친 때';
+CREATE UNIQUE INDEX new_grad_recruitment_recruitment_name_unique ON new_grad_recruitment (CASE WHEN is_deleted = 'N' THEN recruitment_name END);
+CREATE INDEX new_grad_recruitment_status_closed_at_index ON new_grad_recruitment (status, closed_at);
+-- ID: 'NGR' || TO_CHAR(SYSDATE, 'YYYYMM') || LPAD(new_grad_recruitment_sequence.NEXTVAL, 4, '0')
+CREATE SEQUENCE new_grad_recruitment_sequence START WITH 0 MINVALUE 0 MAXVALUE 9999 INCREMENT BY 1 NOCYCLE;
 
 -- 신입 지원자
 CREATE TABLE new_grad_applicant (
-  recruitment_id       NUMBER(19) NOT NULL,
+  recruitment_id       VARCHAR2(20 CHAR) NOT NULL,
   applicant_number     VARCHAR2(20 CHAR) NOT NULL,
   upload_id            NUMBER(19) NOT NULL,
   name                 VARCHAR2(50 CHAR) NOT NULL,
@@ -26,7 +78,7 @@ CREATE TABLE new_grad_applicant (
   CONSTRAINT new_grad_applicant_check_2 CHECK (applicant_type IN ('OPEN', 'INTERN', 'SCHOLARSHIP'))
 );
 COMMENT ON TABLE new_grad_applicant IS '신입 지원자';
-COMMENT ON COLUMN new_grad_applicant.recruitment_id IS '채용 시즌 → new_grad_recruitment.id(../20261201/db-design.md 3.2a)';
+COMMENT ON COLUMN new_grad_applicant.recruitment_id IS '채용 시즌 → new_grad_recruitment.recruitment_id(3.1)';
 COMMENT ON COLUMN new_grad_applicant.applicant_number IS '접수번호';
 COMMENT ON COLUMN new_grad_applicant.upload_id IS '이 줄을 마지막으로 넣거나 고친 올리기 → new_grad_applicant_upload.id(../20261201/db-design.md 3.3)';
 COMMENT ON COLUMN new_grad_applicant.name IS '이름';
@@ -43,12 +95,12 @@ COMMENT ON COLUMN new_grad_applicant.created_by IS '등록아이디. 이 줄을 
 COMMENT ON COLUMN new_grad_applicant.created_at IS '등록일. 이 줄을 처음 넣은 때(올린 때)';
 COMMENT ON COLUMN new_grad_applicant.updated_by IS '수정아이디. 마지막으로 고친 관리자의 사번(다시 올려 값이 바뀌거나 지운 것으로 표시한 사람). 처음에는 NULL';
 COMMENT ON COLUMN new_grad_applicant.updated_at IS '수정일. 마지막으로 고친 때. 처음에는 NULL';
-ALTER TABLE new_grad_applicant ADD CONSTRAINT new_grad_applicant_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
+ALTER TABLE new_grad_applicant ADD CONSTRAINT new_grad_applicant_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(recruitment_id);
 ALTER TABLE new_grad_applicant ADD CONSTRAINT new_grad_applicant_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
 
 -- 기본사항
 CREATE TABLE new_grad_applicant_basic (
-  recruitment_id                       NUMBER(19) NOT NULL,
+  recruitment_id                       VARCHAR2(20 CHAR) NOT NULL,
   applicant_number                     VARCHAR2(20 CHAR) NOT NULL,
   upload_id                            NUMBER(19) NOT NULL,
   progress_stage                       VARCHAR2(50 CHAR),
@@ -96,7 +148,7 @@ CREATE TABLE new_grad_applicant_basic (
   CONSTRAINT new_grad_applicant_basic_check_1 CHECK (is_deleted IN ('Y', 'N'))
 );
 COMMENT ON TABLE new_grad_applicant_basic IS '기본사항';
-COMMENT ON COLUMN new_grad_applicant_basic.recruitment_id IS '채용 시즌 → new_grad_recruitment.id(../20261201/db-design.md 3.2a)';
+COMMENT ON COLUMN new_grad_applicant_basic.recruitment_id IS '채용 시즌 → new_grad_recruitment.recruitment_id(3.1)';
 COMMENT ON COLUMN new_grad_applicant_basic.applicant_number IS '접수번호';
 COMMENT ON COLUMN new_grad_applicant_basic.upload_id IS '이 줄을 마지막으로 넣거나 고친 올리기 → new_grad_applicant_upload.id(../20261201/db-design.md 3.3)';
 COMMENT ON COLUMN new_grad_applicant_basic.progress_stage IS '진행단계';
@@ -140,12 +192,12 @@ COMMENT ON COLUMN new_grad_applicant_basic.created_by IS '등록아이디. 이 �
 COMMENT ON COLUMN new_grad_applicant_basic.created_at IS '등록일. 이 줄을 처음 넣은 때(올린 때)';
 COMMENT ON COLUMN new_grad_applicant_basic.updated_by IS '수정아이디. 마지막으로 고친 관리자의 사번(다시 올려 값이 바뀌거나 지운 것으로 표시한 사람). 처음에는 NULL';
 COMMENT ON COLUMN new_grad_applicant_basic.updated_at IS '수정일. 마지막으로 고친 때. 처음에는 NULL';
-ALTER TABLE new_grad_applicant_basic ADD CONSTRAINT new_grad_applicant_basic_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
+ALTER TABLE new_grad_applicant_basic ADD CONSTRAINT new_grad_applicant_basic_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(recruitment_id);
 ALTER TABLE new_grad_applicant_basic ADD CONSTRAINT new_grad_applicant_basic_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
 
 -- 학력사항
 CREATE TABLE new_grad_applicant_education (
-  recruitment_id        NUMBER(19) NOT NULL,
+  recruitment_id        VARCHAR2(20 CHAR) NOT NULL,
   applicant_number      VARCHAR2(20 CHAR) NOT NULL,
   sequence_number       NUMBER(10) NOT NULL,
   upload_id             NUMBER(19) NOT NULL,
@@ -176,7 +228,7 @@ CREATE TABLE new_grad_applicant_education (
   CONSTRAINT new_grad_applicant_education_check_2 CHECK (is_apply_education IS NULL OR is_apply_education IN ('Y', 'N'))
 );
 COMMENT ON TABLE new_grad_applicant_education IS '학력사항';
-COMMENT ON COLUMN new_grad_applicant_education.recruitment_id IS '채용 시즌 → new_grad_recruitment.id(../20261201/db-design.md 3.2a)';
+COMMENT ON COLUMN new_grad_applicant_education.recruitment_id IS '채용 시즌 → new_grad_recruitment.recruitment_id(3.1)';
 COMMENT ON COLUMN new_grad_applicant_education.applicant_number IS '접수번호';
 COMMENT ON COLUMN new_grad_applicant_education.sequence_number IS '순번(파일의 "순서")';
 COMMENT ON COLUMN new_grad_applicant_education.upload_id IS '이 줄을 마지막으로 넣거나 고친 올리기 → new_grad_applicant_upload.id(../20261201/db-design.md 3.3)';
@@ -202,12 +254,12 @@ COMMENT ON COLUMN new_grad_applicant_education.created_by IS '등록아이디. �
 COMMENT ON COLUMN new_grad_applicant_education.created_at IS '등록일. 이 줄을 처음 넣은 때(올린 때)';
 COMMENT ON COLUMN new_grad_applicant_education.updated_by IS '수정아이디. 마지막으로 고친 관리자의 사번(다시 올려 값이 바뀌거나 지운 것으로 표시한 사람). 처음에는 NULL';
 COMMENT ON COLUMN new_grad_applicant_education.updated_at IS '수정일. 마지막으로 고친 때. 처음에는 NULL';
-ALTER TABLE new_grad_applicant_education ADD CONSTRAINT new_grad_applicant_education_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
+ALTER TABLE new_grad_applicant_education ADD CONSTRAINT new_grad_applicant_education_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(recruitment_id);
 ALTER TABLE new_grad_applicant_education ADD CONSTRAINT new_grad_applicant_education_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
 
 -- 입력과목
 CREATE TABLE new_grad_applicant_course (
-  recruitment_id   NUMBER(19) NOT NULL,
+  recruitment_id   VARCHAR2(20 CHAR) NOT NULL,
   applicant_number VARCHAR2(20 CHAR) NOT NULL,
   sequence_number  NUMBER(10) NOT NULL,
   upload_id        NUMBER(19) NOT NULL,
@@ -231,7 +283,7 @@ CREATE TABLE new_grad_applicant_course (
   CONSTRAINT new_grad_applicant_course_check_1 CHECK (is_deleted IN ('Y', 'N'))
 );
 COMMENT ON TABLE new_grad_applicant_course IS '입력과목';
-COMMENT ON COLUMN new_grad_applicant_course.recruitment_id IS '채용 시즌 → new_grad_recruitment.id(../20261201/db-design.md 3.2a)';
+COMMENT ON COLUMN new_grad_applicant_course.recruitment_id IS '채용 시즌 → new_grad_recruitment.recruitment_id(3.1)';
 COMMENT ON COLUMN new_grad_applicant_course.applicant_number IS '접수번호';
 COMMENT ON COLUMN new_grad_applicant_course.sequence_number IS '순번(올릴 때 파일의 줄 순서대로 매김)';
 COMMENT ON COLUMN new_grad_applicant_course.upload_id IS '이 줄을 마지막으로 넣거나 고친 올리기 → new_grad_applicant_upload.id(../20261201/db-design.md 3.3)';
@@ -251,12 +303,12 @@ COMMENT ON COLUMN new_grad_applicant_course.created_by IS '등록아이디. 이 
 COMMENT ON COLUMN new_grad_applicant_course.created_at IS '등록일. 이 줄을 처음 넣은 때(올린 때)';
 COMMENT ON COLUMN new_grad_applicant_course.updated_by IS '수정아이디. 마지막으로 고친 관리자의 사번(다시 올려 값이 바뀌거나 지운 것으로 표시한 사람). 처음에는 NULL';
 COMMENT ON COLUMN new_grad_applicant_course.updated_at IS '수정일. 마지막으로 고친 때. 처음에는 NULL';
-ALTER TABLE new_grad_applicant_course ADD CONSTRAINT new_grad_applicant_course_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
+ALTER TABLE new_grad_applicant_course ADD CONSTRAINT new_grad_applicant_course_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(recruitment_id);
 ALTER TABLE new_grad_applicant_course ADD CONSTRAINT new_grad_applicant_course_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
 
 -- 어학및자격사항
 CREATE TABLE new_grad_applicant_certificate (
-  recruitment_id     NUMBER(19) NOT NULL,
+  recruitment_id     VARCHAR2(20 CHAR) NOT NULL,
   applicant_number   VARCHAR2(20 CHAR) NOT NULL,
   sequence_number    NUMBER(10) NOT NULL,
   upload_id          NUMBER(19) NOT NULL,
@@ -277,7 +329,7 @@ CREATE TABLE new_grad_applicant_certificate (
   CONSTRAINT new_grad_applicant_certificate_check_1 CHECK (is_deleted IN ('Y', 'N'))
 );
 COMMENT ON TABLE new_grad_applicant_certificate IS '어학및자격사항';
-COMMENT ON COLUMN new_grad_applicant_certificate.recruitment_id IS '채용 시즌 → new_grad_recruitment.id(../20261201/db-design.md 3.2a)';
+COMMENT ON COLUMN new_grad_applicant_certificate.recruitment_id IS '채용 시즌 → new_grad_recruitment.recruitment_id(3.1)';
 COMMENT ON COLUMN new_grad_applicant_certificate.applicant_number IS '접수번호';
 COMMENT ON COLUMN new_grad_applicant_certificate.sequence_number IS '순번(올릴 때 파일의 줄 순서대로 매김)';
 COMMENT ON COLUMN new_grad_applicant_certificate.upload_id IS '이 줄을 마지막으로 넣거나 고친 올리기 → new_grad_applicant_upload.id(../20261201/db-design.md 3.3)';
@@ -294,12 +346,12 @@ COMMENT ON COLUMN new_grad_applicant_certificate.created_by IS '등록아이디.
 COMMENT ON COLUMN new_grad_applicant_certificate.created_at IS '등록일. 이 줄을 처음 넣은 때(올린 때)';
 COMMENT ON COLUMN new_grad_applicant_certificate.updated_by IS '수정아이디. 마지막으로 고친 관리자의 사번(다시 올려 값이 바뀌거나 지운 것으로 표시한 사람). 처음에는 NULL';
 COMMENT ON COLUMN new_grad_applicant_certificate.updated_at IS '수정일. 마지막으로 고친 때. 처음에는 NULL';
-ALTER TABLE new_grad_applicant_certificate ADD CONSTRAINT new_grad_applicant_certificate_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
+ALTER TABLE new_grad_applicant_certificate ADD CONSTRAINT new_grad_applicant_certificate_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(recruitment_id);
 ALTER TABLE new_grad_applicant_certificate ADD CONSTRAINT new_grad_applicant_certificate_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
 
 -- 수상경력
 CREATE TABLE new_grad_applicant_award (
-  recruitment_id     NUMBER(19) NOT NULL,
+  recruitment_id     VARCHAR2(20 CHAR) NOT NULL,
   applicant_number   VARCHAR2(20 CHAR) NOT NULL,
   sequence_number    NUMBER(10) NOT NULL,
   upload_id          NUMBER(19) NOT NULL,
@@ -318,7 +370,7 @@ CREATE TABLE new_grad_applicant_award (
   CONSTRAINT new_grad_applicant_award_check_1 CHECK (is_deleted IN ('Y', 'N'))
 );
 COMMENT ON TABLE new_grad_applicant_award IS '수상경력';
-COMMENT ON COLUMN new_grad_applicant_award.recruitment_id IS '채용 시즌 → new_grad_recruitment.id(../20261201/db-design.md 3.2a)';
+COMMENT ON COLUMN new_grad_applicant_award.recruitment_id IS '채용 시즌 → new_grad_recruitment.recruitment_id(3.1)';
 COMMENT ON COLUMN new_grad_applicant_award.applicant_number IS '접수번호';
 COMMENT ON COLUMN new_grad_applicant_award.sequence_number IS '순번(파일의 "입력순서")';
 COMMENT ON COLUMN new_grad_applicant_award.upload_id IS '이 줄을 마지막으로 넣거나 고친 올리기 → new_grad_applicant_upload.id(../20261201/db-design.md 3.3)';
@@ -333,12 +385,12 @@ COMMENT ON COLUMN new_grad_applicant_award.created_by IS '등록아이디. 이 �
 COMMENT ON COLUMN new_grad_applicant_award.created_at IS '등록일. 이 줄을 처음 넣은 때(올린 때)';
 COMMENT ON COLUMN new_grad_applicant_award.updated_by IS '수정아이디. 마지막으로 고친 관리자의 사번(다시 올려 값이 바뀌거나 지운 것으로 표시한 사람). 처음에는 NULL';
 COMMENT ON COLUMN new_grad_applicant_award.updated_at IS '수정일. 마지막으로 고친 때. 처음에는 NULL';
-ALTER TABLE new_grad_applicant_award ADD CONSTRAINT new_grad_applicant_award_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
+ALTER TABLE new_grad_applicant_award ADD CONSTRAINT new_grad_applicant_award_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(recruitment_id);
 ALTER TABLE new_grad_applicant_award ADD CONSTRAINT new_grad_applicant_award_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
 
 -- 대내외활동
 CREATE TABLE new_grad_applicant_activity (
-  recruitment_id   NUMBER(19) NOT NULL,
+  recruitment_id   VARCHAR2(20 CHAR) NOT NULL,
   applicant_number VARCHAR2(20 CHAR) NOT NULL,
   sequence_number  NUMBER(10) NOT NULL,
   upload_id        NUMBER(19) NOT NULL,
@@ -358,7 +410,7 @@ CREATE TABLE new_grad_applicant_activity (
   CONSTRAINT new_grad_applicant_activity_check_1 CHECK (is_deleted IN ('Y', 'N'))
 );
 COMMENT ON TABLE new_grad_applicant_activity IS '대내외활동';
-COMMENT ON COLUMN new_grad_applicant_activity.recruitment_id IS '채용 시즌 → new_grad_recruitment.id(../20261201/db-design.md 3.2a)';
+COMMENT ON COLUMN new_grad_applicant_activity.recruitment_id IS '채용 시즌 → new_grad_recruitment.recruitment_id(3.1)';
 COMMENT ON COLUMN new_grad_applicant_activity.applicant_number IS '접수번호';
 COMMENT ON COLUMN new_grad_applicant_activity.sequence_number IS '순번(파일의 "입력순서")';
 COMMENT ON COLUMN new_grad_applicant_activity.upload_id IS '이 줄을 마지막으로 넣거나 고친 올리기 → new_grad_applicant_upload.id(../20261201/db-design.md 3.3)';
@@ -374,12 +426,12 @@ COMMENT ON COLUMN new_grad_applicant_activity.created_by IS '등록아이디. �
 COMMENT ON COLUMN new_grad_applicant_activity.created_at IS '등록일. 이 줄을 처음 넣은 때(올린 때)';
 COMMENT ON COLUMN new_grad_applicant_activity.updated_by IS '수정아이디. 마지막으로 고친 관리자의 사번(다시 올려 값이 바뀌거나 지운 것으로 표시한 사람). 처음에는 NULL';
 COMMENT ON COLUMN new_grad_applicant_activity.updated_at IS '수정일. 마지막으로 고친 때. 처음에는 NULL';
-ALTER TABLE new_grad_applicant_activity ADD CONSTRAINT new_grad_applicant_activity_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
+ALTER TABLE new_grad_applicant_activity ADD CONSTRAINT new_grad_applicant_activity_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(recruitment_id);
 ALTER TABLE new_grad_applicant_activity ADD CONSTRAINT new_grad_applicant_activity_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
 
 -- 경력사항
 CREATE TABLE new_grad_applicant_career (
-  recruitment_id   NUMBER(19) NOT NULL,
+  recruitment_id   VARCHAR2(20 CHAR) NOT NULL,
   applicant_number VARCHAR2(20 CHAR) NOT NULL,
   sequence_number  NUMBER(10) NOT NULL,
   upload_id        NUMBER(19) NOT NULL,
@@ -404,7 +456,7 @@ CREATE TABLE new_grad_applicant_career (
   CONSTRAINT new_grad_applicant_career_check_3 CHECK (is_intern IS NULL OR is_intern IN ('Y', 'N'))
 );
 COMMENT ON TABLE new_grad_applicant_career IS '경력사항';
-COMMENT ON COLUMN new_grad_applicant_career.recruitment_id IS '채용 시즌 → new_grad_recruitment.id(../20261201/db-design.md 3.2a)';
+COMMENT ON COLUMN new_grad_applicant_career.recruitment_id IS '채용 시즌 → new_grad_recruitment.recruitment_id(3.1)';
 COMMENT ON COLUMN new_grad_applicant_career.applicant_number IS '접수번호';
 COMMENT ON COLUMN new_grad_applicant_career.sequence_number IS '순번(파일의 "경력입력순서")';
 COMMENT ON COLUMN new_grad_applicant_career.upload_id IS '이 줄을 마지막으로 넣거나 고친 올리기 → new_grad_applicant_upload.id(../20261201/db-design.md 3.3)';
@@ -423,12 +475,12 @@ COMMENT ON COLUMN new_grad_applicant_career.created_by IS '등록아이디. 이 
 COMMENT ON COLUMN new_grad_applicant_career.created_at IS '등록일. 이 줄을 처음 넣은 때(올린 때)';
 COMMENT ON COLUMN new_grad_applicant_career.updated_by IS '수정아이디. 마지막으로 고친 관리자의 사번(다시 올려 값이 바뀌거나 지운 것으로 표시한 사람). 처음에는 NULL';
 COMMENT ON COLUMN new_grad_applicant_career.updated_at IS '수정일. 마지막으로 고친 때. 처음에는 NULL';
-ALTER TABLE new_grad_applicant_career ADD CONSTRAINT new_grad_applicant_career_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
+ALTER TABLE new_grad_applicant_career ADD CONSTRAINT new_grad_applicant_career_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(recruitment_id);
 ALTER TABLE new_grad_applicant_career ADD CONSTRAINT new_grad_applicant_career_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
 
 -- 에세이
 CREATE TABLE new_grad_applicant_essay (
-  recruitment_id   NUMBER(19) NOT NULL,
+  recruitment_id   VARCHAR2(20 CHAR) NOT NULL,
   applicant_number VARCHAR2(20 CHAR) NOT NULL,
   upload_id        NUMBER(19) NOT NULL,
   rw               VARCHAR2(50 CHAR),
@@ -449,7 +501,7 @@ CREATE TABLE new_grad_applicant_essay (
   CONSTRAINT new_grad_applicant_essay_check_1 CHECK (is_deleted IN ('Y', 'N'))
 );
 COMMENT ON TABLE new_grad_applicant_essay IS '에세이';
-COMMENT ON COLUMN new_grad_applicant_essay.recruitment_id IS '채용 시즌 → new_grad_recruitment.id(../20261201/db-design.md 3.2a)';
+COMMENT ON COLUMN new_grad_applicant_essay.recruitment_id IS '채용 시즌 → new_grad_recruitment.recruitment_id(3.1)';
 COMMENT ON COLUMN new_grad_applicant_essay.applicant_number IS '접수번호';
 COMMENT ON COLUMN new_grad_applicant_essay.upload_id IS '이 줄을 마지막으로 넣거나 고친 올리기 → new_grad_applicant_upload.id(../20261201/db-design.md 3.3)';
 COMMENT ON COLUMN new_grad_applicant_essay.rw IS 'RW(뜻 확인 필요)';
@@ -466,5 +518,5 @@ COMMENT ON COLUMN new_grad_applicant_essay.created_by IS '등록아이디. 이 �
 COMMENT ON COLUMN new_grad_applicant_essay.created_at IS '등록일. 이 줄을 처음 넣은 때(올린 때)';
 COMMENT ON COLUMN new_grad_applicant_essay.updated_by IS '수정아이디. 마지막으로 고친 관리자의 사번(다시 올려 값이 바뀌거나 지운 것으로 표시한 사람). 처음에는 NULL';
 COMMENT ON COLUMN new_grad_applicant_essay.updated_at IS '수정일. 마지막으로 고친 때. 처음에는 NULL';
-ALTER TABLE new_grad_applicant_essay ADD CONSTRAINT new_grad_applicant_essay_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
+ALTER TABLE new_grad_applicant_essay ADD CONSTRAINT new_grad_applicant_essay_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(recruitment_id);
 ALTER TABLE new_grad_applicant_essay ADD CONSTRAINT new_grad_applicant_essay_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);

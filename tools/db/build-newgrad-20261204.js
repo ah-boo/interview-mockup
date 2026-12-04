@@ -248,9 +248,65 @@ const TABLES = [
   },
 ]
 
-// 모든 표에 붙는 칸
-const head = (t) => [
-  ['recruitment_id', N(19), 'N', '채용 시즌 → `new_grad_recruitment.id`(`../20261201/db-design.md` 3.2a)', '-'],
+// 채용 시즌: ../20261201/db-design.md 3.2a 의 표를 가져와 키를 바꿨다(2026-12-04 사용자 지시
+// "채용시즌 id를 recruitment_id로 바꾸고 VARCHAR2(20)으로, 값은 NGR2026120000 이런 식"). 끝 다섯 칸은 다른 표와 같은 순서로 옮겼다
+const RECRUITMENT = {
+  name: 'new_grad_recruitment',
+  title: '채용 시즌',
+  own: true,
+  desc: '신입 채용 한 번(예 2026년 하반기 신입 채용). 관리자가 신입 > 채용 시즌에서 만든다. 신입 표 9개가 `recruitment_id` 로 가리킨다. 마감 · 지우기 · 다시 만들기 예약 규칙은 `../20261201/db-design.md` 3.2a와 같다.',
+  pk: ['recruitment_id'],
+  cols: [
+    ['recruitment_id', V(20), 'N', '채용 시즌 ID. `NGR` + 만든 연월 6자리(YYYYMM) + 시퀀스 번호 4자리(앞을 0으로 채움). 예 `NGR2026120000`. 만들 때 매기고 바꾸지 않는다', '-'],
+    ['recruitment_name', V(60), 'N', '채용 시즌 이름(예 "2026년 하반기 신입 채용"). 지우지 않은 시즌끼리 겹치지 않는다', '-'],
+    ['recruitment_year', N(4), 'N', '연도(2000 ~ 2100)', '-'],
+    ['recruitment_half', V(2), 'N', '반기 `H1`(상반기) · `H2`(하반기)', '-'],
+    ['status', V(20), 'N', '상태 `OPEN`(진행 중) · `CLOSED`(마감). 만들 때 `OPEN`', '-'],
+    ['closed_at', TS, 'Y', '마감한 때. 자동 마감은 마지막 면접일의 다음 날 00:00. 진행 중이면 NULL', '-'],
+    ['closed_by', V(30), 'Y', '마감한 관리자의 사번. 자동 마감 · 진행 중이면 NULL', '-'],
+    ['deleted_date', V(8), 'Y', "삭제일 'YYYYMMDD'. 삭제 유무가 `N` 이면 NULL", '-'],
+    ['deleted_by', V(30), 'Y', '지운 관리자의 사번. 삭제 유무가 `N` 이면 NULL', '-'],
+    ['regeneration_scheduled_at', TS, 'Y', '예약한 "확인 필요 모두 다시 만들기"를 시작할 때. 예약이 없으면 NULL', '-'],
+    ['regeneration_requested_at', TS, 'Y', '그 예약을 한 때', '-'],
+    ['regeneration_requested_by', V(30), 'Y', '그 예약을 한 관리자의 사번', '-'],
+  ],
+  tailText: {
+    is_deleted: '삭제 유무. `N` = 지금 시즌, `Y` = 지운 시즌. 만들 때 `N`(기본값)',
+    created_by: '등록아이디. 만든 관리자의 사번',
+    created_at: '등록일. 만든 때',
+    updated_by: '수정아이디. 마지막으로 고친 관리자의 사번(마감 · 다시 열기 · 지우기 · 이 시즌의 올리기 · 조 고치기 · 다시 만들기). 자동 마감이면 NULL',
+    updated_at: '수정일. 마지막으로 고친 때',
+  },
+  checks: [
+    "REGEXP_LIKE(recruitment_id, '^NGR[0-9]{10}$')",
+    'recruitment_year BETWEEN 2000 AND 2100',
+    "recruitment_half IN ('H1', 'H2')",
+    "status IN ('OPEN', 'CLOSED')",
+    "(status = 'OPEN' AND closed_at IS NULL AND closed_by IS NULL) OR (status = 'CLOSED' AND closed_at IS NOT NULL)",
+    "(is_deleted = 'N' AND deleted_date IS NULL AND deleted_by IS NULL) OR (is_deleted = 'Y' AND REGEXP_LIKE(deleted_date, '^[0-9]{8}$') AND deleted_by IS NOT NULL)",
+    '(regeneration_scheduled_at IS NULL AND regeneration_requested_at IS NULL AND regeneration_requested_by IS NULL) OR (regeneration_scheduled_at IS NOT NULL AND regeneration_requested_at IS NOT NULL AND regeneration_requested_by IS NOT NULL)',
+  ],
+  mdExtra: [
+    "- **ID 매기기(결정, 2026-12-04 사용자 지시 \"순번 대신 시퀀스, 빈자리는 0으로 채움\")**: `'NGR' || TO_CHAR(SYSDATE, 'YYYYMM') || LPAD(new_grad_recruitment_sequence.NEXTVAL, 4, '0')`. 예 `NGR2026120000`.",
+    '  - 시퀀스 `new_grad_recruitment_sequence`: 0부터 1씩, 9999까지 **(임시)**. 0부터인 것은 예시 값(`…0000`)에 맞춘 것이다.',
+    '  - 시퀀스는 달이 바뀌어도 0으로 돌아가지 않는다(결정, 2026-12-04 사용자 "이어지게 두어도 상관없어"). 예: 12월에 `NGR2026120000` · `NGR2026120001` 을 만들고 1월에 만들면 `NGR2027010002` 다. 번호가 빠지는 일(만들기 실패 · DB 재시작)도 있다. 번호는 겹치지 않게 하는 데만 쓰고 뜻을 두지 않는다.',
+    '  - 9999를 넘으면 시퀀스가 멈춰 시즌을 만들 수 없다. 한 해 몇 개뿐이라 닿지 않는다고 본다 **(임시)**.',
+    "- **지우지 않은 시즌끼리 이름이 겹치지 않는다**: 함수 유니크 인덱스 `new_grad_recruitment_recruitment_name_unique` `(CASE WHEN is_deleted = 'N' THEN recruitment_name END)`.",
+    '- 찾기용 인덱스: (`status`, `closed_at`)(자동 마감 작업, 마감 30일 뒤 숨김).',
+  ],
+  extraSql: [
+    "CREATE UNIQUE INDEX new_grad_recruitment_recruitment_name_unique ON new_grad_recruitment (CASE WHEN is_deleted = 'N' THEN recruitment_name END);",
+    'CREATE INDEX new_grad_recruitment_status_closed_at_index ON new_grad_recruitment (status, closed_at);',
+    "-- ID: 'NGR' || TO_CHAR(SYSDATE, 'YYYYMM') || LPAD(new_grad_recruitment_sequence.NEXTVAL, 4, '0')",
+    'CREATE SEQUENCE new_grad_recruitment_sequence START WITH 0 MINVALUE 0 MAXVALUE 9999 INCREMENT BY 1 NOCYCLE;',
+  ],
+  skipped: [],
+}
+TABLES.unshift(RECRUITMENT)
+
+// 모든 표에 붙는 칸(채용 시즌 표는 빼고)
+const head = (t) => t.own ? [] : [
+  ['recruitment_id', V(20), 'N', '채용 시즌 → `new_grad_recruitment.recruitment_id`(3.1)', '-'],
   ['applicant_number', V(20), 'N', '접수번호', '접수번호'],
   ...(t.multi ? [['sequence_number', N(10), 'N', t.seqFrom ? `순번(파일의 "${t.seqFrom}")` : '순번(올릴 때 파일의 줄 순서대로 매김)', t.seqFrom || '-']] : []),
   ['upload_id', N(19), 'N', '이 줄을 마지막으로 넣거나 고친 올리기 → `new_grad_applicant_upload.id`(`../20261201/db-design.md` 3.3)', '-'],
@@ -265,8 +321,8 @@ const tail = () => [
 ]
 const DEFAULTS = { is_deleted: "'N'" }
 const CHECK_DELETED = "is_deleted IN ('Y', 'N')"
-const allCols = (t) => [...head(t), ...t.cols, ...tail(t)]
-const pkCols = (t) => ['recruitment_id', 'applicant_number', ...(t.multi ? ['sequence_number'] : [])]
+const allCols = (t) => [...head(t), ...t.cols, ...tail().map((c) => (t.tailText && t.tailText[c[0]] ? [c[0], c[1], c[2], t.tailText[c[0]], c[4]] : c))]
+const pkCols = (t) => t.pk || ['recruitment_id', 'applicant_number', ...(t.multi ? ['sequence_number'] : [])]
 
 // 이름 길이 검사(Oracle 128자)
 for (const t of TABLES) {
@@ -278,13 +334,14 @@ for (const t of TABLES) {
 // ---- 문서 절 ----
 const md = []
 TABLES.forEach((t, i) => {
-  md.push(`### 3.${i + 1} \`${t.name}\` — ${t.title}`, '', `원본 파일: ${t.file}. ${t.desc}`, '')
+  md.push(`### 3.${i + 1} \`${t.name}\` — ${t.title}`, '', t.own ? t.desc : `원본 파일: ${t.file}. ${t.desc}`, '')
   md.push('| 칸 | 형식 | NULL | 뜻 | 원본 항목 |', '|---|---|---|---|---|')
   for (const [c, ty, nl, m, src] of allCols(t)) md.push(`| \`${c}\` | ${ty} | ${nl} | ${m} | ${src} |`)
   md.push('')
   const cons = [`기본 키 (${pkCols(t).map((c) => `\`${c}\``).join(', ')})`, ...[CHECK_DELETED, ...(t.checks || [])].map((c) => `\`CHECK (${c})\``)]
   md.push(`- 제약: ${cons.join(', ')}.`)
-  md.push(`- 외래 키: \`recruitment_id\` → \`new_grad_recruitment.id\`, \`upload_id\` → \`new_grad_applicant_upload.id\`.${i ? ' 접수번호로 신입 지원자 표에는 외래 키를 걸지 않는다(2절 5번).' : ''}`)
+  if (t.own) md.push(...t.mdExtra)
+  else md.push(`- 외래 키: \`recruitment_id\` → \`new_grad_recruitment.recruitment_id\`, \`upload_id\` → \`new_grad_applicant_upload.id\`.${i > 1 ? ' 접수번호로 신입 지원자 표에는 외래 키를 걸지 않는다(2절 5번).' : ''}`)
   if (t.skipped.length) {
     md.push('- 저장하지 않는 원본 항목:')
     for (const [items, why] of t.skipped) md.push(`  - ${items}: ${WHY[why]}`)
@@ -302,9 +359,9 @@ fs.writeFileSync(DOC, doc)
 
 // ---- 생성 스크립트 ----
 const sql = [
-  '-- 새 구상(docs/20261204/new-grad-db.md)의 신입 지원자 표 9개. Oracle 19c.',
+  '-- 새 구상(docs/20261204/new-grad-db.md)의 채용 시즌 표와 신입 지원자 표 9개. Oracle 19c.',
   '-- tools/db/build-newgrad-20261204.js 가 만든다. 손으로 고치지 않는다.',
-  '-- 채용 시즌(new_grad_recruitment)과 올린 기록(new_grad_applicant_upload)은 ../20261201/db-schema-oracle.sql 의 것을 쓴다.',
+  '-- 올린 기록(new_grad_applicant_upload)은 ../20261201/db-schema-oracle.sql 의 것을 쓰되, 그 표의 recruitment_id 도 VARCHAR2(20 CHAR) 로 바꿔야 한다(문서 5절).',
   '',
 ]
 for (const t of TABLES) {
@@ -317,7 +374,8 @@ for (const t of TABLES) {
   sql.push(lines.join(',\n'), ');')
   sql.push(`COMMENT ON TABLE ${t.name} IS '${t.title}';`)
   for (const [c, , , m] of cols) sql.push(`COMMENT ON COLUMN ${t.name}.${c} IS '${m.replace(/`/g, '').replace(/'/g, "''")}';`)
-  sql.push(`ALTER TABLE ${t.name} ADD CONSTRAINT ${t.name}_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);`)
+  if (t.own) { sql.push(...t.extraSql, ''); continue }
+  sql.push(`ALTER TABLE ${t.name} ADD CONSTRAINT ${t.name}_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(recruitment_id);`)
   sql.push(`ALTER TABLE ${t.name} ADD CONSTRAINT ${t.name}_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);`)
   // upload_id 에는 인덱스를 두지 않는다(올린 기록은 지우지 않는다. ../20261201/db-rules.md 0절 14번)
   sql.push('')
