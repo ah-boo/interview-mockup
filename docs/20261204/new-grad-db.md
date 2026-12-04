@@ -33,9 +33,116 @@ erDiagram
     new_grad_applicant ||..o{ new_grad_applicant_activity : "접수번호"
     new_grad_applicant ||..o{ new_grad_applicant_career : "접수번호"
     new_grad_applicant ||..o| new_grad_applicant_essay : "접수번호"
+
+    new_grad_recruitment {
+        NUMBER id PK
+        VARCHAR2 recruitment_name UK "시즌 이름"
+        NUMBER recruitment_year "연도"
+        VARCHAR2 recruitment_half "반기 H1 · H2"
+        VARCHAR2 status "OPEN · CLOSED"
+        TIMESTAMP closed_at
+        VARCHAR2 closed_by
+        VARCHAR2 is_deleted "Y · N"
+        VARCHAR2 deleted_date "YYYYMMDD"
+        VARCHAR2 deleted_by
+        TIMESTAMP regeneration_scheduled_at
+        TIMESTAMP regeneration_requested_at
+        VARCHAR2 regeneration_requested_by
+        TIMESTAMP created_at
+        VARCHAR2 created_by
+        TIMESTAMP updated_at
+        VARCHAR2 updated_by
+    }
+    new_grad_applicant {
+        NUMBER recruitment_id PK, FK
+        VARCHAR2 applicant_number PK "접수번호"
+        NUMBER upload_id FK
+        VARCHAR2 name "이름"
+        VARCHAR2 applicant_type "유형"
+        VARCHAR2 company_name "지원회사명"
+        NUMBER recruitment_year "채용년도"
+        VARCHAR2 recruitment_category "채용구분"
+        VARCHAR2 recruitment_round "채용차수"
+        VARCHAR2 apply_division "지원부문"
+        VARCHAR2 job_group "그룹직군"
+        VARCHAR2 job_category "지원직군"
+    }
+    new_grad_applicant_basic {
+        NUMBER recruitment_id PK, FK
+        VARCHAR2 applicant_number PK
+        NUMBER upload_id FK
+        VARCHAR2 etc "기본사항 나머지 36칸(3.2)"
+    }
+    new_grad_applicant_education {
+        NUMBER recruitment_id PK, FK
+        VARCHAR2 applicant_number PK
+        NUMBER sequence_number PK "순서"
+        NUMBER upload_id FK
+    }
+    new_grad_applicant_course {
+        NUMBER recruitment_id PK, FK
+        VARCHAR2 applicant_number PK
+        NUMBER sequence_number PK "줄 순서"
+        NUMBER upload_id FK
+    }
+    new_grad_applicant_certificate {
+        NUMBER recruitment_id PK, FK
+        VARCHAR2 applicant_number PK
+        NUMBER sequence_number PK "줄 순서"
+        NUMBER upload_id FK
+    }
+    new_grad_applicant_award {
+        NUMBER recruitment_id PK, FK
+        VARCHAR2 applicant_number PK
+        NUMBER sequence_number PK "입력순서"
+        NUMBER upload_id FK
+    }
+    new_grad_applicant_activity {
+        NUMBER recruitment_id PK, FK
+        VARCHAR2 applicant_number PK
+        NUMBER sequence_number PK "입력순서"
+        NUMBER upload_id FK
+    }
+    new_grad_applicant_career {
+        NUMBER recruitment_id PK, FK
+        VARCHAR2 applicant_number PK
+        NUMBER sequence_number PK "경력입력순서"
+        NUMBER upload_id FK
+    }
+    new_grad_applicant_essay {
+        NUMBER recruitment_id PK, FK
+        VARCHAR2 applicant_number PK
+        NUMBER upload_id FK
+    }
 ```
 
-점선은 외래 키 없이 (채용 시즌, 접수번호) 글자로 잇는다는 뜻이다(2절 5번).
+실선은 외래 키, 점선은 외래 키 없이 (채용 시즌, 접수번호) 글자로 잇는다는 뜻이다(2절 5번). 그림에는 키 칸만 적었다. 모든 칸은 3절에 있다. 2 ~ 9번 표도 모두 `recruitment_id` 로 채용 시즌을 가리키지만(외래 키), 그림이 복잡해지지 않게 선은 1번 표에만 그렸다.
+
+### 1.1 `new_grad_recruitment` — 채용 시즌(그대로 쓰는 표)
+
+`../20261201/db-design.md` 3.2a의 표를 바꾸지 않고 쓴다. 칸만 옮겨 적는다(규칙은 3.2a).
+
+| 칸 | 형식 | NULL | 뜻 |
+|---|---|---|---|
+| `id` | NUMBER(19) | N | 기본 키. 신입 표 9개가 `recruitment_id` 로 가리킨다 |
+| `recruitment_name` | VARCHAR2(60 CHAR) | N | 채용 시즌 이름(예 "2026년 하반기 신입 채용"). 지우지 않은 시즌끼리 겹치지 않는다 |
+| `recruitment_year` | NUMBER(4) | N | 연도(2000 ~ 2100) |
+| `recruitment_half` | VARCHAR2(2 CHAR) | N | 반기 `H1` · `H2` |
+| `status` | VARCHAR2(20 CHAR) | N | `OPEN`(진행 중) · `CLOSED`(마감) |
+| `closed_at` | TIMESTAMP | Y | 마감한 때(자동 마감은 마지막 면접일 다음 날 00:00) |
+| `closed_by` | VARCHAR2(30 CHAR) | Y | 마감한 관리자의 사번. 자동 마감이면 NULL |
+| `is_deleted` | VARCHAR2(1 CHAR) | N | 삭제 유무 `Y` · `N` |
+| `deleted_date` | VARCHAR2(8 CHAR) | Y | 삭제일 'YYYYMMDD' |
+| `deleted_by` | VARCHAR2(30 CHAR) | Y | 지운 관리자의 사번 |
+| `regeneration_scheduled_at` | TIMESTAMP | Y | 예약한 "확인 필요 모두 다시 만들기"를 시작할 때 |
+| `regeneration_requested_at` | TIMESTAMP | Y | 그 예약을 한 때 |
+| `regeneration_requested_by` | VARCHAR2(30 CHAR) | Y | 그 예약을 한 관리자의 사번 |
+| `created_at` | TIMESTAMP | N | 등록일 |
+| `created_by` | VARCHAR2(30 CHAR) | N | 등록자 사번 |
+| `updated_at` | TIMESTAMP | Y | 마지막으로 고친 때 |
+| `updated_by` | VARCHAR2(30 CHAR) | Y | 마지막으로 고친 관리자의 사번 |
+
+- 신입 지원자 표의 채용년도 · 채용구분 · 채용차수(파일의 값)와 이 표의 연도 · 반기(관리자가 정한 값)는 따로다. 파일 값으로 시즌을 검사할지는 4절 6번에서 정한다.
 
 그대로 쓰는 표(`../20261201/db-design.md`):
 
