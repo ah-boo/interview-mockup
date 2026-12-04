@@ -1,0 +1,322 @@
+// 새 구상(docs/20261204)의 신입 지원자 DB: 표 9개의 칸을 한 곳(아래 TABLES)에 적고
+// 설계 문서의 "표별 칸" 절(docs/20261204/new-grad-db.md 의 표시 사이)과 Oracle 생성 스크립트(docs/20261204/new-grad-db.sql)를 만든다.
+// 쓰는 법: node tools/db/build-newgrad-20261204.js
+// 원본 항목 이름은 docs/20261204/upload-items.md(2026-12-04 사용자가 준 목록) 그대로다.
+const fs = require('fs')
+const path = require('path')
+
+const V = (n) => `VARCHAR2(${n} CHAR)`
+const YM = V(7)
+const YN = V(1)
+const CLOB = 'CLOB'
+const TS = 'TIMESTAMP'
+const N = (p, s) => (s === undefined ? `NUMBER(${p})` : `NUMBER(${p},${s})`)
+
+// 빼는 이유(문서에 적는 말)
+const WHY = {
+  COMMON: '신입 지원자 표에 한 번만 둔다',
+  KEY: '키 칸',
+  ID: '저장하지 않는다(주민번호 · 생년월일. 접수번호로 잇는다)',
+  BLIND: '저장하지 않는다(블라인드)',
+  PRIVATE: '저장하지 않는다(개인 연락 · 민감 정보)',
+  DUP: '저장하지 않는다(학력사항의 지원학력 줄과 같은 값으로 본다. 다르면 다시 정한다)',
+  UNUSED: '저장하지 않는다(면접 · 질문에 쓰지 않는다)',
+}
+// 여러 파일에 반복되는 채용 구분 항목
+const RECRUIT = ['지원회사명', '채용년도', '채용구분', '채용차수']
+
+// 칸: [이름, 형식, NULL 가능(Y/N), 뜻, 원본 항목]
+const TABLES = [
+  {
+    name: 'new_grad_applicant',
+    title: '신입 지원자',
+    file: '기본사항(지원자 줄을 만든다)',
+    desc: '채용 시즌마다 지원자당 1줄. 여러 파일에 함께 나오는 공통 항목과 유형을 둔다. 목록 · 질문 · 면접 화면은 이 표를 읽는다. **기본사항을 올릴 때만 줄을 만들고 고친다.**',
+    multi: false,
+    cols: [
+      ['name', V(50), 'N', '이름', '이름'],
+      ['applicant_type', V(20), 'N', '유형 코드 `OPEN`(공채) · `INTERN`(인턴) · `SCHOLARSHIP`(장학생). 기본사항의 값으로 서버가 정한다(규칙 4)', '(판정)'],
+      ['company_name', V(100), 'Y', '지원회사명', '지원회사명'],
+      ['recruitment_year', N(4), 'Y', '채용년도', '채용년도'],
+      ['recruitment_category', V(50), 'Y', '채용구분', '채용구분'],
+      ['recruitment_round', V(20), 'Y', '채용차수', '채용차수'],
+      ['apply_division', V(50), 'Y', '지원부문', '지원부문'],
+      ['job_group', V(50), 'Y', '그룹직군', '그룹직군'],
+      ['job_category', V(50), 'Y', '지원직군', '지원직군'],
+    ],
+    updatable: true,
+    checks: ["applicant_type IN ('OPEN', 'INTERN', 'SCHOLARSHIP')"],
+    skipped: [],
+  },
+  {
+    name: 'new_grad_applicant_basic',
+    title: '기본사항',
+    file: '기본사항(90개)',
+    desc: '채용 시즌마다 지원자당 1줄. 기본사항 파일에서 신입 지원자 표에 두지 않은 나머지 가운데 저장하는 것.',
+    multi: false,
+    cols: [
+      ['progress_stage', V(50), 'Y', '진행단계', '진행단계'],
+      ['pass_status', V(50), 'Y', '합불상태', '합불상태'],
+      ['apply_division_1', V(50), 'Y', '지원부문_1(지원부문과 별도 항목. 뜻 확인 필요)', '지원부문_1'],
+      ['job_group_1', V(50), 'Y', '그룹직군_1(그룹직군과 별도 항목. 뜻 확인 필요)', '그룹직군_1'],
+      ['major_field', V(50), 'Y', '전공계열', '전공계열'],
+      ['desired_job_1', V(50), 'Y', '희망직군1', '희망직군1'],
+      ['desired_job_2', V(50), 'Y', '희망직군2', '희망직군2'],
+      ['desired_job_3', V(50), 'Y', '희망직군3', '희망직군3'],
+      ['desired_region_1', V(50), 'Y', '희망지역1', '희망지역1'],
+      ['desired_region_2', V(50), 'Y', '희망지역2', '희망지역2'],
+      ['desired_region_3', V(50), 'Y', '희망지역3', '희망지역3'],
+      ['hobby_and_skill', V(200), 'Y', '취미및특기', '취미및특기'],
+      ['respected_person', V(100), 'Y', '존경인물', '존경인물'],
+      ['respected_reason', CLOB, 'Y', '존경이유', '존경이유'],
+      ['test_type', V(50), 'Y', '검사유형', '검사유형'],
+      ['job_posting_number', V(50), 'Y', '지원공고번호', '지원공고번호'],
+      ['final_education', V(50), 'Y', '최종학력', '최종학력'],
+      ['apply_education', V(50), 'Y', '지원학력', '지원학력'],
+      ['major_credit', N(5, 1), 'Y', '전공이수학점', '전공이수학점'],
+      ['major_grade_point_average', N(5, 2), 'Y', '전공평균평점', '전공평균평점'],
+      ['major_grade_point_maximum', N(5, 2), 'Y', '전공만점', '전공만점'],
+      ['major_grade_point_converted', N(5, 2), 'Y', '전공환산학점', '전공환산학점'],
+      ['liberal_credit', N(5, 1), 'Y', '교양기타이수학점', '교양기타이수학점'],
+      ['liberal_grade_point_average', N(5, 2), 'Y', '교양기타평균평점', '교양기타평균평점'],
+      ['liberal_grade_point_maximum', N(5, 2), 'Y', '교양기타만점', '교양기타만점'],
+      ['liberal_grade_point_converted', N(5, 2), 'Y', '교양기타환산학점', '교양기타환산학점'],
+      ['total_credit', N(5, 1), 'Y', '전체이수학점', '전체이수학점'],
+      ['total_grade_point_average', N(5, 2), 'Y', '전체평균평점', '전체평균평점'],
+      ['total_grade_point_maximum', N(5, 2), 'Y', '전체만점', '전체만점'],
+      ['total_grade_point_converted', N(5, 2), 'Y', '전체환산학점', '전체환산학점'],
+      ['main_activities', CLOB, 'Y', '주요활동사항', '주요활동사항'],
+      ['required_language', V(100), 'Y', '필수어학', '필수어학'],
+      ['required_language_test_at', TS, 'Y', '필수어학 응시일자', '응시일자'],
+      ['required_language_grade', V(30), 'Y', '필수어학 등급', '등급'],
+      ['required_language_test_location', V(100), 'Y', '필수어학 응시장소', '응시장소'],
+      ['required_language_certificate_number', V(50), 'Y', '필수어학 자격번호', '자격번호'],
+    ],
+    skipped: [
+      [RECRUIT.join(' · '), 'COMMON'], ['접수번호', 'KEY'], ['생년월일', 'ID'], ['이름 · 지원부문 · 그룹직군 · 지원직군', 'COMMON'],
+      ['정보제공동의회사1 ~ 3', 'UNUSED'], ['국적', 'BLIND'], ['보훈구분 · 보훈번호 · 장애구분 · 장애등급', 'PRIVATE'],
+      ['적성검사응시지역 · 응시언어 · 영어사유 · 도움여부 · 요청사항', 'UNUSED'], ['저소득층여부 · 저소득층구분', 'PRIVATE'],
+      ['입학년월 · 졸업년월 · 졸업여부 · 학교명 · 전공명 · 단과대학 · 만점학점 · 취득학점 · 환산학점 · 학업과정중특기사항 · 석사이상세부전공 · 석사이상논문명 · 지도교수', 'DUP'],
+      ['학교지역', 'BLIND'], ['우편번호 · 주소 · 주소상세 · 연락처 · 휴대폰 · 이메일1 · 이메일2', 'PRIVATE'],
+      ['병역사항 · 비대상면제구분 · 면제세부사유 · 군별 · 전역구분 · 전역계급 · 입대일 · 전역일', 'BLIND'],
+    ],
+  },
+  {
+    name: 'new_grad_applicant_education',
+    title: '학력사항',
+    file: '학력사항(27개)',
+    desc: '지원자당 여러 줄. 순번은 파일의 "순서"다.',
+    multi: true,
+    seqFrom: '순서',
+    cols: [
+      ['education_level', V(30), 'Y', '학력', '학력'],
+      ['admission_year_month', YM, 'Y', '입학년월 \'YYYY-MM\'', '입학년월'],
+      ['graduation_year_month', YM, 'Y', '졸업년월 \'YYYY-MM\'', '졸업년월'],
+      ['graduation_status', V(20), 'Y', '졸업여부', '졸업여부'],
+      ['school_code', V(20), 'Y', '학교코드', '학교코드'],
+      ['school_name', V(100), 'Y', '학교명', '학교명'],
+      ['is_apply_education', YN, 'Y', '지원학력여부 `Y` · `N`', '지원학력여부'],
+      ['major_field', V(50), 'Y', '전공계열', '전공계열'],
+      ['major_name', V(100), 'Y', '전공명', '전공명'],
+      ['college_name', V(100), 'Y', '단과대학', '단과대학'],
+      ['grade_point_maximum', N(3, 2), 'Y', '만점학점', '만점학점'],
+      ['grade_point_earned', N(3, 2), 'Y', '취득학점', '취득학점'],
+      ['grade_point_converted', N(5, 2), 'Y', '환산학점', '환산학점'],
+      ['academic_note', CLOB, 'Y', '학업과정중특기사항', '학업과정중특기사항'],
+      ['graduate_detail_major', V(100), 'Y', '석사이상세부전공', '석사이상세부전공'],
+      ['graduate_thesis_title', V(300), 'Y', '석사이상논문명', '석사이상논문명'],
+      ['advisor', V(50), 'Y', '지도교수', '지도교수'],
+    ],
+    checks: ["is_apply_education IS NULL OR is_apply_education IN ('Y', 'N')"],
+    skipped: [[RECRUIT.join(' · '), 'COMMON'], ['접수번호', 'KEY'], ['주민번호', 'ID'], ['이름', 'COMMON'], ['학교지역코드 · 학교지역', 'BLIND']],
+  },
+  {
+    name: 'new_grad_applicant_course',
+    title: '입력과목',
+    file: '입력과목(21개)',
+    desc: '지원자당 여러 줄. 파일에 순서 항목이 없어 올릴 때 파일의 줄 순서대로 순번을 매긴다.',
+    multi: true,
+    seqFrom: null,
+    cols: [
+      ['grade_year', N(2), 'Y', '학년', '학년'],
+      ['course_year', N(4), 'Y', '수강년도', '수강년도'],
+      ['semester', V(10), 'Y', '학기', '학기'],
+      ['course_type', V(20), 'Y', '구분(전공필수 · 전공선택 등)', '구분'],
+      ['course_name', V(100), 'Y', '전공과목명', '전공과목명'],
+      ['credit', N(3, 1), 'Y', '취득학점(이수학점, 예 3)', '취득학점'],
+      ['grade', V(5), 'Y', '취득학점_1(성적, 예 A+)', '취득학점_1'],
+      ['remark', V(200), 'Y', '비고', '비고'],
+      ['school_name', V(100), 'Y', '학교', '학교'],
+      ['major_field', V(50), 'Y', '전공계열', '전공계열'],
+      ['major_name', V(100), 'Y', '전공', '전공'],
+    ],
+    skipped: [['회사 · 회사코드 · 채용년도 · 채용구분 · 채용차수 · 공고번호 · 지원부문', 'COMMON'], ['접수번호', 'KEY'], ['주민번호', 'ID'], ['성명', 'COMMON']],
+  },
+  {
+    name: 'new_grad_applicant_certificate',
+    title: '어학및자격사항',
+    file: '어학및자격사항(18개)',
+    desc: '지원자당 여러 줄. 파일에 순서 항목이 없어 올릴 때 파일의 줄 순서대로 순번을 매긴다.',
+    multi: true,
+    seqFrom: null,
+    cols: [
+      ['category', V(20), 'Y', 'GBN(어학 · 자격증 구분으로 본다. 확인 필요)', 'GBN'],
+      ['certificate_name', V(100), 'Y', '자격종류', '자격종류'],
+      ['certificate_grade', V(30), 'Y', '자격등급', '자격등급'],
+      ['score', N(6, 1), 'Y', '자격취득점수', '자격취득점수'],
+      ['maximum_score', N(6, 1), 'Y', '자격만점', '자격만점'],
+      ['acquired_at', TS, 'Y', '취득일자', '취득일자'],
+      ['certificate_number', V(50), 'Y', '취득번호', '취득번호'],
+      ['test_location', V(100), 'Y', '응시장소', '응시장소'],
+    ],
+    skipped: [[RECRUIT.join(' · ') + ' · 지원부문 · 그룹직군 · 지원직군', 'COMMON'], ['접수번호', 'KEY'], ['생년월일', 'ID'], ['이름', 'COMMON']],
+  },
+  {
+    name: 'new_grad_applicant_award',
+    title: '수상경력',
+    file: '수상경력(14개)',
+    desc: '지원자당 여러 줄. 순번은 파일의 "입력순서"다.',
+    multi: true,
+    seqFrom: '입력순서',
+    cols: [
+      ['award_type', V(20), 'Y', '구분', '구분'],
+      ['award_year_month', YM, 'Y', '수상년월 \'YYYY-MM\'', '수상년월'],
+      ['award_name', V(200), 'Y', '수상명', '수상명'],
+      ['award_organization', V(100), 'Y', '수상단체', '수상단체'],
+      ['award_detail', CLOB, 'Y', '수상상세설명', '수상상세설명'],
+      ['season_id', V(50), 'Y', 'SEASONID(뜻 확인 필요)', 'SEASONID'],
+    ],
+    skipped: [[RECRUIT.join(' · '), 'COMMON'], ['접수번호', 'KEY'], ['생년월일', 'ID'], ['이름', 'COMMON']],
+  },
+  {
+    name: 'new_grad_applicant_activity',
+    title: '대내외활동',
+    file: '대내외활동(19개)',
+    desc: '지원자당 여러 줄. 순번은 파일의 "입력순서"다.',
+    multi: true,
+    seqFrom: '입력순서',
+    cols: [
+      ['category_code', V(20), 'Y', 'GBNCD(구분의 코드로 본다. 확인 필요)', 'GBNCD'],
+      ['category', V(20), 'Y', '구분', '구분'],
+      ['activity_type', V(30), 'Y', '활동구분', '활동구분'],
+      ['start_year_month', YM, 'Y', '시작년월 \'YYYY-MM\'', '시작년월'],
+      ['end_year_month', YM, 'Y', '종료년월 \'YYYY-MM\'', '종료년월'],
+      ['activity_name', V(200), 'Y', '활동명', '활동명'],
+      ['activity_detail', CLOB, 'Y', '활동상세설명', '활동상세설명'],
+    ],
+    skipped: [[RECRUIT.join(' · ') + ' · 지원학력 · 지원부문 · 그룹직군 · 지원직군', 'COMMON'], ['접수번호', 'KEY'], ['생년월일', 'ID'], ['이름', 'COMMON']],
+  },
+  {
+    name: 'new_grad_applicant_career',
+    title: '경력사항',
+    file: '경력사항(21개)',
+    desc: '지원자당 여러 줄. 순번은 파일의 "경력입력순서"다.',
+    multi: true,
+    seqFrom: '경력입력순서',
+    cols: [
+      ['company_name', V(100), 'Y', '근무처', '근무처'],
+      ['is_employed', YN, 'Y', '재직여부 `Y` · `N`', '재직여부'],
+      ['join_year_month', YM, 'Y', '입사년월 \'YYYY-MM\'', '입사년월'],
+      ['leave_year_month', YM, 'Y', '퇴직년월 \'YYYY-MM\'. 재직 중이면 NULL', '퇴직년월'],
+      ['department', V(100), 'Y', '부서명', '부서명'],
+      ['position', V(50), 'Y', '직위', '직위'],
+      ['job_duty', V(100), 'Y', '직무', '직무'],
+      ['location', V(100), 'Y', '소재지', '소재지'],
+      ['is_intern', YN, 'Y', '인턴여부 `Y` · `N`', '인턴여부'],
+      ['career_detail', CLOB, 'Y', '경력상세설명', '경력상세설명'],
+    ],
+    checks: ["is_employed IS NULL OR is_employed IN ('Y', 'N')", "is_intern IS NULL OR is_intern IN ('Y', 'N')"],
+    skipped: [[RECRUIT.join(' · ') + ' · 지원부문 · 그룹직군 · 지원직군', 'COMMON'], ['접수번호', 'KEY'], ['주민번호', 'ID'], ['이름', 'COMMON']],
+  },
+  {
+    name: 'new_grad_applicant_essay',
+    title: '에세이',
+    file: '에세이(16개)',
+    desc: '채용 시즌마다 지원자당 1줄.',
+    multi: false,
+    cols: [
+      ['rw', V(50), 'Y', 'RW(뜻 확인 필요)', 'RW'],
+      ['essay_topic_1', V(500), 'Y', '에세이주제1', '에세이주제1'],
+      ['essay_1', CLOB, 'Y', '에세이1', '에세이1'],
+      ['essay_topic_2', V(500), 'Y', '에세이주제2', '에세이주제2'],
+      ['essay_2', CLOB, 'Y', '에세이2', '에세이2'],
+      ['essay_topic_3', V(500), 'Y', '에세이주제3', '에세이주제3'],
+      ['essay_3', CLOB, 'Y', '에세이3', '에세이3'],
+      ['essay_topic_4', V(500), 'Y', '에세이주제4', '에세이주제4'],
+      ['essay_4', CLOB, 'Y', '에세이4', '에세이4'],
+    ],
+    skipped: [[RECRUIT.join(' · '), 'COMMON'], ['접수번호', 'KEY'], ['주민번호', 'ID'], ['이름', 'COMMON']],
+  },
+]
+
+// 모든 표에 붙는 칸
+const head = (t) => [
+  ['recruitment_id', N(19), 'N', '채용 시즌 → `new_grad_recruitment.id`(`../20261201/db-design.md` 3.2a)', '-'],
+  ['applicant_number', V(20), 'N', '접수번호', '접수번호'],
+  ...(t.multi ? [['sequence_number', N(10), 'N', t.seqFrom ? `순번(파일의 "${t.seqFrom}")` : '순번(올릴 때 파일의 줄 순서대로 매김)', t.seqFrom || '-']] : []),
+  ['upload_id', N(19), 'N', '이 줄을 넣은 올리기 → `new_grad_applicant_upload.id`(`../20261201/db-design.md` 3.3)', '-'],
+]
+const tail = (t) => [
+  ['created_at', TS, 'N', '등록일. 이 줄을 넣은 때(올린 때)', '-'],
+  ['created_by', V(30), 'N', '등록자. 올린 관리자의 사번', '-'],
+  ...(t.updatable ? [['updated_at', TS, 'Y', '마지막으로 고친 때(다시 올려 값이 바뀐 때)', '-'], ['updated_by', V(30), 'Y', '마지막으로 고친 관리자의 사번', '-']] : []),
+]
+const allCols = (t) => [...head(t), ...t.cols, ...tail(t)]
+const pkCols = (t) => ['recruitment_id', 'applicant_number', ...(t.multi ? ['sequence_number'] : [])]
+
+// 이름 길이 검사(Oracle 128자)
+for (const t of TABLES) {
+  for (const n of [t.name, `${t.name}_primary_key`, `${t.name}_recruitment_id_foreign_key`, `${t.name}_upload_id_foreign_key`]) if (n.length > 128) throw new Error(`이름이 깁니다: ${n}`)
+  const seen = new Set()
+  for (const [c] of allCols(t)) { if (seen.has(c)) throw new Error(`${t.name}.${c} 겹침`); seen.add(c) }
+}
+
+// ---- 문서 절 ----
+const md = []
+TABLES.forEach((t, i) => {
+  md.push(`### 3.${i + 1} \`${t.name}\` — ${t.title}`, '', `원본 파일: ${t.file}. ${t.desc}`, '')
+  md.push('| 칸 | 형식 | NULL | 뜻 | 원본 항목 |', '|---|---|---|---|---|')
+  for (const [c, ty, nl, m, src] of allCols(t)) md.push(`| \`${c}\` | ${ty} | ${nl} | ${m} | ${src} |`)
+  md.push('')
+  const cons = [`기본 키 (${pkCols(t).map((c) => `\`${c}\``).join(', ')})`, ...(t.checks || []).map((c) => `\`CHECK (${c})\``)]
+  md.push(`- 제약: ${cons.join(', ')}.`)
+  md.push(`- 외래 키: \`recruitment_id\` → \`new_grad_recruitment.id\`, \`upload_id\` → \`new_grad_applicant_upload.id\`.${i ? ' 접수번호로 신입 지원자 표에는 외래 키를 걸지 않는다(2절 5번).' : ''}`)
+  if (t.skipped.length) {
+    md.push('- 저장하지 않는 원본 항목:')
+    for (const [items, why] of t.skipped) md.push(`  - ${items}: ${WHY[why]}`)
+  }
+  md.push('')
+})
+const DOC = path.join(__dirname, '../../docs/20261204/new-grad-db.md')
+const BEGIN = '<!-- 표별 칸: tools/db/build-newgrad-20261204.js 가 만든다. 손으로 고치지 않는다 -->'
+const END = '<!-- 표별 칸 끝 -->'
+let doc = fs.readFileSync(DOC, 'utf8').replace(/\r\n/g, '\n')
+const a = doc.indexOf(BEGIN), b = doc.indexOf(END)
+if (a < 0 || b < a) throw new Error('문서에 표시가 없습니다')
+doc = doc.slice(0, a + BEGIN.length) + '\n\n' + md.join('\n') + '\n' + doc.slice(b)
+fs.writeFileSync(DOC, doc)
+
+// ---- 생성 스크립트 ----
+const sql = [
+  '-- 새 구상(docs/20261204/new-grad-db.md)의 신입 지원자 표 9개. Oracle 19c.',
+  '-- tools/db/build-newgrad-20261204.js 가 만든다. 손으로 고치지 않는다.',
+  '-- 채용 시즌(new_grad_recruitment)과 올린 기록(new_grad_applicant_upload)은 ../20261201/db-schema-oracle.sql 의 것을 쓴다.',
+  '',
+]
+for (const t of TABLES) {
+  const cols = allCols(t)
+  const w = Math.max(...cols.map(([c]) => c.length))
+  sql.push(`-- ${t.title}`, `CREATE TABLE ${t.name} (`)
+  const lines = cols.map(([c, ty, nl]) => `  ${c.padEnd(w)} ${ty}${nl === 'N' ? ' NOT NULL' : ''}`)
+  lines.push(`  CONSTRAINT ${t.name}_primary_key PRIMARY KEY (${pkCols(t).join(', ')})`)
+  ;(t.checks || []).forEach((c, k) => lines.push(`  CONSTRAINT ${t.name}_check_${k + 1} CHECK (${c})`))
+  sql.push(lines.join(',\n'), ');')
+  sql.push(`COMMENT ON TABLE ${t.name} IS '${t.title}';`)
+  for (const [c, , , m] of cols) sql.push(`COMMENT ON COLUMN ${t.name}.${c} IS '${m.replace(/`/g, '').replace(/'/g, "''")}';`)
+  sql.push(`ALTER TABLE ${t.name} ADD CONSTRAINT ${t.name}_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);`)
+  sql.push(`ALTER TABLE ${t.name} ADD CONSTRAINT ${t.name}_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);`)
+  // upload_id 에는 인덱스를 두지 않는다(올린 기록은 지우지 않는다. ../20261201/db-rules.md 0절 14번)
+  sql.push('')
+}
+fs.writeFileSync(path.join(__dirname, '../../docs/20261204/new-grad-db.sql'), sql.join('\n'))
+console.log(TABLES.map((t) => `${t.name} ${allCols(t).length}칸`).join('\n'))

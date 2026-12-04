@@ -1,0 +1,411 @@
+-- 새 구상(docs/20261204/new-grad-db.md)의 신입 지원자 표 9개. Oracle 19c.
+-- tools/db/build-newgrad-20261204.js 가 만든다. 손으로 고치지 않는다.
+-- 채용 시즌(new_grad_recruitment)과 올린 기록(new_grad_applicant_upload)은 ../20261201/db-schema-oracle.sql 의 것을 쓴다.
+
+-- 신입 지원자
+CREATE TABLE new_grad_applicant (
+  recruitment_id       NUMBER(19) NOT NULL,
+  applicant_number     VARCHAR2(20 CHAR) NOT NULL,
+  upload_id            NUMBER(19) NOT NULL,
+  name                 VARCHAR2(50 CHAR) NOT NULL,
+  applicant_type       VARCHAR2(20 CHAR) NOT NULL,
+  company_name         VARCHAR2(100 CHAR),
+  recruitment_year     NUMBER(4),
+  recruitment_category VARCHAR2(50 CHAR),
+  recruitment_round    VARCHAR2(20 CHAR),
+  apply_division       VARCHAR2(50 CHAR),
+  job_group            VARCHAR2(50 CHAR),
+  job_category         VARCHAR2(50 CHAR),
+  created_at           TIMESTAMP NOT NULL,
+  created_by           VARCHAR2(30 CHAR) NOT NULL,
+  updated_at           TIMESTAMP,
+  updated_by           VARCHAR2(30 CHAR),
+  CONSTRAINT new_grad_applicant_primary_key PRIMARY KEY (recruitment_id, applicant_number),
+  CONSTRAINT new_grad_applicant_check_1 CHECK (applicant_type IN ('OPEN', 'INTERN', 'SCHOLARSHIP'))
+);
+COMMENT ON TABLE new_grad_applicant IS '신입 지원자';
+COMMENT ON COLUMN new_grad_applicant.recruitment_id IS '채용 시즌 → new_grad_recruitment.id(../20261201/db-design.md 3.2a)';
+COMMENT ON COLUMN new_grad_applicant.applicant_number IS '접수번호';
+COMMENT ON COLUMN new_grad_applicant.upload_id IS '이 줄을 넣은 올리기 → new_grad_applicant_upload.id(../20261201/db-design.md 3.3)';
+COMMENT ON COLUMN new_grad_applicant.name IS '이름';
+COMMENT ON COLUMN new_grad_applicant.applicant_type IS '유형 코드 OPEN(공채) · INTERN(인턴) · SCHOLARSHIP(장학생). 기본사항의 값으로 서버가 정한다(규칙 4)';
+COMMENT ON COLUMN new_grad_applicant.company_name IS '지원회사명';
+COMMENT ON COLUMN new_grad_applicant.recruitment_year IS '채용년도';
+COMMENT ON COLUMN new_grad_applicant.recruitment_category IS '채용구분';
+COMMENT ON COLUMN new_grad_applicant.recruitment_round IS '채용차수';
+COMMENT ON COLUMN new_grad_applicant.apply_division IS '지원부문';
+COMMENT ON COLUMN new_grad_applicant.job_group IS '그룹직군';
+COMMENT ON COLUMN new_grad_applicant.job_category IS '지원직군';
+COMMENT ON COLUMN new_grad_applicant.created_at IS '등록일. 이 줄을 넣은 때(올린 때)';
+COMMENT ON COLUMN new_grad_applicant.created_by IS '등록자. 올린 관리자의 사번';
+COMMENT ON COLUMN new_grad_applicant.updated_at IS '마지막으로 고친 때(다시 올려 값이 바뀐 때)';
+COMMENT ON COLUMN new_grad_applicant.updated_by IS '마지막으로 고친 관리자의 사번';
+ALTER TABLE new_grad_applicant ADD CONSTRAINT new_grad_applicant_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
+ALTER TABLE new_grad_applicant ADD CONSTRAINT new_grad_applicant_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
+
+-- 기본사항
+CREATE TABLE new_grad_applicant_basic (
+  recruitment_id                       NUMBER(19) NOT NULL,
+  applicant_number                     VARCHAR2(20 CHAR) NOT NULL,
+  upload_id                            NUMBER(19) NOT NULL,
+  progress_stage                       VARCHAR2(50 CHAR),
+  pass_status                          VARCHAR2(50 CHAR),
+  apply_division_1                     VARCHAR2(50 CHAR),
+  job_group_1                          VARCHAR2(50 CHAR),
+  major_field                          VARCHAR2(50 CHAR),
+  desired_job_1                        VARCHAR2(50 CHAR),
+  desired_job_2                        VARCHAR2(50 CHAR),
+  desired_job_3                        VARCHAR2(50 CHAR),
+  desired_region_1                     VARCHAR2(50 CHAR),
+  desired_region_2                     VARCHAR2(50 CHAR),
+  desired_region_3                     VARCHAR2(50 CHAR),
+  hobby_and_skill                      VARCHAR2(200 CHAR),
+  respected_person                     VARCHAR2(100 CHAR),
+  respected_reason                     CLOB,
+  test_type                            VARCHAR2(50 CHAR),
+  job_posting_number                   VARCHAR2(50 CHAR),
+  final_education                      VARCHAR2(50 CHAR),
+  apply_education                      VARCHAR2(50 CHAR),
+  major_credit                         NUMBER(5,1),
+  major_grade_point_average            NUMBER(5,2),
+  major_grade_point_maximum            NUMBER(5,2),
+  major_grade_point_converted          NUMBER(5,2),
+  liberal_credit                       NUMBER(5,1),
+  liberal_grade_point_average          NUMBER(5,2),
+  liberal_grade_point_maximum          NUMBER(5,2),
+  liberal_grade_point_converted        NUMBER(5,2),
+  total_credit                         NUMBER(5,1),
+  total_grade_point_average            NUMBER(5,2),
+  total_grade_point_maximum            NUMBER(5,2),
+  total_grade_point_converted          NUMBER(5,2),
+  main_activities                      CLOB,
+  required_language                    VARCHAR2(100 CHAR),
+  required_language_test_at            TIMESTAMP,
+  required_language_grade              VARCHAR2(30 CHAR),
+  required_language_test_location      VARCHAR2(100 CHAR),
+  required_language_certificate_number VARCHAR2(50 CHAR),
+  created_at                           TIMESTAMP NOT NULL,
+  created_by                           VARCHAR2(30 CHAR) NOT NULL,
+  CONSTRAINT new_grad_applicant_basic_primary_key PRIMARY KEY (recruitment_id, applicant_number)
+);
+COMMENT ON TABLE new_grad_applicant_basic IS '기본사항';
+COMMENT ON COLUMN new_grad_applicant_basic.recruitment_id IS '채용 시즌 → new_grad_recruitment.id(../20261201/db-design.md 3.2a)';
+COMMENT ON COLUMN new_grad_applicant_basic.applicant_number IS '접수번호';
+COMMENT ON COLUMN new_grad_applicant_basic.upload_id IS '이 줄을 넣은 올리기 → new_grad_applicant_upload.id(../20261201/db-design.md 3.3)';
+COMMENT ON COLUMN new_grad_applicant_basic.progress_stage IS '진행단계';
+COMMENT ON COLUMN new_grad_applicant_basic.pass_status IS '합불상태';
+COMMENT ON COLUMN new_grad_applicant_basic.apply_division_1 IS '지원부문_1(지원부문과 별도 항목. 뜻 확인 필요)';
+COMMENT ON COLUMN new_grad_applicant_basic.job_group_1 IS '그룹직군_1(그룹직군과 별도 항목. 뜻 확인 필요)';
+COMMENT ON COLUMN new_grad_applicant_basic.major_field IS '전공계열';
+COMMENT ON COLUMN new_grad_applicant_basic.desired_job_1 IS '희망직군1';
+COMMENT ON COLUMN new_grad_applicant_basic.desired_job_2 IS '희망직군2';
+COMMENT ON COLUMN new_grad_applicant_basic.desired_job_3 IS '희망직군3';
+COMMENT ON COLUMN new_grad_applicant_basic.desired_region_1 IS '희망지역1';
+COMMENT ON COLUMN new_grad_applicant_basic.desired_region_2 IS '희망지역2';
+COMMENT ON COLUMN new_grad_applicant_basic.desired_region_3 IS '희망지역3';
+COMMENT ON COLUMN new_grad_applicant_basic.hobby_and_skill IS '취미및특기';
+COMMENT ON COLUMN new_grad_applicant_basic.respected_person IS '존경인물';
+COMMENT ON COLUMN new_grad_applicant_basic.respected_reason IS '존경이유';
+COMMENT ON COLUMN new_grad_applicant_basic.test_type IS '검사유형';
+COMMENT ON COLUMN new_grad_applicant_basic.job_posting_number IS '지원공고번호';
+COMMENT ON COLUMN new_grad_applicant_basic.final_education IS '최종학력';
+COMMENT ON COLUMN new_grad_applicant_basic.apply_education IS '지원학력';
+COMMENT ON COLUMN new_grad_applicant_basic.major_credit IS '전공이수학점';
+COMMENT ON COLUMN new_grad_applicant_basic.major_grade_point_average IS '전공평균평점';
+COMMENT ON COLUMN new_grad_applicant_basic.major_grade_point_maximum IS '전공만점';
+COMMENT ON COLUMN new_grad_applicant_basic.major_grade_point_converted IS '전공환산학점';
+COMMENT ON COLUMN new_grad_applicant_basic.liberal_credit IS '교양기타이수학점';
+COMMENT ON COLUMN new_grad_applicant_basic.liberal_grade_point_average IS '교양기타평균평점';
+COMMENT ON COLUMN new_grad_applicant_basic.liberal_grade_point_maximum IS '교양기타만점';
+COMMENT ON COLUMN new_grad_applicant_basic.liberal_grade_point_converted IS '교양기타환산학점';
+COMMENT ON COLUMN new_grad_applicant_basic.total_credit IS '전체이수학점';
+COMMENT ON COLUMN new_grad_applicant_basic.total_grade_point_average IS '전체평균평점';
+COMMENT ON COLUMN new_grad_applicant_basic.total_grade_point_maximum IS '전체만점';
+COMMENT ON COLUMN new_grad_applicant_basic.total_grade_point_converted IS '전체환산학점';
+COMMENT ON COLUMN new_grad_applicant_basic.main_activities IS '주요활동사항';
+COMMENT ON COLUMN new_grad_applicant_basic.required_language IS '필수어학';
+COMMENT ON COLUMN new_grad_applicant_basic.required_language_test_at IS '필수어학 응시일자';
+COMMENT ON COLUMN new_grad_applicant_basic.required_language_grade IS '필수어학 등급';
+COMMENT ON COLUMN new_grad_applicant_basic.required_language_test_location IS '필수어학 응시장소';
+COMMENT ON COLUMN new_grad_applicant_basic.required_language_certificate_number IS '필수어학 자격번호';
+COMMENT ON COLUMN new_grad_applicant_basic.created_at IS '등록일. 이 줄을 넣은 때(올린 때)';
+COMMENT ON COLUMN new_grad_applicant_basic.created_by IS '등록자. 올린 관리자의 사번';
+ALTER TABLE new_grad_applicant_basic ADD CONSTRAINT new_grad_applicant_basic_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
+ALTER TABLE new_grad_applicant_basic ADD CONSTRAINT new_grad_applicant_basic_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
+
+-- 학력사항
+CREATE TABLE new_grad_applicant_education (
+  recruitment_id        NUMBER(19) NOT NULL,
+  applicant_number      VARCHAR2(20 CHAR) NOT NULL,
+  sequence_number       NUMBER(10) NOT NULL,
+  upload_id             NUMBER(19) NOT NULL,
+  education_level       VARCHAR2(30 CHAR),
+  admission_year_month  VARCHAR2(7 CHAR),
+  graduation_year_month VARCHAR2(7 CHAR),
+  graduation_status     VARCHAR2(20 CHAR),
+  school_code           VARCHAR2(20 CHAR),
+  school_name           VARCHAR2(100 CHAR),
+  is_apply_education    VARCHAR2(1 CHAR),
+  major_field           VARCHAR2(50 CHAR),
+  major_name            VARCHAR2(100 CHAR),
+  college_name          VARCHAR2(100 CHAR),
+  grade_point_maximum   NUMBER(3,2),
+  grade_point_earned    NUMBER(3,2),
+  grade_point_converted NUMBER(5,2),
+  academic_note         CLOB,
+  graduate_detail_major VARCHAR2(100 CHAR),
+  graduate_thesis_title VARCHAR2(300 CHAR),
+  advisor               VARCHAR2(50 CHAR),
+  created_at            TIMESTAMP NOT NULL,
+  created_by            VARCHAR2(30 CHAR) NOT NULL,
+  CONSTRAINT new_grad_applicant_education_primary_key PRIMARY KEY (recruitment_id, applicant_number, sequence_number),
+  CONSTRAINT new_grad_applicant_education_check_1 CHECK (is_apply_education IS NULL OR is_apply_education IN ('Y', 'N'))
+);
+COMMENT ON TABLE new_grad_applicant_education IS '학력사항';
+COMMENT ON COLUMN new_grad_applicant_education.recruitment_id IS '채용 시즌 → new_grad_recruitment.id(../20261201/db-design.md 3.2a)';
+COMMENT ON COLUMN new_grad_applicant_education.applicant_number IS '접수번호';
+COMMENT ON COLUMN new_grad_applicant_education.sequence_number IS '순번(파일의 "순서")';
+COMMENT ON COLUMN new_grad_applicant_education.upload_id IS '이 줄을 넣은 올리기 → new_grad_applicant_upload.id(../20261201/db-design.md 3.3)';
+COMMENT ON COLUMN new_grad_applicant_education.education_level IS '학력';
+COMMENT ON COLUMN new_grad_applicant_education.admission_year_month IS '입학년월 ''YYYY-MM''';
+COMMENT ON COLUMN new_grad_applicant_education.graduation_year_month IS '졸업년월 ''YYYY-MM''';
+COMMENT ON COLUMN new_grad_applicant_education.graduation_status IS '졸업여부';
+COMMENT ON COLUMN new_grad_applicant_education.school_code IS '학교코드';
+COMMENT ON COLUMN new_grad_applicant_education.school_name IS '학교명';
+COMMENT ON COLUMN new_grad_applicant_education.is_apply_education IS '지원학력여부 Y · N';
+COMMENT ON COLUMN new_grad_applicant_education.major_field IS '전공계열';
+COMMENT ON COLUMN new_grad_applicant_education.major_name IS '전공명';
+COMMENT ON COLUMN new_grad_applicant_education.college_name IS '단과대학';
+COMMENT ON COLUMN new_grad_applicant_education.grade_point_maximum IS '만점학점';
+COMMENT ON COLUMN new_grad_applicant_education.grade_point_earned IS '취득학점';
+COMMENT ON COLUMN new_grad_applicant_education.grade_point_converted IS '환산학점';
+COMMENT ON COLUMN new_grad_applicant_education.academic_note IS '학업과정중특기사항';
+COMMENT ON COLUMN new_grad_applicant_education.graduate_detail_major IS '석사이상세부전공';
+COMMENT ON COLUMN new_grad_applicant_education.graduate_thesis_title IS '석사이상논문명';
+COMMENT ON COLUMN new_grad_applicant_education.advisor IS '지도교수';
+COMMENT ON COLUMN new_grad_applicant_education.created_at IS '등록일. 이 줄을 넣은 때(올린 때)';
+COMMENT ON COLUMN new_grad_applicant_education.created_by IS '등록자. 올린 관리자의 사번';
+ALTER TABLE new_grad_applicant_education ADD CONSTRAINT new_grad_applicant_education_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
+ALTER TABLE new_grad_applicant_education ADD CONSTRAINT new_grad_applicant_education_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
+
+-- 입력과목
+CREATE TABLE new_grad_applicant_course (
+  recruitment_id   NUMBER(19) NOT NULL,
+  applicant_number VARCHAR2(20 CHAR) NOT NULL,
+  sequence_number  NUMBER(10) NOT NULL,
+  upload_id        NUMBER(19) NOT NULL,
+  grade_year       NUMBER(2),
+  course_year      NUMBER(4),
+  semester         VARCHAR2(10 CHAR),
+  course_type      VARCHAR2(20 CHAR),
+  course_name      VARCHAR2(100 CHAR),
+  credit           NUMBER(3,1),
+  grade            VARCHAR2(5 CHAR),
+  remark           VARCHAR2(200 CHAR),
+  school_name      VARCHAR2(100 CHAR),
+  major_field      VARCHAR2(50 CHAR),
+  major_name       VARCHAR2(100 CHAR),
+  created_at       TIMESTAMP NOT NULL,
+  created_by       VARCHAR2(30 CHAR) NOT NULL,
+  CONSTRAINT new_grad_applicant_course_primary_key PRIMARY KEY (recruitment_id, applicant_number, sequence_number)
+);
+COMMENT ON TABLE new_grad_applicant_course IS '입력과목';
+COMMENT ON COLUMN new_grad_applicant_course.recruitment_id IS '채용 시즌 → new_grad_recruitment.id(../20261201/db-design.md 3.2a)';
+COMMENT ON COLUMN new_grad_applicant_course.applicant_number IS '접수번호';
+COMMENT ON COLUMN new_grad_applicant_course.sequence_number IS '순번(올릴 때 파일의 줄 순서대로 매김)';
+COMMENT ON COLUMN new_grad_applicant_course.upload_id IS '이 줄을 넣은 올리기 → new_grad_applicant_upload.id(../20261201/db-design.md 3.3)';
+COMMENT ON COLUMN new_grad_applicant_course.grade_year IS '학년';
+COMMENT ON COLUMN new_grad_applicant_course.course_year IS '수강년도';
+COMMENT ON COLUMN new_grad_applicant_course.semester IS '학기';
+COMMENT ON COLUMN new_grad_applicant_course.course_type IS '구분(전공필수 · 전공선택 등)';
+COMMENT ON COLUMN new_grad_applicant_course.course_name IS '전공과목명';
+COMMENT ON COLUMN new_grad_applicant_course.credit IS '취득학점(이수학점, 예 3)';
+COMMENT ON COLUMN new_grad_applicant_course.grade IS '취득학점_1(성적, 예 A+)';
+COMMENT ON COLUMN new_grad_applicant_course.remark IS '비고';
+COMMENT ON COLUMN new_grad_applicant_course.school_name IS '학교';
+COMMENT ON COLUMN new_grad_applicant_course.major_field IS '전공계열';
+COMMENT ON COLUMN new_grad_applicant_course.major_name IS '전공';
+COMMENT ON COLUMN new_grad_applicant_course.created_at IS '등록일. 이 줄을 넣은 때(올린 때)';
+COMMENT ON COLUMN new_grad_applicant_course.created_by IS '등록자. 올린 관리자의 사번';
+ALTER TABLE new_grad_applicant_course ADD CONSTRAINT new_grad_applicant_course_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
+ALTER TABLE new_grad_applicant_course ADD CONSTRAINT new_grad_applicant_course_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
+
+-- 어학및자격사항
+CREATE TABLE new_grad_applicant_certificate (
+  recruitment_id     NUMBER(19) NOT NULL,
+  applicant_number   VARCHAR2(20 CHAR) NOT NULL,
+  sequence_number    NUMBER(10) NOT NULL,
+  upload_id          NUMBER(19) NOT NULL,
+  category           VARCHAR2(20 CHAR),
+  certificate_name   VARCHAR2(100 CHAR),
+  certificate_grade  VARCHAR2(30 CHAR),
+  score              NUMBER(6,1),
+  maximum_score      NUMBER(6,1),
+  acquired_at        TIMESTAMP,
+  certificate_number VARCHAR2(50 CHAR),
+  test_location      VARCHAR2(100 CHAR),
+  created_at         TIMESTAMP NOT NULL,
+  created_by         VARCHAR2(30 CHAR) NOT NULL,
+  CONSTRAINT new_grad_applicant_certificate_primary_key PRIMARY KEY (recruitment_id, applicant_number, sequence_number)
+);
+COMMENT ON TABLE new_grad_applicant_certificate IS '어학및자격사항';
+COMMENT ON COLUMN new_grad_applicant_certificate.recruitment_id IS '채용 시즌 → new_grad_recruitment.id(../20261201/db-design.md 3.2a)';
+COMMENT ON COLUMN new_grad_applicant_certificate.applicant_number IS '접수번호';
+COMMENT ON COLUMN new_grad_applicant_certificate.sequence_number IS '순번(올릴 때 파일의 줄 순서대로 매김)';
+COMMENT ON COLUMN new_grad_applicant_certificate.upload_id IS '이 줄을 넣은 올리기 → new_grad_applicant_upload.id(../20261201/db-design.md 3.3)';
+COMMENT ON COLUMN new_grad_applicant_certificate.category IS 'GBN(어학 · 자격증 구분으로 본다. 확인 필요)';
+COMMENT ON COLUMN new_grad_applicant_certificate.certificate_name IS '자격종류';
+COMMENT ON COLUMN new_grad_applicant_certificate.certificate_grade IS '자격등급';
+COMMENT ON COLUMN new_grad_applicant_certificate.score IS '자격취득점수';
+COMMENT ON COLUMN new_grad_applicant_certificate.maximum_score IS '자격만점';
+COMMENT ON COLUMN new_grad_applicant_certificate.acquired_at IS '취득일자';
+COMMENT ON COLUMN new_grad_applicant_certificate.certificate_number IS '취득번호';
+COMMENT ON COLUMN new_grad_applicant_certificate.test_location IS '응시장소';
+COMMENT ON COLUMN new_grad_applicant_certificate.created_at IS '등록일. 이 줄을 넣은 때(올린 때)';
+COMMENT ON COLUMN new_grad_applicant_certificate.created_by IS '등록자. 올린 관리자의 사번';
+ALTER TABLE new_grad_applicant_certificate ADD CONSTRAINT new_grad_applicant_certificate_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
+ALTER TABLE new_grad_applicant_certificate ADD CONSTRAINT new_grad_applicant_certificate_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
+
+-- 수상경력
+CREATE TABLE new_grad_applicant_award (
+  recruitment_id     NUMBER(19) NOT NULL,
+  applicant_number   VARCHAR2(20 CHAR) NOT NULL,
+  sequence_number    NUMBER(10) NOT NULL,
+  upload_id          NUMBER(19) NOT NULL,
+  award_type         VARCHAR2(20 CHAR),
+  award_year_month   VARCHAR2(7 CHAR),
+  award_name         VARCHAR2(200 CHAR),
+  award_organization VARCHAR2(100 CHAR),
+  award_detail       CLOB,
+  season_id          VARCHAR2(50 CHAR),
+  created_at         TIMESTAMP NOT NULL,
+  created_by         VARCHAR2(30 CHAR) NOT NULL,
+  CONSTRAINT new_grad_applicant_award_primary_key PRIMARY KEY (recruitment_id, applicant_number, sequence_number)
+);
+COMMENT ON TABLE new_grad_applicant_award IS '수상경력';
+COMMENT ON COLUMN new_grad_applicant_award.recruitment_id IS '채용 시즌 → new_grad_recruitment.id(../20261201/db-design.md 3.2a)';
+COMMENT ON COLUMN new_grad_applicant_award.applicant_number IS '접수번호';
+COMMENT ON COLUMN new_grad_applicant_award.sequence_number IS '순번(파일의 "입력순서")';
+COMMENT ON COLUMN new_grad_applicant_award.upload_id IS '이 줄을 넣은 올리기 → new_grad_applicant_upload.id(../20261201/db-design.md 3.3)';
+COMMENT ON COLUMN new_grad_applicant_award.award_type IS '구분';
+COMMENT ON COLUMN new_grad_applicant_award.award_year_month IS '수상년월 ''YYYY-MM''';
+COMMENT ON COLUMN new_grad_applicant_award.award_name IS '수상명';
+COMMENT ON COLUMN new_grad_applicant_award.award_organization IS '수상단체';
+COMMENT ON COLUMN new_grad_applicant_award.award_detail IS '수상상세설명';
+COMMENT ON COLUMN new_grad_applicant_award.season_id IS 'SEASONID(뜻 확인 필요)';
+COMMENT ON COLUMN new_grad_applicant_award.created_at IS '등록일. 이 줄을 넣은 때(올린 때)';
+COMMENT ON COLUMN new_grad_applicant_award.created_by IS '등록자. 올린 관리자의 사번';
+ALTER TABLE new_grad_applicant_award ADD CONSTRAINT new_grad_applicant_award_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
+ALTER TABLE new_grad_applicant_award ADD CONSTRAINT new_grad_applicant_award_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
+
+-- 대내외활동
+CREATE TABLE new_grad_applicant_activity (
+  recruitment_id   NUMBER(19) NOT NULL,
+  applicant_number VARCHAR2(20 CHAR) NOT NULL,
+  sequence_number  NUMBER(10) NOT NULL,
+  upload_id        NUMBER(19) NOT NULL,
+  category_code    VARCHAR2(20 CHAR),
+  category         VARCHAR2(20 CHAR),
+  activity_type    VARCHAR2(30 CHAR),
+  start_year_month VARCHAR2(7 CHAR),
+  end_year_month   VARCHAR2(7 CHAR),
+  activity_name    VARCHAR2(200 CHAR),
+  activity_detail  CLOB,
+  created_at       TIMESTAMP NOT NULL,
+  created_by       VARCHAR2(30 CHAR) NOT NULL,
+  CONSTRAINT new_grad_applicant_activity_primary_key PRIMARY KEY (recruitment_id, applicant_number, sequence_number)
+);
+COMMENT ON TABLE new_grad_applicant_activity IS '대내외활동';
+COMMENT ON COLUMN new_grad_applicant_activity.recruitment_id IS '채용 시즌 → new_grad_recruitment.id(../20261201/db-design.md 3.2a)';
+COMMENT ON COLUMN new_grad_applicant_activity.applicant_number IS '접수번호';
+COMMENT ON COLUMN new_grad_applicant_activity.sequence_number IS '순번(파일의 "입력순서")';
+COMMENT ON COLUMN new_grad_applicant_activity.upload_id IS '이 줄을 넣은 올리기 → new_grad_applicant_upload.id(../20261201/db-design.md 3.3)';
+COMMENT ON COLUMN new_grad_applicant_activity.category_code IS 'GBNCD(구분의 코드로 본다. 확인 필요)';
+COMMENT ON COLUMN new_grad_applicant_activity.category IS '구분';
+COMMENT ON COLUMN new_grad_applicant_activity.activity_type IS '활동구분';
+COMMENT ON COLUMN new_grad_applicant_activity.start_year_month IS '시작년월 ''YYYY-MM''';
+COMMENT ON COLUMN new_grad_applicant_activity.end_year_month IS '종료년월 ''YYYY-MM''';
+COMMENT ON COLUMN new_grad_applicant_activity.activity_name IS '활동명';
+COMMENT ON COLUMN new_grad_applicant_activity.activity_detail IS '활동상세설명';
+COMMENT ON COLUMN new_grad_applicant_activity.created_at IS '등록일. 이 줄을 넣은 때(올린 때)';
+COMMENT ON COLUMN new_grad_applicant_activity.created_by IS '등록자. 올린 관리자의 사번';
+ALTER TABLE new_grad_applicant_activity ADD CONSTRAINT new_grad_applicant_activity_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
+ALTER TABLE new_grad_applicant_activity ADD CONSTRAINT new_grad_applicant_activity_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
+
+-- 경력사항
+CREATE TABLE new_grad_applicant_career (
+  recruitment_id   NUMBER(19) NOT NULL,
+  applicant_number VARCHAR2(20 CHAR) NOT NULL,
+  sequence_number  NUMBER(10) NOT NULL,
+  upload_id        NUMBER(19) NOT NULL,
+  company_name     VARCHAR2(100 CHAR),
+  is_employed      VARCHAR2(1 CHAR),
+  join_year_month  VARCHAR2(7 CHAR),
+  leave_year_month VARCHAR2(7 CHAR),
+  department       VARCHAR2(100 CHAR),
+  position         VARCHAR2(50 CHAR),
+  job_duty         VARCHAR2(100 CHAR),
+  location         VARCHAR2(100 CHAR),
+  is_intern        VARCHAR2(1 CHAR),
+  career_detail    CLOB,
+  created_at       TIMESTAMP NOT NULL,
+  created_by       VARCHAR2(30 CHAR) NOT NULL,
+  CONSTRAINT new_grad_applicant_career_primary_key PRIMARY KEY (recruitment_id, applicant_number, sequence_number),
+  CONSTRAINT new_grad_applicant_career_check_1 CHECK (is_employed IS NULL OR is_employed IN ('Y', 'N')),
+  CONSTRAINT new_grad_applicant_career_check_2 CHECK (is_intern IS NULL OR is_intern IN ('Y', 'N'))
+);
+COMMENT ON TABLE new_grad_applicant_career IS '경력사항';
+COMMENT ON COLUMN new_grad_applicant_career.recruitment_id IS '채용 시즌 → new_grad_recruitment.id(../20261201/db-design.md 3.2a)';
+COMMENT ON COLUMN new_grad_applicant_career.applicant_number IS '접수번호';
+COMMENT ON COLUMN new_grad_applicant_career.sequence_number IS '순번(파일의 "경력입력순서")';
+COMMENT ON COLUMN new_grad_applicant_career.upload_id IS '이 줄을 넣은 올리기 → new_grad_applicant_upload.id(../20261201/db-design.md 3.3)';
+COMMENT ON COLUMN new_grad_applicant_career.company_name IS '근무처';
+COMMENT ON COLUMN new_grad_applicant_career.is_employed IS '재직여부 Y · N';
+COMMENT ON COLUMN new_grad_applicant_career.join_year_month IS '입사년월 ''YYYY-MM''';
+COMMENT ON COLUMN new_grad_applicant_career.leave_year_month IS '퇴직년월 ''YYYY-MM''. 재직 중이면 NULL';
+COMMENT ON COLUMN new_grad_applicant_career.department IS '부서명';
+COMMENT ON COLUMN new_grad_applicant_career.position IS '직위';
+COMMENT ON COLUMN new_grad_applicant_career.job_duty IS '직무';
+COMMENT ON COLUMN new_grad_applicant_career.location IS '소재지';
+COMMENT ON COLUMN new_grad_applicant_career.is_intern IS '인턴여부 Y · N';
+COMMENT ON COLUMN new_grad_applicant_career.career_detail IS '경력상세설명';
+COMMENT ON COLUMN new_grad_applicant_career.created_at IS '등록일. 이 줄을 넣은 때(올린 때)';
+COMMENT ON COLUMN new_grad_applicant_career.created_by IS '등록자. 올린 관리자의 사번';
+ALTER TABLE new_grad_applicant_career ADD CONSTRAINT new_grad_applicant_career_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
+ALTER TABLE new_grad_applicant_career ADD CONSTRAINT new_grad_applicant_career_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
+
+-- 에세이
+CREATE TABLE new_grad_applicant_essay (
+  recruitment_id   NUMBER(19) NOT NULL,
+  applicant_number VARCHAR2(20 CHAR) NOT NULL,
+  upload_id        NUMBER(19) NOT NULL,
+  rw               VARCHAR2(50 CHAR),
+  essay_topic_1    VARCHAR2(500 CHAR),
+  essay_1          CLOB,
+  essay_topic_2    VARCHAR2(500 CHAR),
+  essay_2          CLOB,
+  essay_topic_3    VARCHAR2(500 CHAR),
+  essay_3          CLOB,
+  essay_topic_4    VARCHAR2(500 CHAR),
+  essay_4          CLOB,
+  created_at       TIMESTAMP NOT NULL,
+  created_by       VARCHAR2(30 CHAR) NOT NULL,
+  CONSTRAINT new_grad_applicant_essay_primary_key PRIMARY KEY (recruitment_id, applicant_number)
+);
+COMMENT ON TABLE new_grad_applicant_essay IS '에세이';
+COMMENT ON COLUMN new_grad_applicant_essay.recruitment_id IS '채용 시즌 → new_grad_recruitment.id(../20261201/db-design.md 3.2a)';
+COMMENT ON COLUMN new_grad_applicant_essay.applicant_number IS '접수번호';
+COMMENT ON COLUMN new_grad_applicant_essay.upload_id IS '이 줄을 넣은 올리기 → new_grad_applicant_upload.id(../20261201/db-design.md 3.3)';
+COMMENT ON COLUMN new_grad_applicant_essay.rw IS 'RW(뜻 확인 필요)';
+COMMENT ON COLUMN new_grad_applicant_essay.essay_topic_1 IS '에세이주제1';
+COMMENT ON COLUMN new_grad_applicant_essay.essay_1 IS '에세이1';
+COMMENT ON COLUMN new_grad_applicant_essay.essay_topic_2 IS '에세이주제2';
+COMMENT ON COLUMN new_grad_applicant_essay.essay_2 IS '에세이2';
+COMMENT ON COLUMN new_grad_applicant_essay.essay_topic_3 IS '에세이주제3';
+COMMENT ON COLUMN new_grad_applicant_essay.essay_3 IS '에세이3';
+COMMENT ON COLUMN new_grad_applicant_essay.essay_topic_4 IS '에세이주제4';
+COMMENT ON COLUMN new_grad_applicant_essay.essay_4 IS '에세이4';
+COMMENT ON COLUMN new_grad_applicant_essay.created_at IS '등록일. 이 줄을 넣은 때(올린 때)';
+COMMENT ON COLUMN new_grad_applicant_essay.created_by IS '등록자. 올린 관리자의 사번';
+ALTER TABLE new_grad_applicant_essay ADD CONSTRAINT new_grad_applicant_essay_recruitment_id_foreign_key FOREIGN KEY (recruitment_id) REFERENCES new_grad_recruitment(id);
+ALTER TABLE new_grad_applicant_essay ADD CONSTRAINT new_grad_applicant_essay_upload_id_foreign_key FOREIGN KEY (upload_id) REFERENCES new_grad_applicant_upload(id);
