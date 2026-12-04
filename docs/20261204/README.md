@@ -14,3 +14,5 @@
 | `codes.md` | 코드로 관리하는 항목(코드 그룹 · 코드 · 상태가 바뀌는 때) |
 | `new-grad-schedule-db.md` | 신입 면접 일정 DB 새 구상(표 3개, 올리기 · 조 · 다른 표 맞추기 규칙, 정할 것) |
 | `new-grad-schedule-db.sql` | 위 표 3개의 Oracle 생성 스크립트. `tools/db/build-newgrad-schedule-20261204.js` 가 만든다 |
+| `new-grad-generation-db.md` | 신입 사전 리포트 · 질문 묶음 DB 새 구상(표 2개, 상태와 다시 시도, 저장하지 않고 계산하는 상태, 정할 것) |
+| `new-grad-generation-db.sql` | 위 표 2개의 Oracle 생성 스크립트. `tools/db/build-newgrad-generation-20261204.js` 가 만든다 |

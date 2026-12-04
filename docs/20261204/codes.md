@@ -21,7 +21,10 @@
 | 2 | `RECRUITMENT_STATUS` | 채용 시즌 상태 | `new_grad_recruitment.status` | Y | **(결정)** 2026-12-04 |
 | 3 | `NEW_GRAD_APPLICANT_TYPE` | 신입 유형 | `new_grad_applicant.applicant_type` | Y | **(결정)** 2026-12-04 |
 | 4 | `NEW_GRAD_APPLICANT_TYPE_RULE` | 신입 유형 판정 | (칸 없음. 기본사항을 올릴 때 서버가 읽는다) | Y | **(권장)** `new-grad-db.md` 2절 4번 |
-| 5 | `NEW_GRAD_INTERVIEW_KIND` | 신입 면접 종류 | 평가위원조 · 지원자 일정 · 면접위원 일정의 `interview_kind_code` | Y | **(결정)** 2026-12-04 |
+| 5 | `NEW_GRAD_INTERVIEW_KIND` | 신입 면접 종류 | 평가위원조 · 지원자 일정 · 면접위원 일정 · 질문 묶음의 `interview_kind_code` | Y | **(결정)** 2026-12-04 |
+| 6 | `REPORT_GENERATION_STATUS` | 사전 리포트 상태 | `new_grad_pre_interview_report.generation_status` | Y | **(권장)** `new-grad-generation-db.md` 2.1 |
+| 7 | `QUESTION_GENERATION_RESULT` | 질문 생성 결과 | `new_grad_question_set.generation_result` | Y | **(권장)** 같은 곳 |
+| 8 | `GENERATION_CAUSE` | 만든 까닭 | 두 표의 `creation_cause` · `needs_regeneration_cause` | Y | **(권장)** 같은 곳 2.2 |
 
 ## 2. 그룹별 코드
 
@@ -96,6 +99,41 @@
 - 2026-12-04 사용자 지시 "평가위원조의 면접종류코드도 코드로 관리하자". 신입 면접 일정 표 셋(`new-grad-schedule-db.md`)의 `interview_kind_code` 에 저장한다.
 - 일정 파일 네 칸과 조를 면접 종류로 나누고, 면접 줄 · 질문과 잇는 데 프로그램이 이 값을 보므로 `CHECK (interview_kind_code IN ('PERSONALITY', 'JOB'))` 도 둔다.
 - **면접 종류 표와의 관계(보류)**: `../20261201/` 은 면접 종류를 유형마다 관리자가 더하고 이름을 고치는 표(3.16, 에이전트 하나 = 면접 종류 하나)로 두었다. 신입 일정은 인성 · 직무 두 칸으로 고정이라(2026-12-03 결정) 이 코드와 면접 종류 표의 `interview_kind_code` 가 같은 값이어야 한다. 둘을 어떻게 둘지는 유형 표와 함께 정한다(3절 4번).
+
+### 2.6 `REPORT_GENERATION_STATUS` — 사전 리포트 상태 (권장)
+
+| 순서 | 코드 | 이름 |
+|---|---|---|
+| 1 | `RUNNING` | 만드는 중 |
+| 2 | `RETRY` | 다시 시도 기다림 |
+| 3 | `SUCCEEDED` | 만들어짐 |
+| 4 | `FAILED` | 실패 |
+
+- 상태가 바뀌는 때는 `new-grad-generation-db.md` 2.1. `RETRY` 는 2026-12-04에 새로 생겼다(시도 횟수를 남기기로 하면서).
+
+### 2.7 `QUESTION_GENERATION_RESULT` — 질문 생성 결과 (권장)
+
+| 순서 | 코드 | 이름 |
+|---|---|---|
+| 1 | `RUNNING` | 만드는 중 |
+| 2 | `RETRY` | 다시 시도 기다림 |
+| 3 | `OK` | 정상 |
+| 4 | `SHORT` | 개수 부족 |
+| 5 | `FALLBACK` | 대체 질문 |
+| 6 | `FAILED` | 실패 |
+
+- 개수 부족 · 대체 질문은 다시 시도하지 않는다(`new-grad-generation-db.md` 2.1의 2번).
+
+### 2.8 `GENERATION_CAUSE` — 만든 까닭 (권장)
+
+| 순서 | 코드 | 이름 |
+|---|---|---|
+| 1 | `FIRST` | 처음 |
+| 2 | `APPLICANT_INFO_CHANGED` | 지원자 정보가 바뀜 |
+| 3 | `MANUAL` | 다시 만들기를 누름 |
+
+- 경력의 `ATTACHMENT_CHANGED`(첨부파일이 바뀜)는 경력 DB를 다시 정할 때 더한다.
+- 질문 묶음의 만든 쪽(`DEFAULT` · `INTERVIEWER`)과 범위(`ALL` · `SELECTED`)는 화면에 이름으로 내지 않는 내부 값이라 코드 그룹에 두지 않고 `CHECK` 만 둔다 **(임시)**.
 
 ### 코드로 두지 않는 값
 
