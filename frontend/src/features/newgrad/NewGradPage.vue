@@ -32,7 +32,7 @@ const asking = ref(null) // 'close' | 'reopen' | 'remove'
 const busy = ref(false)
 
 async function load() {
-  setNewGradSeason(Number(props.id)) // 탭이 그려지기 전에 알려 둔다
+  setNewGradSeason(props.id) // 탭이 그려지기 전에 알려 둔다
   failed.value = null
   try {
     season.value = await seasonApi.get(props.id)

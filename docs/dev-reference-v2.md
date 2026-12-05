@@ -6,7 +6,7 @@
 - 신입 지원자 DB 구조: `docs/schema-newgrad-applicant.sql` (2026-11-26 사용자가 줌. 16절)
 - 경력 지원자 DB 구조: `docs/schema-experienced-applicant.sql` (2026-11-26 사용자가 줌. 17절)
 - 맞추는 대상: 개발팀 화면 저장소 `github.com/lala9663/interview-frontend` (2026-11-26에 본 커밋 `04c195c`)
-- 마지막 갱신: 2026-12-04
+- 마지막 갱신: 2026-12-05
 - **2026-11-30 개발팀 v2 화면을 가져옴**: 개발팀이 2026-11-27의 이 목업을 받아 고친 화면 저장소 `github.com/lala9663/interview-frontend-v2`(커밋 `8544e6a`)의 `src` 와 `tailwind.config.js` 를 그대로 가져왔다. 바뀐 것은 23절에 있고, 화면별 절(4 · 15 · 18 ~ 22절)과 어긋나면 **23절이 먼저다**. 함께 보는 개발팀 저장소: `interview-docs-v2`(공통 문서. API 문서 `03-api-contract.md`, 달라진 곳 `23-mockup-diff-2026-11-30.md`), `interview-backend-v2`, `interview-agent-v2`
 - 실제 시스템을 만드는 개발자에게 넘기는 시작 문서: `docs/dev-handoff.md` (읽는 순서, 만드는 순서, AI 코딩 도구로 만들 때의 규칙, API · 오류 코드 · 열거형 목록)
 - 이 문서에는 새 목업에 지금 들어 있는 것만 적는다. 예전 목업(`interview-mockup-2026-w53.html`)과 예전 문서(`docs/dev-reference.md`)는 참고용이고, 거기에만 있는 화면은 이 문서에 없다.
@@ -304,6 +304,19 @@ frontend/
 | (여러 개) | `/question-bank…` | 시스템 관리 > 질문 은행 | 있음 + **제안**(`agentId`) | 21절의 API 표 |
 | (여러 개) | `/admin/code-groups…` | 시스템 관리 > 코드 관리 | **제안** | 21절 9의 API 표. 관리자가 아니면 403 |
 
+- **ID는 글자다(2026-12-05, DB 설계 `db-review-20261204` 브랜치 `docs/20261204/sequences.md` 에 맞춤)**: 머리글자 3자리 + 만든 날짜 8자리(YYYYMMDD) + 시퀀스 번호 8자리(앞을 0으로 채움) = 19자리, DB는 `VARCHAR2(20 CHAR)`. 예 `AGT2026112600000001`. 가짜 서버는 `mocks/ids.js` 의 `newId(머리글자, 날짜)` 로 매긴다.
+
+  | 값 | 머리글자 | 시퀀스 | 쓰는 곳 |
+  |---|---|---|---|
+  | 에이전트 `id`(`/agents/:id`, 질문 은행의 `agentId`, 가져오기의 `agentId`) | `AGT` | 공용 | 15절 |
+  | 질문 유형 `id`(`/agents/:id/question-types/:qid`, 가져오기의 `id`) | `QTP` | 공용 | 15절 6 |
+  | 리포트 항목 `id`(리포트 작성 저장, 경력 평가의 `itemId`) | `RPI` | 공용 | 15절 8 · 22절 |
+  | 페르소나 `id`(`/admin/personas/:id`, 질문 다시 만들기의 `personaId`) | `PSN` | 공용 | 20절 |
+  | 신입 채용 시즌 `id`(`/new-grad/seasons/:id`, `/me/new-grad/seasons/:season/…`, 조 줄의 `seasonId`) | `NGR` | 신입용 | 18절 11 |
+
+  - 화면은 ID를 **숫자로 바꾸지 않고 글자 그대로** 주고받는다(주소의 ID도 글자). 예전에 숫자로 바꾸던 곳(`QuestionTypeAddDialog.vue` 의 가져오기 `.map(Number)`, `NewGradPage.vue` 의 `Number(props.id)`, 속성 형식 `Number`)을 고쳤다. 가짜 서버도 `Number(id)` 대신 글자로 비교한다. 채용 시즌 주소는 `NGR` + 숫자 16자리만 받는다.
+  - 목록의 순서를 ID로 정하던 곳(채용 시즌 목록 · 면접위원의 조 목록 · 기본 시즌)은 글자 비교(`localeCompare`)로 바꿨다. ID에 만든 날짜가 앞에 있어 만든 순서와 같다.
+  - 아직 숫자 `id` 인 것: 사용자, 명세의 채용 · 면접(`/recruitments`, `/interviews`), 경력 면접 · 면접 방, 질문 은행의 질문. DB 설계(20261204)에 아직 표가 없다(9절 "글자 ID로 바꾸지 않은 것").
 - 사용자 `user`: `{ id, employeeNo, name, department, role, jobCodes }`. 역할 `role`: `ADMIN`(관리자), `INTERVIEWER`(면접위원).
 - 채용 시즌(= 채용): `{ id, title, track(NEW_GRAD|EXPERIENCED), startDate, endDate }` 까지가 명세에 있는 값이다.
 - **명세에 아직 없는 제안 값**(목업이 보탠 것. 전환 전에 개발팀의 API 변경 절차로 정한다)
@@ -373,7 +386,9 @@ frontend/
 | 꼬리 질문 채택 방식(2026-12-04, 22절 10) | `method`(CLICK · SPOKEN)를 받아 검사하고 남기기만 한다. 화면에 내지 않는다 | DB 의 채택 방식 칸에 꼭 저장한다. 말로 물어 저절로 채택한 것(SPOKEN)은 등록자를 비운다 |
 | 일정 파일을 다시 올릴 때 지난 조 그대로(2026-12-04, 18절 10) | 견본이 늘 같은 줄이라 남긴 것과 새 것이 같아 보인다. 결과 줄의 조 수(`keptGroups`)로만 확인한다 | 올린 기록에 남긴 조 수(`kept_group_count`)를 저장한다 |
 | 권한을 받은 곳의 값(2026-12-04 DB 대조 점검 C-10) | `NEW_GRAD` · `EXPERIENCED`(관리자는 받은 곳 없이 개인 · 부서) | `NEW_GRAD_SCHEDULE`(신입 일정) · `EXPERIENCED_SCHEDULE`(경력 일정) · `MANUAL`(화면에서 직접 줌) |
-| 신입 면접 종류 코드(C-10) | 새로 더한 면접 종류는 `KIND(번호)`(예: `KIND15`) | `KIND_` + 번호(예: `KIND_15`) |
+| 신입 면접 종류 코드(C-10) | 새로 더한 면접 종류는 `KIND_` + 에이전트 ID의 끝 8자리(예: `KIND_00000020`. 2026-12-05 ID를 글자로 바꾸며 맞춤) | 같다(DB 설계 `agent-db.md` 2절 3번, 임시) |
+| 글자 ID의 번호(2026-12-05) | 페이지를 열 때마다 시퀀스 번호를 1부터 다시 센다(`mocks/ids.js`). 견본의 날짜는 그 견본을 만든 날(에이전트 · 페르소나 · 질문 유형 · 리포트 항목 2026-11-26, 채용 시즌 2026-03-02 · 09-01 · 09-15), 새로 만든 것은 오늘 | DB 시퀀스 넷(`common_sequence` · `new_grad_sequence` · `question_sequence` · `experienced_sequence`)이 이어서 센다. 번호가 띄엄띄엄일 수 있다 |
+| 글자 ID로 바꾸지 않은 것(2026-12-05) | 질문 묶음 · 면접 질문은 가짜 서버가 그때그때 만들어 `에이전트ID-질문유형ID` 같은 글자로 가리킨다. 사전 리포트는 따로 ID가 없다. 사용자 · 경력 면접 · 면접 방 · 질문 은행 · 명세의 채용(`/recruitments`) · 면접(`/interviews`)은 숫자 `id` 그대로다 | 질문 묶음 `NGQ…` · 면접 질문 `NGI…` · 사전 리포트 `NGP…`(신입). 나머지는 DB 설계가 정해지면 그 모양으로 |
 | 사용자를 가리키는 값(C-10) | 숫자 `id`(`PATCH /admin/users/:id`, 로그인 토큰) | 사번 |
 | 등록자 · 고친 사람(C-10) | 사람 이름 또는 "면접 일정" 같은 글자 | 사번. 시스템이 한 일(일정으로 저절로 추가 · 자동 생성)은 NULL |
 | 빈 글(C-10) | `''`(빈 문자열) | NULL(`null`) |
@@ -1147,6 +1162,7 @@ frontend/
 | 2026-12-04 | 커밋 전 검토: DB 대조 점검 하를 2절(폴더 구조: applicant-sources 옮김) · 8 · 9(목록을 서버가 줌, 값 · 키 모양 6줄) · 10 · 11 · 15절(applicant-sources API, 테스트 API 의 tokens 삭제, 글 길이 · TEXT_TOO_LONG, 가져옴 n, 페르소나 지침 반영, 쓰는 중 기준) · 16 · 20(페르소나 길이) · 21절 2(받은 곳마다 권한) · 22절 10(POST 질문 더하기 삭제, 채택 실패 시 알림)과 대조함. DB 설계 세션이 고치는 중인 docs/20261201 · tools/db 는 넣지 않음 |
 | 2026-12-04 | **배지 색 고르기**(DB 설계 세션이 넘긴 사용자 요청): `styles/main.css`(색 토큰 · `.tone-teal` ~ `.tone-slate`), `tailwind.config.js`(safelist), `lib/labels.js`(`BADGE_COLOR` · `badgeToneOf`, `QUESTION_RESULT.RETRY`), `mocks/codes.js`(그룹 `BADGE_COLOR`, `RETRY` 설명), `mocks/data.js`(견본 다섯의 색을 코드로), `mocks/server.js`(`badgeColors` · `GET /admin/personas/badge-colors` · 저장 때 색 검사 · `nextPersonaTone` 은 미리 고를 색만 · 다시 만든 띠의 `personaTone` 은 페르소나가 없으면 null), `api/index.js`(`personaApi.badgeColors`), `personas/PersonaDialog.vue`(배지 색 칸), `PersonaPage.vue` · `PersonaCompare.vue` · `interviewer/RegenBand.vue` · `RegenerateDialog.vue`(코드 → 점 색), `components/QuestionStatusCard.vue`(`RETRY`). 2 · 8 · 9 · 10 · 11 · 18 · 20 · 21절 |
 | 2026-12-04 | 커밋 전 검토: 배지 색 고르기를 2(견본 수) · 8(제안 경로 · 오류 코드) · 9(색을 labels 표로만 칠함) · 10 · 11 · 18(RETRY) · 20(팝업의 배지 색 칸 · 저장 단추가 켜지는 조건 · 필수 안내 글 · 읽기 실패 · 끈 색 · API · 견본 색) · 21절(배지 색 그룹 · tone 값)과 대조함. 빠진 것 없음. DB 설계 세션이 고치는 중인 docs/20261201 은 이 커밋에 넣지 않음 |
+| 2026-12-05 | **ID를 글자로 바꿈**(사용자 지시 "목업 코드는 DB 구조에 맞춰 수정하자", DB 설계 `db-review-20261204` 의 `sequences.md`): 에이전트 `AGT` · 질문 유형 `QTP` · 리포트 항목 `RPI` · 페르소나 `PSN` · 신입 채용 시즌 `NGR` + 날짜 8자리 + 번호 8자리. 새 파일 `mocks/ids.js`(`newId`). 숫자로 바꾸던 곳을 고침: `QuestionTypeAddDialog.vue` 의 가져오기(`.map(Number)` 때문에 글자 ID면 404), `NewGradPage.vue` 의 `Number(props.id)`, `CopySettingsCard.vue` · `QuestionTypeDialog.vue` · `RegenerateDialog.vue` 의 속성 형식, 가짜 서버의 `Number(id)` 비교와 ID 크기 정렬. 페르소나 문장 바꾸기 표를 견본 순서로 가리킴. 신입 새 면접 종류 코드 `KIND_` + ID 끝 8자리. 8 · 9 · 15 · 18절 |
 
 ## 15. 에이전트 관리 (`/agent`, `features/agent/`)
 
@@ -1163,7 +1179,7 @@ frontend/
 |---|---|---|
 | 구분 | `track` | `NEW_GRAD` 신입, `EXPERIENCED` 경력 |
 | 유형 | `applicantType` | `OPEN` 공채, `INTERN` 인턴, `SCHOLARSHIP` 장학생, `PHD` 신입박사, `CAREER` 기업경력, `CAREER_PHD` 기업경력+박사(새 값), `CAREER_MASTER` 기업경력+석사 |
-| 면접 종류 코드 | `interviewType` | 견본 `PERSONALITY` · `JOB`. 경력은 관리자가 적는다(채용 시스템이 면접 일정에 주는 면접 종류 코드와 같게). 신입은 시스템이 붙인다(`KIND(번호)`. 신입 일정 파일에 면접 종류 칸이 없다) |
+| 면접 종류 코드 | `interviewType` | 견본 `PERSONALITY` · `JOB`. 경력은 관리자가 적는다(채용 시스템이 면접 일정에 주는 면접 종류 코드와 같게). 신입은 시스템이 붙인다(`KIND_` + 에이전트 ID의 끝 8자리. 신입 일정 파일에 면접 종류 칸이 없다) |
 | 면접 종류 이름 | `name` | 견본 "인성 면접" · "직무 면접". 관리자가 고친다(20자, 같은 유형 안에서 겹치지 않음) |
 
 - 유형이 속한 구분: 신입 — 공채 · 인턴 · 장학생, 경력 — 신입박사 · 기업경력 · 기업경력+박사 · 기업경력+석사. 유형은 관리자가 더하지 않는다(12절).
@@ -2384,7 +2400,7 @@ DB는 채용 시즌 표(`new_grad_recruitment`, 사용자가 말한 "채용 마�
 | POST | `/new-grad/seasons/:id/close` | 마감. 답은 `season`. 이미 마감이면 409 `SEASON_ALREADY_CLOSED` |
 | POST | `/new-grad/seasons/:id/reopen` | 다시 열기. 답은 `season`. 이미 진행 중이면 409 `SEASON_ALREADY_OPEN`, 마지막 면접일이 지났으면 409 `SEASON_REOPEN_ENDED` |
 | DELETE | `/new-grad/seasons/:id` | 지우기(삭제 표시). 답 `{ id }` |
-| (여러 개) | `/new-grad/seasons/:id/…` | 이 절 6)의 모든 경로가 이 아래에 붙는다(예 `/new-grad/seasons/2/applicants`). 화면은 `api/index.js` 의 `setNewGradSeason(번호)` 로 시즌을 알려 두고 `newGradApi` 를 그대로 부른다 |
+| (여러 개) | `/new-grad/seasons/:id/…` | 이 절 6)의 모든 경로가 이 아래에 붙는다(예 `/new-grad/seasons/NGR2026090100000002/applicants`. 시즌 ID는 글자 `NGR…`, 2026-12-05). 화면은 `api/index.js` 의 `setNewGradSeason(시즌 ID)` 로 시즌을 알려 두고 `newGradApi` 를 그대로 부른다 |
 
 ```text
 season: { id, name, year, half(H1|H2), halfName(상반기|하반기), status(OPEN 진행 중|CLOSED 마감),
@@ -2404,9 +2420,9 @@ season: { id, name, year, half(H1|H2), halfName(상반기|하반기), status(OPE
 
 **견본** (`mocks/server.js` 의 `ensureSeasons`)
 
-- 2026년 상반기 신입 채용(번호 1): 지원자 450명과 일정 네 칸. 면접일은 지금 견본의 면접일에서 26주(182일) 앞으로 옮긴 날이다(요일이 같다). 마지막 면접일 다음 날 **자동 마감**했고, 마감 후 30일이 지나 **목록에 나오지 않는다**(주소 `#/new-grad/seasons/1` 로는 열린다).
-- 2026년 하반기 신입 추가 채용(번호 3. 2026-12-03 더함): 같은 견본을 3주(21일) 앞으로 옮겼다. 자동 마감했고 아직 30일이 안 되어 목록에 "마감"으로 보인다. 질문은 모두 만들어진 상태로 보인다.
-- 2026년 하반기 신입 채용(번호 2): **진행 중**(마지막 면접일이 앞으로라 자동 마감되지 않는다). 예전에 신입 메뉴 하나에 있던 견본(지원자 · 일정)이 모두 이 시즌의 것이다. 면접위원 화면의 조도 이 시즌의 것이다.
+- 2026년 상반기 신입 채용(`NGR2026030200000001`): 지원자 450명과 일정 네 칸. 면접일은 지금 견본의 면접일에서 26주(182일) 앞으로 옮긴 날이다(요일이 같다). 마지막 면접일 다음 날 **자동 마감**했고, 마감 후 30일이 지나 **목록에 나오지 않는다**(주소 `#/new-grad/seasons/1` 로는 열린다).
+- 2026년 하반기 신입 추가 채용(`NGR2026091500000003`. 2026-12-03 더함): 같은 견본을 3주(21일) 앞으로 옮겼다. 자동 마감했고 아직 30일이 안 되어 목록에 "마감"으로 보인다. 질문은 모두 만들어진 상태로 보인다.
+- 2026년 하반기 신입 채용(`NGR2026090100000002`): **진행 중**(마지막 면접일이 앞으로라 자동 마감되지 않는다). 예전에 신입 메뉴 하나에 있던 견본(지원자 · 일정)이 모두 이 시즌의 것이다. 면접위원 화면의 조도 이 시즌의 것이다.
 - 등록자 · 수정자는 처음 관리자(김서연)다.
 
 ## 19. 경력 (`/experienced`, `features/experienced/`)

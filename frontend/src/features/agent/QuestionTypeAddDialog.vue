@@ -42,7 +42,7 @@ async function importPicked() {
   busy.value = true
   try {
     const items = pick.value.map((k) => {
-      const [agentId, id] = k.split(':').map(Number)
+      const [agentId, id] = k.split(':') // ID는 글자(AGT… · QTP…)라 숫자로 바꾸지 않는다(2026-12-05)
       return { agentId, id }
     })
     const res = await agentApi.importQuestionTypes(props.agent.id, items)

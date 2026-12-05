@@ -15,7 +15,7 @@ const props = defineProps({
   interviewLabel: { type: String, required: true }, // 면접 종류의 이름(관리자가 정한 이름)
   count: { type: Number, default: 0 }, // 지금 질문 수
   personas: { type: Array, default: () => [] }, // 사용 중인 페르소나
-  personaId: { type: Number, default: null }, // 앞서 적용한 페르소나(처음 값)
+  personaId: { type: String, default: null }, // 앞서 적용한 페르소나(처음 값)
   others: { type: String, default: '같은 조의' }, // 다른 면접위원을 가리키는 말(경력: "같은 면접의")
   busy: Boolean,
 })

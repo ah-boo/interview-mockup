@@ -2,6 +2,8 @@
 // 날짜는 오늘을 기준으로 만들어, 언제 열어도 "오늘 면접"이 보인다.
 
 /** 오늘에서 dayOffset 일 떨어진 날의 hour 시 */
+import { newId } from './ids.js'
+
 const at = (dayOffset, hour) => {
   const d = new Date()
   d.setDate(d.getDate() + dayOffset)
@@ -85,9 +87,9 @@ const AGENT_TYPES = [
   ['NEW_GRAD', 'OPEN'], ['NEW_GRAD', 'INTERN'], ['NEW_GRAD', 'SCHOLARSHIP'],
   ['EXPERIENCED', 'PHD'], ['EXPERIENCED', 'CAREER'], ['EXPERIENCED', 'CAREER_PHD'], ['EXPERIENCED', 'CAREER_MASTER'],
 ]
-export const agents = AGENT_TYPES.flatMap(([track, applicantType], i) =>
+export const agents = AGENT_TYPES.flatMap(([track, applicantType]) =>
   ['PERSONALITY', 'JOB'].map((interviewType, j) => ({
-    id: i * 2 + j + 1, track, applicantType, interviewType, name: interviewType === 'PERSONALITY' ? '인성 면접' : '직무 면접', order: j + 1,
+    id: newId('AGT', '2026-11-26'), track, applicantType, interviewType, name: interviewType === 'PERSONALITY' ? '인성 면접' : '직무 면접', order: j + 1,
     // 2026-11-26 사용자 결정: 면접 AI 사용 여부는 신입 N · 경력 Y, 사용 여부는 모두 Y
     liveEnabled: track === 'EXPERIENCED', enabled: true, everUsed: true,
   })),
@@ -201,11 +203,11 @@ export const departments = [
 //     · followUpGuide(꼬리 질문 가이드, 여러 줄) · guard(이 페르소나만의 지침) — interviewStyle · questionLength · followUpGuide 는 명세에 없는 제안 값(새 문서 8절).
 // 명세의 questionType · followUpType · fit 은 쓰지 않는다. tone 은 이름 배지의 색으로, 코드 그룹 "배지 색"(BADGE_COLOR)의 코드다. 관리자가 추가 · 수정 팝업에서 고른다(2026-12-04 사용자 지시. 그 전에는 서버가 brand · ok · neutral 을 차례로 붙였다).
 export const personas = [
-  { id: 1, name: '전통형', tone: 'NAVY', description: '이력서 순서대로 학력, 경력, 자격을 차례로 확인합니다.', interviewStyle: '질문 유형이 정한 질문을 표준 문장 그대로 묻고, 답변에서 기간 · 수치 · 역할 중 빠진 사실만 짧게 다시 묻는다.', questionLength: 'MEDIUM', followUpGuide: '답변이 모호하면 기간, 수치, 역할 중 빠진 것을 하나만 묻는다.\n성과가 과해 보이면 이력서 내용과 다르면 그 차이만 짧게 확인한다.\n답변이 충분하면 다음 이력 항목으로 넘어간다.', guard: '모든 지원자에게 같은 표현으로 묻는다.', enabled: true },
-  { id: 2, name: '행동 탐색형', tone: 'GREEN', description: '"~했던 경험을 말해 주세요"로 실제 사례를 끝까지 파고듭니다.', interviewStyle: '질문 주제를 실제로 있었던 사례로 바꿔 묻고, 상황 · 과제 · 행동 · 결과 중 빠진 단계를 다시 묻는다.', questionLength: 'LONG', followUpGuide: '답변이 모호하면 "우리"나 "열심히"가 나오면 본인이 한 행동을 다시 묻는다.\n성과가 과해 보이면 성과 숫자가 크면 본인 기여분이 얼마인지 나눠서 묻는다.\n답변이 충분하면 결과에서 배운 점이나 다음에 바꿀 점을 묻는다.', guard: '가정이 아니라 실제로 있었던 일만 묻는다.', enabled: true },
-  { id: 3, name: '상황 가정형', tone: 'GRAY', description: '질문 주제를 입사 후 겪을 만한 상황으로 바꿔 어떻게 할지 묻습니다.', interviewStyle: '질문 주제를 입사 후 생길 법한 가정 상황으로 바꿔 묻고, 조건을 바꿔도 판단 기준이 유지되는지 확인한다.', questionLength: 'MEDIUM', followUpGuide: '답변이 모호하면 같은 상황에서 가장 먼저 할 행동을 묻는다.\n성과가 과해 보이면 시간, 자원, 사람 중 하나를 줄여 다시 묻는다.\n답변이 충분하면 다른 사람이 반대하면 어떻게 할지 묻는다.', guard: '정답이 정해진 상황은 만들지 않는다.', enabled: true },
-  { id: 4, name: '기술 심층형', tone: 'NAVY', description: '질문 주제는 그대로 두고, 답변의 근거와 판단 기준을 한 단계씩 더 파고듭니다.', interviewStyle: '답변의 근거를 구체적인 사례, 수치, 판단 기준으로 한 단계씩 더 파고들고, 다른 선택지와 비교한 이유를 묻는다.', questionLength: 'MEDIUM', followUpGuide: '답변이 모호하면 무엇을 근거로 그렇게 판단했는지 구체적인 사례를 묻는다.\n성과가 과해 보이면 수치가 나오면 어떻게 측정했는지 묻는다.\n답변이 충분하면 다른 선택지와 비교해 그 선택을 한 이유를 묻는다.', guard: '질문 유형의 주제를 벗어나 기술 지식 시험으로 바꾸지 않는다.', enabled: true },
-  { id: 5, name: '컬처핏형', tone: 'GREEN', description: '일하는 방식과 가치관이 조직과 맞는지 대화하듯 확인합니다.', interviewStyle: '질문 주제에서 지원자가 중요하게 본 가치와 동기를 묻고, 그 가치가 일하는 방식으로 어떻게 이어지는지 다시 묻는다.', questionLength: 'MEDIUM', followUpGuide: '답변이 모호하면 왜 그 선택을 했는지 이유를 묻는다.\n성과가 과해 보이면 성과보다 과정에서 중요했던 점을 묻는다.\n답변이 충분하면 우리 조직에서 같은 상황이면 어떨지 묻는다.', guard: '종교, 가족 관계, 사생활은 묻지 않는다. 특정 성향을 정답으로 보지 않는다.', enabled: true },
+  { id: newId('PSN', '2026-11-26'), name: '전통형', tone: 'NAVY', description: '이력서 순서대로 학력, 경력, 자격을 차례로 확인합니다.', interviewStyle: '질문 유형이 정한 질문을 표준 문장 그대로 묻고, 답변에서 기간 · 수치 · 역할 중 빠진 사실만 짧게 다시 묻는다.', questionLength: 'MEDIUM', followUpGuide: '답변이 모호하면 기간, 수치, 역할 중 빠진 것을 하나만 묻는다.\n성과가 과해 보이면 이력서 내용과 다르면 그 차이만 짧게 확인한다.\n답변이 충분하면 다음 이력 항목으로 넘어간다.', guard: '모든 지원자에게 같은 표현으로 묻는다.', enabled: true },
+  { id: newId('PSN', '2026-11-26'), name: '행동 탐색형', tone: 'GREEN', description: '"~했던 경험을 말해 주세요"로 실제 사례를 끝까지 파고듭니다.', interviewStyle: '질문 주제를 실제로 있었던 사례로 바꿔 묻고, 상황 · 과제 · 행동 · 결과 중 빠진 단계를 다시 묻는다.', questionLength: 'LONG', followUpGuide: '답변이 모호하면 "우리"나 "열심히"가 나오면 본인이 한 행동을 다시 묻는다.\n성과가 과해 보이면 성과 숫자가 크면 본인 기여분이 얼마인지 나눠서 묻는다.\n답변이 충분하면 결과에서 배운 점이나 다음에 바꿀 점을 묻는다.', guard: '가정이 아니라 실제로 있었던 일만 묻는다.', enabled: true },
+  { id: newId('PSN', '2026-11-26'), name: '상황 가정형', tone: 'GRAY', description: '질문 주제를 입사 후 겪을 만한 상황으로 바꿔 어떻게 할지 묻습니다.', interviewStyle: '질문 주제를 입사 후 생길 법한 가정 상황으로 바꿔 묻고, 조건을 바꿔도 판단 기준이 유지되는지 확인한다.', questionLength: 'MEDIUM', followUpGuide: '답변이 모호하면 같은 상황에서 가장 먼저 할 행동을 묻는다.\n성과가 과해 보이면 시간, 자원, 사람 중 하나를 줄여 다시 묻는다.\n답변이 충분하면 다른 사람이 반대하면 어떻게 할지 묻는다.', guard: '정답이 정해진 상황은 만들지 않는다.', enabled: true },
+  { id: newId('PSN', '2026-11-26'), name: '기술 심층형', tone: 'NAVY', description: '질문 주제는 그대로 두고, 답변의 근거와 판단 기준을 한 단계씩 더 파고듭니다.', interviewStyle: '답변의 근거를 구체적인 사례, 수치, 판단 기준으로 한 단계씩 더 파고들고, 다른 선택지와 비교한 이유를 묻는다.', questionLength: 'MEDIUM', followUpGuide: '답변이 모호하면 무엇을 근거로 그렇게 판단했는지 구체적인 사례를 묻는다.\n성과가 과해 보이면 수치가 나오면 어떻게 측정했는지 묻는다.\n답변이 충분하면 다른 선택지와 비교해 그 선택을 한 이유를 묻는다.', guard: '질문 유형의 주제를 벗어나 기술 지식 시험으로 바꾸지 않는다.', enabled: true },
+  { id: newId('PSN', '2026-11-26'), name: '컬처핏형', tone: 'GREEN', description: '일하는 방식과 가치관이 조직과 맞는지 대화하듯 확인합니다.', interviewStyle: '질문 주제에서 지원자가 중요하게 본 가치와 동기를 묻고, 그 가치가 일하는 방식으로 어떻게 이어지는지 다시 묻는다.', questionLength: 'MEDIUM', followUpGuide: '답변이 모호하면 왜 그 선택을 했는지 이유를 묻는다.\n성과가 과해 보이면 성과보다 과정에서 중요했던 점을 묻는다.\n답변이 충분하면 우리 조직에서 같은 상황이면 어떨지 묻는다.', guard: '종교, 가족 관계, 사생활은 묻지 않는다. 특정 성향을 정답으로 보지 않는다.', enabled: true },
 ]
 
 // ---- AI 모델 (화면 시안, API 명세에 아직 없다) ----
@@ -236,15 +238,15 @@ export const aiModelRoles = [
 
 // ---- 질문 은행 ----
 // 개발팀 원본의 견본 여덟 개다. 질문마다 에이전트를 하나 가진다(agentId. 명세에 없는 제안 값).
-// 원본의 interviewType 과 경력 표시(_exp)는 에이전트가 대신한다: 1 신입 · 공채 · 인성, 2 신입 · 공채 · 직무, 10 경력 · 기업경력 · 직무.
+// 원본의 interviewType 과 경력 표시(_exp)는 에이전트가 대신한다: agents[7] 경력 · 신입박사 · 직무, agents[8] 경력 · 기업경력 · 인성, agents[9] 경력 · 기업경력 · 직무(에이전트 ID는 글자라 견본의 순서로 가리킨다).
 // 면접 중에 AI가 알아보는 질문이라 면접 AI 사용 여부가 Y인 경력 에이전트에만 둔다(2026-11-27 전체 점검: 신입 에이전트에 있던 견본을 옮김)
 export const questionBank = [
-  { id: 31, jobCode: 'SW', agentId: 10, category: 'CS기초', text: '프로세스와 스레드의 차이를 설명해 주세요.' },
-  { id: 32, jobCode: 'SW', agentId: 10, category: 'CS기초', text: '교착 상태가 생기는 조건과 해결 방법은 무엇인가요?' },
-  { id: 33, jobCode: 'SW', agentId: 10, category: '설계', text: '메모리가 제한된 환경에서 자료구조를 어떻게 고르나요?' },
-  { id: 34, jobCode: 'AI', agentId: 8, category: 'ML기초', text: '과적합을 줄이는 방법을 세 가지 이상 말해 주세요.' },
-  { id: 35, jobCode: 'AI', agentId: 8, category: 'ML기초', text: '편향과 분산의 관계를 설명해 주세요.' },
-  { id: 36, jobCode: 'HW', agentId: 10, category: '회로', text: '셋업 타임과 홀드 타임 위반은 각각 어떻게 해결하나요?' },
-  { id: 37, jobCode: 'SW', agentId: 9, category: '협업', text: '팀원과 의견이 달랐을 때 어떻게 조율했나요?' },
-  { id: 38, jobCode: 'SW', agentId: 10, category: '설계', text: '트래픽이 열 배가 되면 지금 구조에서 무엇이 먼저 무너지나요?' },
+  { id: 31, jobCode: 'SW', agentId: agents[9].id, category: 'CS기초', text: '프로세스와 스레드의 차이를 설명해 주세요.' },
+  { id: 32, jobCode: 'SW', agentId: agents[9].id, category: 'CS기초', text: '교착 상태가 생기는 조건과 해결 방법은 무엇인가요?' },
+  { id: 33, jobCode: 'SW', agentId: agents[9].id, category: '설계', text: '메모리가 제한된 환경에서 자료구조를 어떻게 고르나요?' },
+  { id: 34, jobCode: 'AI', agentId: agents[7].id, category: 'ML기초', text: '과적합을 줄이는 방법을 세 가지 이상 말해 주세요.' },
+  { id: 35, jobCode: 'AI', agentId: agents[7].id, category: 'ML기초', text: '편향과 분산의 관계를 설명해 주세요.' },
+  { id: 36, jobCode: 'HW', agentId: agents[9].id, category: '회로', text: '셋업 타임과 홀드 타임 위반은 각각 어떻게 해결하나요?' },
+  { id: 37, jobCode: 'SW', agentId: agents[8].id, category: '협업', text: '팀원과 의견이 달랐을 때 어떻게 조율했나요?' },
+  { id: 38, jobCode: 'SW', agentId: agents[9].id, category: '설계', text: '트래픽이 열 배가 되면 지금 구조에서 무엇이 먼저 무너지나요?' },
 ]

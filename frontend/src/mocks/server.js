@@ -4,6 +4,7 @@
 // 예외: /recruitments · /interviews · /me 와 그 견본(db.recruitments · candidates · interviews)은 지금 부르는 화면이 없지만 명세에 있는 경로라 남겨 두었다.
 import { ApiError } from '@/api/http.js'
 import * as D from './data.js'
+import { newId } from './ids.js'
 import { questionTypeSeeds } from './question-types.js'
 import * as NG from './newgrad.js'
 import * as EX from './experienced.js'
@@ -790,12 +791,13 @@ function expBrief(applicantId) {
   }
 }
 // 페르소나에 맞춘 질문 표현(견본). 참고 목업(dsinterview_mockup.html 12/2판)의 규칙(styled)을 그대로 옮겼다(2026-12-02):
-// 전통형(1)은 질문 문장을 그대로 쓰고, 2 · 3 · 4 · 5는 문장을 앞뒤에 붙인다. 직접 만든 페르소나는 원래 문장을 쓴다.
+// 전통형(견본 첫째)은 질문 문장을 그대로 쓰고, 둘째 ~ 다섯째는 문장을 앞뒤에 붙인다. 직접 만든 페르소나는 원래 문장을 쓴다.
+// 페르소나 ID는 글자(PSN…)라 견본의 순서로 가리킨다(2026-12-05)
 const PERSONA_REWRITE = {
-  2: (t) => `천천히 자세히 들려주세요. ${t} 그때의 상황, 맡은 일, 본인이 한 행동, 결과 순서로 말해 주세요.`,
-  3: (t) => `가상 상황을 하나 드릴게요. ${t}`,
-  4: (t) => `${t} 그렇게 선택한 이유와 고려한 다른 방법도 함께 말해 주세요.`,
-  5: (t) => `${t} 왜 그렇게 하고 싶었는지도 함께 말해 주세요.`,
+  [D.personas[1].id]: (t) => `천천히 자세히 들려주세요. ${t} 그때의 상황, 맡은 일, 본인이 한 행동, 결과 순서로 말해 주세요.`,
+  [D.personas[2].id]: (t) => `가상 상황을 하나 드릴게요. ${t}`,
+  [D.personas[3].id]: (t) => `${t} 그렇게 선택한 이유와 고려한 다른 방법도 함께 말해 주세요.`,
+  [D.personas[4].id]: (t) => `${t} 왜 그렇게 하고 싶었는지도 함께 말해 주세요.`,
 }
 /** 면접위원 한 사람의 그 면접 기록(메모 · 다시 만든 질문)의 키. 면접위원마다 따로다(4차 미팅: 한 면접에 여러 페르소나) */
 const myPersonaKey = (r) => `${r.interview_id}:${me().employeeNo}`
@@ -858,7 +860,7 @@ function myEvaluationView(r, a) {
   const saved = db.expEval.get(myPersonaKey(r)) || { results: {}, savedAt: null }
   const items = a ? reportOf(a).items.filter((it) => txt(it.name)) : []
   const live = new Set(items.map((it) => it.id))
-  const past = Object.entries(saved.results).filter(([id]) => !live.has(Number(id))).map(([, v]) => v).sort((x, y) => x.order - y.order).map((v) => ({ name: v.name, result: v.result }))
+  const past = Object.entries(saved.results).filter(([id]) => !live.has(id)).map(([, v]) => v).sort((x, y) => x.order - y.order).map((v) => ({ name: v.name, result: v.result }))
   return { items: items.map((it) => ({ itemId: it.id, name: it.name, description: it.description || '', result: saved.results[it.id]?.result || '' })), past, savedAt: saved.savedAt }
 }
 
@@ -1173,7 +1175,7 @@ function withSeason(id, fn) {
 const liveSeasons = () => db.ngSeasons.filter((s) => !s.isDeleted)
 const openSeasons = () => liveSeasons().filter((s) => s.status === 'OPEN')
 /** 시즌 주소가 없는 요청(에이전트 화면 등)이 쓰는 시즌: 가장 최근에 만든 진행 중 시즌 */
-const defaultSeasonId = () => openSeasons().sort((a, b) => b.id - a.id)[0]?.id ?? null
+const defaultSeasonId = () => openSeasons().sort((a, b) => b.id.localeCompare(a.id))[0]?.id ?? null
 const HALF = { H1: '상반기', H2: '하반기' }
 /** 지난 시즌의 견본 데이터: 지원자 여덟 정보와 일정 네 칸. 면접일은 shift 일 옮긴다(7의 배수라 요일이 같다) */
 function pastSeasonData(shift, at, admin) {
@@ -1197,12 +1199,14 @@ function ensureSeasons() {
   if (db.ngSeasons.length) return
   const admin = db.users.find((u) => u.role === 'ADMIN')?.name || ''
   const base = { isDeleted: false, deletedAt: null, deletedBy: null, status: 'OPEN', closedAt: null, closedBy: null, createdBy: admin, updatedBy: admin }
-  db.ngSeasons.push({ ...base, id: 1, name: '2026년 상반기 신입 채용', year: 2026, half: 'H1', createdAt: '2026-03-02T09:00:00', updatedAt: '2026-05-20T10:00:00' })
-  db.ngSeasons.push({ ...base, id: 2, name: '2026년 하반기 신입 채용', year: 2026, half: 'H2', createdAt: '2026-09-01T09:00:00', updatedAt: '2026-09-01T09:00:00' })
-  db.ngSeasons.push({ ...base, id: 3, name: '2026년 하반기 신입 추가 채용', year: 2026, half: 'H2', createdAt: '2026-09-15T09:00:00', updatedAt: '2026-10-20T10:00:00' })
-  db.ngActive = 2
-  db.ngSeasonData.set(1, pastSeasonData(-182, '2026-05-20T10:00:00', admin))
-  db.ngSeasonData.set(3, pastSeasonData(-21, '2026-10-20T10:00:00', admin))
+  // 시즌 ID는 NGR + 만든 날짜 + 신입용 시퀀스 번호(2026-12-05 DB 설계에 맞춤)
+  const [past, cur, extra] = [newId('NGR', '2026-03-02'), newId('NGR', '2026-09-01'), newId('NGR', '2026-09-15')]
+  db.ngSeasons.push({ ...base, id: past, name: '2026년 상반기 신입 채용', year: 2026, half: 'H1', createdAt: '2026-03-02T09:00:00', updatedAt: '2026-05-20T10:00:00' })
+  db.ngSeasons.push({ ...base, id: cur, name: '2026년 하반기 신입 채용', year: 2026, half: 'H2', createdAt: '2026-09-01T09:00:00', updatedAt: '2026-09-01T09:00:00' })
+  db.ngSeasons.push({ ...base, id: extra, name: '2026년 하반기 신입 추가 채용', year: 2026, half: 'H2', createdAt: '2026-09-15T09:00:00', updatedAt: '2026-10-20T10:00:00' })
+  db.ngActive = cur
+  db.ngSeasonData.set(past, pastSeasonData(-182, '2026-05-20T10:00:00', admin))
+  db.ngSeasonData.set(extra, pastSeasonData(-21, '2026-10-20T10:00:00', admin))
   autoCloseSeasons()
 }
 /** 시즌의 마지막 면접일(인성 · 직무 합쳐서). 일정이 없으면 null */
@@ -1256,7 +1260,7 @@ function seasonSummary(s) {
   })
 }
 const seasonOf = (id) => {
-  const s = db.ngSeasons.find((x) => x.id === Number(id) && !x.isDeleted)
+  const s = db.ngSeasons.find((x) => x.id === String(id) && !x.isDeleted)
   if (!s) throw new ApiError(404, 'SEASON_NOT_FOUND', '채용 시즌을 찾을 수 없습니다. 지워졌을 수 있습니다. 목록을 새로 읽어 주세요.')
   return s
 }
@@ -1271,7 +1275,7 @@ function createSeason(body) {
   const same = liveSeasons().find((s) => s.name === name)
   if (same) throw new ApiError(409, 'SEASON_NAME_TAKEN', listed(same) ? `"${name}"은 이미 있는 채용 시즌 이름입니다. 다른 이름을 적어 주세요.` : `"${name}"은 목록에서 빠진 지난 채용 시즌(마감 후 30일이 지남)의 이름입니다. 다른 이름을 적어 주세요.`)
   const now = new Date().toISOString()
-  const s = { id: Math.max(0, ...db.ngSeasons.map((x) => x.id)) + 1, name, year, half, status: 'OPEN', closedAt: null, closedBy: null, isDeleted: false, deletedAt: null, deletedBy: null, createdAt: now, createdBy: me().name, updatedAt: now, updatedBy: me().name }
+  const s = { id: newId('NGR'), name, year, half, status: 'OPEN', closedAt: null, closedBy: null, isDeleted: false, deletedAt: null, deletedBy: null, createdAt: now, createdBy: me().name, updatedAt: now, updatedBy: me().name }
   db.ngSeasons.push(s)
   return s
 }
@@ -1825,7 +1829,7 @@ const questionNote = (s) => (s.questions.length ? '' : s.status === 'RUNNING' ? 
 // ---- 에이전트 ----
 const txt = (v) => String(v ?? '').trim()
 const agent = (id) => {
-  const a = db.agents.find((x) => x.id === Number(id))
+  const a = db.agents.find((x) => x.id === String(id))
   if (!a) throw new ApiError(404, 'AGENT_NOT_FOUND', '에이전트를 찾을 수 없습니다.')
   return a
 }
@@ -1842,7 +1846,7 @@ function freezeLocked(a) {
 function prepOf(a) {
   // 처음 읽을 때 견본 질문 유형을 넣는다(mocks/question-types.js)
   if (!db.agentPrep.has(a.id)) {
-    const items = questionTypeSeeds(a).map((x) => ({ id: nextId(), ...x, updatedAt: '2026-11-26T10:00:00', updatedBy: '김서연' }))
+    const items = questionTypeSeeds(a).map((x) => ({ id: newId('QTP', '2026-11-26'), ...x, updatedAt: '2026-11-26T10:00:00', updatedBy: '김서연' }))
     db.agentPrep.set(a.id, { ban: '', banAt: null, banBy: null, items, setting: { ...PREP_DEFAULT, savedAt: null, savedBy: null } })
   }
   return db.agentPrep.get(a.id)
@@ -1859,12 +1863,12 @@ function followUpOf(a) {
   return db.agentFollowUp.get(a.id)
 }
 // 리포트 항목 id(2026-12-04 DB 대조 점검 B-1 · C-7). 평가는 이 id 로 잇는다. 항목 이름을 고쳐도 id 는 그대로라 평가가 남는다
-let reportItemSeq = 0
-const withItemIds = (items) => items.map((x) => ({ id: ++reportItemSeq, name: x.name, description: x.description || '' }))
+// ID는 RPI + 만든 날짜 + 공용 시퀀스 번호(2026-12-05)
+const withItemIds = (items, day) => items.map((x) => ({ id: newId('RPI', day), name: x.name, description: x.description || '' }))
 function reportOf(a) {
   if (!db.agentReport.has(a.id)) {
     const d = D.reportDefault(a)
-    db.agentReport.set(a.id, { ...d, items: withItemIds(d.items), updatedAt: null, updatedBy: null })
+    db.agentReport.set(a.id, { ...d, items: withItemIds(d.items, '2026-11-26'), updatedAt: null, updatedBy: null })
   }
   return db.agentReport.get(a.id)
 }
@@ -1913,13 +1917,13 @@ function copyKind(to, from, parts) {
   const by = me().name
   if (parts.includes('QUESTION')) {
     const p = prepOf(from)
-    db.agentPrep.set(to.id, { ban: p.ban, banAt: p.ban ? now : null, banBy: p.ban ? by : null, items: clone(p.items).map((x) => ({ ...x, id: nextId(), updatedAt: now, updatedBy: by })), setting: { ...clone(p.setting), savedAt: now, savedBy: by } })
+    db.agentPrep.set(to.id, { ban: p.ban, banAt: p.ban ? now : null, banBy: p.ban ? by : null, items: clone(p.items).map((x) => ({ ...x, id: newId('QTP'), updatedAt: now, updatedBy: by })), setting: { ...clone(p.setting), savedAt: now, savedBy: by } })
   }
   if (parts.includes('FOLLOW_UP')) db.agentFollowUp.set(to.id, { ...clone(followUpOf(from)), updatedAt: now, updatedBy: by })
   if (parts.includes('REPORT')) db.agentReport.set(to.id, { ...clone(reportOf(from)), items: withItemIds(reportOf(from).items), updatedAt: now, updatedBy: by }) // 가져온 항목은 새 id
 }
 const questionType = (p, qid) => {
-  const item = p.items.find((x) => x.id === Number(qid))
+  const item = p.items.find((x) => x.id === String(qid))
   if (!item) throw new ApiError(404, 'QUESTION_TYPE_NOT_FOUND', '질문 유형을 찾을 수 없습니다.')
   return item
 }
@@ -2097,12 +2101,11 @@ const routes = [
     checkKind(track, applicantType, { name: body?.name, ...(track === 'EXPERIENCED' ? { code: body.code } : {}) })
     const from = body?.copyFrom?.agentId ? agent(body.copyFrom.agentId) : null
     if (from && from.track !== track) throw new ApiError(400, 'COPY_TRACK_MISMATCH', '신입과 경력은 참고하는 지원자 정보가 달라 서로 복사할 수 없습니다.')
-    // 번호는 지운 면접 종류의 것을 다시 쓰지 않는다
-    db.agentSeq = Math.max(db.agentSeq || 0, ...db.agents.map((x) => x.id)) + 1
-    const id = db.agentSeq
+    // ID는 AGT + 오늘 + 공용 시퀀스 번호. 지운 면접 종류의 것을 다시 쓰지 않는다
+    const id = newId('AGT')
     const order = Math.max(0, ...db.agents.filter((x) => x.track === track && x.applicantType === applicantType).map((x) => x.order)) + 1
     // 신입은 일정 파일에 면접 종류 칸이 없어 코드를 시스템이 붙인다. 경력은 채용 시스템의 면접 종류 코드를 관리자가 적는다
-    const a = { id, track, applicantType, interviewType: track === 'EXPERIENCED' ? txt(body.code).toUpperCase() : `KIND${id}`, name: txt(body.name), order, liveEnabled: typeof body?.liveEnabled === 'boolean' ? body.liveEnabled : from ? from.liveEnabled : false, enabled: false, everUsed: false }
+    const a = { id, track, applicantType, interviewType: track === 'EXPERIENCED' ? txt(body.code).toUpperCase() : `KIND_${id.slice(-8)}`, name: txt(body.name), order, liveEnabled: typeof body?.liveEnabled === 'boolean' ? body.liveEnabled : from ? from.liveEnabled : false, enabled: false, everUsed: false }
     db.agents.push(a)
     if (from) copyKind(a, from, Array.isArray(body.copyFrom.parts) ? body.copyFrom.parts : ['QUESTION', 'FOLLOW_UP', 'REPORT'])
     if (!db.agentPrep.has(a.id)) db.agentPrep.set(a.id, { ban: '', banAt: null, banBy: null, items: [], setting: { ...PREP_DEFAULT, savedAt: null, savedBy: null } })
@@ -2166,7 +2169,7 @@ const routes = [
     const p = prepOf(agent(id))
     checkQuestionType(body, p.items)
     freezeLocked(agent(id))
-    const item = { id: nextId(), ...cleanQuestionType(body), updatedAt: new Date().toISOString(), updatedBy: me().name }
+    const item = { id: newId('QTP'), ...cleanQuestionType(body), updatedAt: new Date().toISOString(), updatedBy: me().name }
     p.items.push(item)
     return item
   }],
@@ -2194,8 +2197,8 @@ const routes = [
     if (!picks.length) throw new ApiError(400, 'VALIDATION', '가져올 질문 유형을 골라 주세요.')
     const groups = importable(a)
     const found = picks.map((x) => {
-      const from = db.agents.find((g) => g.id === Number(x.agentId) && groups.some((y) => y.agentId === g.id))
-      const item = from && prepOf(from).items.find((q) => q.id === Number(x.id))
+      const from = db.agents.find((g) => g.id === String(x.agentId) && groups.some((y) => y.agentId === g.id))
+      const item = from && prepOf(from).items.find((q) => q.id === String(x.id))
       if (!item) throw new ApiError(404, 'QUESTION_TYPE_NOT_FOUND', '가져올 질문 유형을 찾을 수 없습니다.')
       return item
     })
@@ -2209,7 +2212,7 @@ const routes = [
         const tag = n === 1 ? ' (가져옴)' : ` (가져옴 ${n})`
         name = base.slice(0, TEXT_MAX.typeName - tag.length) + tag
       }
-      p.items.push({ ...clone(item), id: nextId(), name, testedRule: '', updatedAt: now, updatedBy: me().name })
+      p.items.push({ ...clone(item), id: newId('QTP'), name, testedRule: '', updatedAt: now, updatedBy: me().name })
     })
     return { ...prepView(a), added: found.length }
   }],
@@ -2272,7 +2275,7 @@ const routes = [
     // 리포트 항목은 id 를 주고받는다(2026-12-04): 이 에이전트에 있던 id 면 그 항목을 고치고, 없거나 모르는 id 면 새로 만든다(다른 에이전트에서 가져온 것 · 기본값 포함)
     const had = new Set(reportOf(a).items.map((x) => x.id))
     const used = new Set()
-    const keepId = (v) => (had.has(Number(v)) && !used.has(Number(v)) ? (used.add(Number(v)), Number(v)) : null)
+    const keepId = (v) => (had.has(v) && !used.has(v) ? (used.add(v), v) : null)
     const items = Array.isArray(body?.items) ? body.items.map((x) => ({ id: keepId(x?.id), name: txt(x?.name), description: txt(x?.description) })) : []
     if (!items.length || items.some((x) => !x.name)) throw new ApiError(400, 'VALIDATION', '리포트 항목의 이름을 채워 주세요.')
     items.forEach((x) => {
@@ -2283,7 +2286,7 @@ const routes = [
     const include = { good: !!body?.include?.good, bad: !!body?.include?.bad, quote: !!body?.include?.quote, unknown: !!body?.include?.unknown }
     if (!Object.values(include).some(Boolean)) throw new ApiError(400, 'VALIDATION', '리포트 항목마다 정리할 내용을 하나 이상 골라 주세요.')
     if (!txt(body?.prompt)) throw new ApiError(400, 'VALIDATION', '리포트 작성 지침을 적어 주세요.')
-    items.forEach((x) => x.id || (x.id = ++reportItemSeq))
+    items.forEach((x) => x.id || (x.id = newId('RPI')))
     const s = { items, include, prompt: txt(body.prompt), updatedAt: new Date().toISOString(), updatedBy: me().name }
     db.agentReport.set(a.id, s)
     return s
@@ -2353,7 +2356,7 @@ const routes = [
   // 목록: 지우지 않은 시즌을 최근에 만든 것부터. 시즌마다 seasonSummary
   ['GET', '/new-grad/seasons', () => {
     adminOnly()
-    return { items: liveSeasons().filter(listed).sort((a, b) => b.id - a.id).map(seasonSummary) } // 마감 후 30일이 지난 시즌은 빠진다
+    return { items: liveSeasons().filter(listed).sort((a, b) => b.id.localeCompare(a.id)).map(seasonSummary) } // 마감 후 30일이 지난 시즌은 빠진다
   }],
   // 등록: { name, year, half } → 진행 중인 새 시즌
   ['POST', '/new-grad/seasons', (_, { body }) => {
@@ -2716,7 +2719,7 @@ const routes = [
     const no = me().employeeNo
     return {
       // 진행 중인 채용 시즌의 조만(2026-12-03). 인성 조와 직무 조가 따로 온다. 날짜 → 시즌 → 면접 종류(인성 먼저) → 조 순서
-      items: openSeasons().sort((a, b) => a.id - b.id).flatMap((s) => withSeason(s.id, () => scheduleGroups().filter((g) => g.interviewers.some((m) => m.employeeNo === no)).map((g) => ({ ...g, seasonId: s.id, seasonName: s.name })))).sort((x, y) => String(x.date || '9').localeCompare(String(y.date || '9'))).map((g) => ({
+      items: openSeasons().sort((a, b) => a.id.localeCompare(b.id)).flatMap((s) => withSeason(s.id, () => scheduleGroups().filter((g) => g.interviewers.some((m) => m.employeeNo === no)).map((g) => ({ ...g, seasonId: s.id, seasonName: s.name })))).sort((x, y) => String(x.date || '9').localeCompare(String(y.date || '9'))).map((g) => ({
         seasonId: g.seasonId, seasonName: g.seasonName, interviewType: g.interviewType, interviewTypeName: g.interviewTypeName, groupCode: g.groupCode, date: g.date,
         interviewers: g.interviewers.map((m) => ({ employeeNo: m.employeeNo, name: m.name, department: m.department })),
         applicants: g.applicants.map((a) => ({ order: a.order, applicantNo: a.applicantNo, name: a.name, applyDivision: a.applyDivision, jobCategory: a.jobCategory, majorField: a.majorField })),
@@ -2743,7 +2746,7 @@ const routes = [
     if (!it.agent || !it.agent.enabled) throw new ApiError(409, 'REGEN_NO_AGENT', '질문을 만들 에이전트가 없습니다.')
     // questionIds 를 주면 고른 질문만(지금 적용한 페르소나로. 적용한 것이 없으면 페르소나 없이), 안 주면 "페르소나 적용하기"로 질문을 모두(페르소나를 꼭 고른다). 2026-12-03 사용자 지시
     const picking = Array.isArray(body.questionIds) && body.questionIds.length > 0
-    const personaId = body.personaId == null ? null : Number(body.personaId)
+    const personaId = body.personaId == null ? null : String(body.personaId)
     if (!picking && personaId == null) throw new ApiError(400, 'PERSONA_REQUIRED', '페르소나를 골라 주세요.')
     if (!picking && !db.personas.some((p) => p.id === personaId && p.enabled)) throw new ApiError(400, 'PERSONA_NOT_AVAILABLE', '쓸 수 없는 페르소나입니다.')
     // questionIds 를 주면 고른 질문 · 예상 꼬리 질문만 다시 만든다(2026-12-03 사용자 지시). 질문을 고르면 그 꼬리 질문도 함께. 화면의 질문과 맞지 않으면 409
@@ -2806,7 +2809,7 @@ const routes = [
     const key = myPersonaKey(r)
     const results = { ...(db.expEval.get(key)?.results || {}) }
     for (const it of Array.isArray(body?.items) ? body.items : []) {
-      const cur = now.get(Number(it?.itemId))
+      const cur = now.get(String(it?.itemId ?? ''))
       if (!cur) continue // 지금 리포트 항목에 없는 id 는 버린다
       const v = String(it.result ?? '').trim()
       if (v.length > EVAL_MAX) throw new ApiError(400, 'EVAL_TOO_LONG', `"${cur.name}"의 결과는 ${EVAL_MAX.toLocaleString()}자까지 적을 수 있습니다.`)
@@ -2826,7 +2829,7 @@ const routes = [
     // 2026-12-03 사용자 지시("경력도 신입과 동일하게"): 신입 조 준비의 다시 만들기와 같은 규칙이다.
     // questionIds 를 주면 고른 질문 · 꼬리 질문만(지금 적용한 페르소나로. 없으면 페르소나 없이), 안 주면 "페르소나 적용하기"로 모두(페르소나를 꼭 고른다)
     const ids = Array.isArray(body?.questionIds) ? body.questionIds.map(String) : []
-    const personaId = body?.personaId == null ? null : Number(body.personaId)
+    const personaId = body?.personaId == null ? null : String(body.personaId)
     if (!ids.length && personaId == null) throw new ApiError(400, 'PERSONA_REQUIRED', '페르소나를 골라 주세요.')
     if (!ids.length && !db.personas.some((p) => p.id === personaId && p.enabled)) throw new ApiError(400, 'PERSONA_NOT_AVAILABLE', '쓸 수 없는 페르소나입니다.')
     const now = expQuestionsFor(r, me().employeeNo).questions
@@ -2970,30 +2973,30 @@ const routes = [
     const f = personaFields(body)
     personaRequired(name, f)
     if (db.personas.some((x) => x.name === name)) throw new ApiError(409, 'PERSONA_NAME_TAKEN', '같은 이름의 페르소나가 이미 있습니다.')
-    const p = { id: nextId(), ...f, name, tone: personaTone(body.tone), enabled: body.enabled !== false }
+    const p = { id: newId('PSN'), ...f, name, tone: personaTone(body.tone), enabled: body.enabled !== false }
     db.personas.push(p)
     return p
   }],
   // 2026-12-02: 참고 목업처럼 어느 페르소나든 지울 수 있다(견본도)
   ['DELETE', '/admin/personas/:id', ([id]) => {
     adminOnly()
-    const p = db.personas.find((x) => x.id === Number(id))
+    const p = db.personas.find((x) => x.id === String(id))
     if (!p) throw new ApiError(404, 'PERSONA_NOT_FOUND', '페르소나를 찾을 수 없습니다.')
     // 면접위원이 이 페르소나로 만든 질문이 있으면 지우지 못한다(2026-12-04 DB 대조 점검 C-5, DB 3.22 규칙 2). 더 쓰지 않으려면 사용을 끈다
     const inUse = [...db.ngMyQuestions.values(), ...db.expMyQuestions.values()].some((m) => m.personaId === p.id || m.fullPersonaId === p.id)
     if (inUse) throw new ApiError(409, 'PERSONA_IN_USE', '면접위원이 이 페르소나로 만든 질문이 있어 삭제할 수 없습니다. 더 쓰지 않으려면 사용을 꺼 주세요.')
-    db.personas = db.personas.filter((x) => x.id !== Number(id))
+    db.personas = db.personas.filter((x) => x.id !== String(id))
     return null
   }],
   ['PATCH', '/admin/personas/:id', ([id], { body }) => {
     adminOnly()
-    const p = db.personas.find((x) => x.id === Number(id))
+    const p = db.personas.find((x) => x.id === String(id))
     if (!p) throw new ApiError(404, 'PERSONA_NOT_FOUND', '페르소나를 찾을 수 없습니다.')
     if (body.name !== undefined) {
       const name = (body.name || '').trim()
       const f = personaFields({ ...p, ...body })
       personaRequired(name, f)
-      if (db.personas.some((x) => x.id !== Number(id) && x.name === name)) throw new ApiError(409, 'PERSONA_NAME_TAKEN', '같은 이름의 페르소나가 이미 있습니다.')
+      if (db.personas.some((x) => x.id !== String(id) && x.name === name)) throw new ApiError(409, 'PERSONA_NAME_TAKEN', '같은 이름의 페르소나가 이미 있습니다.')
       // 팝업에서 고칠 때는 색도 함께 보낸다. 지금 색 그대로면 코드 관리에서 사용을 껐어도 그대로 둔다. 켜고 끄기만 할 때(enabled 만)는 색을 보지 않는다
       const tone = (body.tone ?? p.tone) === p.tone ? p.tone : personaTone(body.tone)
       Object.assign(p, f, { name, tone })
@@ -3139,11 +3142,11 @@ const routes = [
   // ---- 시스템 관리 > 질문 은행. 질문마다 에이전트를 하나 가진다(agentId 는 제안 값) ----
   ['GET', '/question-bank', (_, { params }) => {
     const q = String(params?.q || '').trim()
-    return { items: db.bank.filter((x) => (!params?.agentId || x.agentId === Number(params.agentId)) && (!q || x.text.includes(q))) }
+    return { items: db.bank.filter((x) => (!params?.agentId || x.agentId === String(params.agentId)) && (!q || x.text.includes(q))) }
   }],
   ['POST', '/question-bank', (_, { body }) => {
     adminOnly()
-    const a = db.agents.find((x) => x.id === Number(body.agentId))
+    const a = db.agents.find((x) => x.id === String(body.agentId))
     if (!a) throw new ApiError(400, 'BANK_AGENT', '에이전트를 골라 주세요.')
     if (!a.enabled || !a.liveEnabled) throw new ApiError(400, 'BANK_AGENT_OFF', '면접 AI를 쓰는 에이전트만 고를 수 있습니다.')
     const text = (body.text || '').trim()
@@ -3216,7 +3219,7 @@ const compiled = routes.map(([method, pattern, handler]) => ({
 // 마감한 시즌에는 보기(GET)와 다시 열기 · 지우기만 된다(409 SEASON_CLOSED). 면접위원은 진행 중인 시즌만 볼 수 있다
 const SEASON_OWN = ['', '/close', '/reopen'] // 시즌 자체의 주소(/new-grad/season… 으로 부른다)
 function seasonRoute(method, path, ctx) {
-  const a = path.match(/^\/new-grad\/seasons\/(\d+)(\/.*)?$/)
+  const a = path.match(/^\/new-grad\/seasons\/(NGR[0-9]{16})(\/.*)?$/)
   if (a) {
     const s = seasonOf(a[1])
     const rest = a[2] || ''
@@ -3228,9 +3231,9 @@ function seasonRoute(method, path, ctx) {
     ctx.seasonEdit = true // 관리자가 시즌의 데이터를 바꾸면 수정일을 맞춘다
     return to
   }
-  const b = path.match(/^\/me\/new-grad\/seasons\/(\d+)(\/.*)$/)
+  const b = path.match(/^\/me\/new-grad\/seasons\/(NGR[0-9]{16})(\/.*)$/)
   if (b) {
-    const s = db.ngSeasons.find((x) => x.id === Number(b[1]) && !x.isDeleted && x.status === 'OPEN')
+    const s = db.ngSeasons.find((x) => x.id === b[1] && !x.isDeleted && x.status === 'OPEN')
     if (!s) throw new ApiError(404, 'SEASON_NOT_OPEN', '진행 중인 채용 시즌의 조가 아닙니다. 신입 면접 목록으로 돌아가 주세요.')
     activateSeason(s.id)
     ctx.season = s
