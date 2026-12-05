@@ -23,7 +23,7 @@ const T = {
     ['question_length', V(10), 'N', '질문 길이 `SHORT`(짧게) · `MEDIUM`(보통) · `LONG`(자세히). 코드 그룹 `QUESTION_LENGTH`(codes.md 2.10)'],
     ['follow_up_guide', V(1000), 'Y', '꼬리 질문 가이드. 경우별(답변이 모호하면 · 성과가 과해 보이면 · 답변이 충분하면) 여러 줄'],
     ['guard_rule', V(1000), 'Y', '이 페르소나만의 지침(예: 모든 지원자에게 같은 표현으로 묻는다)'],
-    ['badge_tone', V(20), 'N', '이름 배지의 색. 코드 그룹 `BADGE_COLOR`(codes.md 2.12)의 코드(예 `NAVY`). 관리자가 페르소나를 더하거나 고칠 때 고른다. 처음 값은 사용 중인 색 가운데 다음 차례(persona-db.md 2절 7번)'],
+    ['badge_tone', V(30), 'N', '이름 배지의 색. 코드 그룹 `BADGE_COLOR`(codes.md 2.12)의 코드(예 `NAVY`). 관리자가 페르소나를 더하거나 고칠 때 고른다. 처음 값은 사용 중인 색 가운데 다음 차례(persona-db.md 2절 7번)'],
     ['is_enabled', V(1), 'N', '사용 여부. `N` 이면 면접위원이 고를 수 없다'],
   ],
   checks: [

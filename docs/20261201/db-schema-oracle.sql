@@ -657,7 +657,7 @@ CREATE TABLE persona (
   question_length              VARCHAR2(10 CHAR) NOT NULL,
   follow_up_guide              VARCHAR2(1000 CHAR),
   guard_rule                   VARCHAR2(1000 CHAR),
-  badge_tone                   VARCHAR2(20 CHAR) NOT NULL,
+  badge_tone                   VARCHAR2(30 CHAR) NOT NULL,
   is_enabled                   VARCHAR2(1 CHAR) NOT NULL,
   created_at                   TIMESTAMP NOT NULL,
   created_by                   VARCHAR2(30 CHAR),
@@ -666,7 +666,6 @@ CREATE TABLE persona (
   CONSTRAINT persona_primary_key PRIMARY KEY (id),
   CONSTRAINT persona_persona_name_unique UNIQUE (persona_name),
   CONSTRAINT persona_question_length_check CHECK (question_length IN ('SHORT', 'MEDIUM', 'LONG')),
-  CONSTRAINT persona_badge_tone_check CHECK (badge_tone IN ('brand', 'ok', 'neutral')),
   CONSTRAINT persona_is_enabled_check CHECK (is_enabled IS NULL OR is_enabled IN ('Y', 'N'))
 );
 COMMENT ON TABLE persona IS '페르소나';
@@ -677,7 +676,7 @@ COMMENT ON COLUMN persona.interview_style IS '면접 스타일. AI에게 그대�
 COMMENT ON COLUMN persona.question_length IS '질문 길이. SHORT(짧게) · MEDIUM(보통) · LONG(자세히)';
 COMMENT ON COLUMN persona.follow_up_guide IS '꼬리 질문 가이드. 경우별(답변이 모호하면 · 성과가 과해 보이면 · 답변이 충분하면) 여러 줄';
 COMMENT ON COLUMN persona.guard_rule IS '이 페르소나만의 지침(예: 모든 지원자에게 같은 표현으로 묻는다)';
-COMMENT ON COLUMN persona.badge_tone IS '이름 배지의 색. brand · ok · neutral. 화면에서 고르지 않는다. 더할 때 서버가 그때의 개수 순서로 붙인다';
+COMMENT ON COLUMN persona.badge_tone IS '이름 배지의 색. 코드 그룹 BADGE_COLOR(3.60 끝)의 코드 값(예 NAVY). 관리자가 페르소나 추가 · 수정 팝업에서 고른다';
 COMMENT ON COLUMN persona.is_enabled IS '사용 여부. N 이면 고를 수 없다';
 COMMENT ON COLUMN persona.created_at IS '등록일';
 COMMENT ON COLUMN persona.created_by IS '등록자. 설치할 때 넣은 줄은 NULL';
@@ -1655,7 +1654,7 @@ COMMENT ON COLUMN mail_delivery.created_by IS '등록자. 시스템이 넣으므
 
 -- common_code_group: 코드 그룹
 CREATE TABLE common_code_group (
-  group_code                   VARCHAR2(50 CHAR) NOT NULL,
+  group_code                   VARCHAR2(30 CHAR) NOT NULL,
   group_name                   VARCHAR2(100 CHAR) NOT NULL,
   description                  VARCHAR2(1000 CHAR),
   sort_order                   NUMBER(10) NOT NULL,
@@ -1674,8 +1673,8 @@ COMMENT ON COLUMN common_code_group.created_by IS '등록자. 화면에서 그�
 
 -- common_code: 코드
 CREATE TABLE common_code (
-  group_code                   VARCHAR2(50 CHAR) NOT NULL,
-  code                         VARCHAR2(50 CHAR) NOT NULL,
+  group_code                   VARCHAR2(30 CHAR) NOT NULL,
+  code                         VARCHAR2(30 CHAR) NOT NULL,
   code_name                    VARCHAR2(100 CHAR) NOT NULL,
   description                  VARCHAR2(1000 CHAR),
   extra_value_1                VARCHAR2(1000 CHAR),
@@ -1788,11 +1787,11 @@ INSERT INTO applicant_type (track, applicant_type_code, applicant_type_name, sor
 INSERT INTO applicant_type (track, applicant_type_code, applicant_type_name, sort_order, created_at) VALUES ('EXPERIENCED', 'CAREER', '기업경력', 5, SYSTIMESTAMP);
 INSERT INTO applicant_type (track, applicant_type_code, applicant_type_name, sort_order, created_at) VALUES ('EXPERIENCED', 'CAREER_PHD', '기업경력+박사', 6, SYSTIMESTAMP);
 INSERT INTO applicant_type (track, applicant_type_code, applicant_type_name, sort_order, created_at) VALUES ('EXPERIENCED', 'CAREER_MASTER', '기업경력+석사', 7, SYSTIMESTAMP);
-INSERT INTO persona (persona_name, description, interview_style, question_length, follow_up_guide, guard_rule, badge_tone, is_enabled, created_at) VALUES ('전통형', '이력서 순서대로 학력, 경력, 자격을 차례로 확인합니다.', '질문 유형이 정한 질문을 표준 문장 그대로 묻고, 답변에서 기간 · 수치 · 역할 중 빠진 사실만 짧게 다시 묻는다.', 'MEDIUM', '답변이 모호하면 기간, 수치, 역할 중 빠진 것을 하나만 묻는다.' || CHR(10) || '성과가 과해 보이면 이력서 내용과 다르면 그 차이만 짧게 확인한다.' || CHR(10) || '답변이 충분하면 다음 이력 항목으로 넘어간다.', '모든 지원자에게 같은 표현으로 묻는다.', 'brand', 'Y', SYSTIMESTAMP);
-INSERT INTO persona (persona_name, description, interview_style, question_length, follow_up_guide, guard_rule, badge_tone, is_enabled, created_at) VALUES ('행동 탐색형', '"~했던 경험을 말해 주세요"로 실제 사례를 끝까지 파고듭니다.', '질문 주제를 실제로 있었던 사례로 바꿔 묻고, 상황 · 과제 · 행동 · 결과 중 빠진 단계를 다시 묻는다.', 'LONG', '답변이 모호하면 "우리"나 "열심히"가 나오면 본인이 한 행동을 다시 묻는다.' || CHR(10) || '성과가 과해 보이면 성과 숫자가 크면 본인 기여분이 얼마인지 나눠서 묻는다.' || CHR(10) || '답변이 충분하면 결과에서 배운 점이나 다음에 바꿀 점을 묻는다.', '가정이 아니라 실제로 있었던 일만 묻는다.', 'ok', 'Y', SYSTIMESTAMP);
-INSERT INTO persona (persona_name, description, interview_style, question_length, follow_up_guide, guard_rule, badge_tone, is_enabled, created_at) VALUES ('상황 가정형', '질문 주제를 입사 후 겪을 만한 상황으로 바꿔 어떻게 할지 묻습니다.', '질문 주제를 입사 후 생길 법한 가정 상황으로 바꿔 묻고, 조건을 바꿔도 판단 기준이 유지되는지 확인한다.', 'MEDIUM', '답변이 모호하면 같은 상황에서 가장 먼저 할 행동을 묻는다.' || CHR(10) || '성과가 과해 보이면 시간, 자원, 사람 중 하나를 줄여 다시 묻는다.' || CHR(10) || '답변이 충분하면 다른 사람이 반대하면 어떻게 할지 묻는다.', '정답이 정해진 상황은 만들지 않는다.', 'neutral', 'Y', SYSTIMESTAMP);
-INSERT INTO persona (persona_name, description, interview_style, question_length, follow_up_guide, guard_rule, badge_tone, is_enabled, created_at) VALUES ('기술 심층형', '질문 주제는 그대로 두고, 답변의 근거와 판단 기준을 한 단계씩 더 파고듭니다.', '답변의 근거를 구체적인 사례, 수치, 판단 기준으로 한 단계씩 더 파고들고, 다른 선택지와 비교한 이유를 묻는다.', 'MEDIUM', '답변이 모호하면 무엇을 근거로 그렇게 판단했는지 구체적인 사례를 묻는다.' || CHR(10) || '성과가 과해 보이면 수치가 나오면 어떻게 측정했는지 묻는다.' || CHR(10) || '답변이 충분하면 다른 선택지와 비교해 그 선택을 한 이유를 묻는다.', '질문 유형의 주제를 벗어나 기술 지식 시험으로 바꾸지 않는다.', 'brand', 'Y', SYSTIMESTAMP);
-INSERT INTO persona (persona_name, description, interview_style, question_length, follow_up_guide, guard_rule, badge_tone, is_enabled, created_at) VALUES ('컬처핏형', '일하는 방식과 가치관이 조직과 맞는지 대화하듯 확인합니다.', '질문 주제에서 지원자가 중요하게 본 가치와 동기를 묻고, 그 가치가 일하는 방식으로 어떻게 이어지는지 다시 묻는다.', 'MEDIUM', '답변이 모호하면 왜 그 선택을 했는지 이유를 묻는다.' || CHR(10) || '성과가 과해 보이면 성과보다 과정에서 중요했던 점을 묻는다.' || CHR(10) || '답변이 충분하면 우리 조직에서 같은 상황이면 어떨지 묻는다.', '종교, 가족 관계, 사생활은 묻지 않는다. 특정 성향을 정답으로 보지 않는다.', 'ok', 'Y', SYSTIMESTAMP);
+INSERT INTO persona (persona_name, description, interview_style, question_length, follow_up_guide, guard_rule, badge_tone, is_enabled, created_at) VALUES ('전통형', '이력서 순서대로 학력, 경력, 자격을 차례로 확인합니다.', '질문 유형이 정한 질문을 표준 문장 그대로 묻고, 답변에서 기간 · 수치 · 역할 중 빠진 사실만 짧게 다시 묻는다.', 'MEDIUM', '답변이 모호하면 기간, 수치, 역할 중 빠진 것을 하나만 묻는다.' || CHR(10) || '성과가 과해 보이면 이력서 내용과 다르면 그 차이만 짧게 확인한다.' || CHR(10) || '답변이 충분하면 다음 이력 항목으로 넘어간다.', '모든 지원자에게 같은 표현으로 묻는다.', 'NAVY', 'Y', SYSTIMESTAMP);
+INSERT INTO persona (persona_name, description, interview_style, question_length, follow_up_guide, guard_rule, badge_tone, is_enabled, created_at) VALUES ('행동 탐색형', '"~했던 경험을 말해 주세요"로 실제 사례를 끝까지 파고듭니다.', '질문 주제를 실제로 있었던 사례로 바꿔 묻고, 상황 · 과제 · 행동 · 결과 중 빠진 단계를 다시 묻는다.', 'LONG', '답변이 모호하면 "우리"나 "열심히"가 나오면 본인이 한 행동을 다시 묻는다.' || CHR(10) || '성과가 과해 보이면 성과 숫자가 크면 본인 기여분이 얼마인지 나눠서 묻는다.' || CHR(10) || '답변이 충분하면 결과에서 배운 점이나 다음에 바꿀 점을 묻는다.', '가정이 아니라 실제로 있었던 일만 묻는다.', 'GREEN', 'Y', SYSTIMESTAMP);
+INSERT INTO persona (persona_name, description, interview_style, question_length, follow_up_guide, guard_rule, badge_tone, is_enabled, created_at) VALUES ('상황 가정형', '질문 주제를 입사 후 겪을 만한 상황으로 바꿔 어떻게 할지 묻습니다.', '질문 주제를 입사 후 생길 법한 가정 상황으로 바꿔 묻고, 조건을 바꿔도 판단 기준이 유지되는지 확인한다.', 'MEDIUM', '답변이 모호하면 같은 상황에서 가장 먼저 할 행동을 묻는다.' || CHR(10) || '성과가 과해 보이면 시간, 자원, 사람 중 하나를 줄여 다시 묻는다.' || CHR(10) || '답변이 충분하면 다른 사람이 반대하면 어떻게 할지 묻는다.', '정답이 정해진 상황은 만들지 않는다.', 'GRAY', 'Y', SYSTIMESTAMP);
+INSERT INTO persona (persona_name, description, interview_style, question_length, follow_up_guide, guard_rule, badge_tone, is_enabled, created_at) VALUES ('기술 심층형', '질문 주제는 그대로 두고, 답변의 근거와 판단 기준을 한 단계씩 더 파고듭니다.', '답변의 근거를 구체적인 사례, 수치, 판단 기준으로 한 단계씩 더 파고들고, 다른 선택지와 비교한 이유를 묻는다.', 'MEDIUM', '답변이 모호하면 무엇을 근거로 그렇게 판단했는지 구체적인 사례를 묻는다.' || CHR(10) || '성과가 과해 보이면 수치가 나오면 어떻게 측정했는지 묻는다.' || CHR(10) || '답변이 충분하면 다른 선택지와 비교해 그 선택을 한 이유를 묻는다.', '질문 유형의 주제를 벗어나 기술 지식 시험으로 바꾸지 않는다.', 'NAVY', 'Y', SYSTIMESTAMP);
+INSERT INTO persona (persona_name, description, interview_style, question_length, follow_up_guide, guard_rule, badge_tone, is_enabled, created_at) VALUES ('컬처핏형', '일하는 방식과 가치관이 조직과 맞는지 대화하듯 확인합니다.', '질문 주제에서 지원자가 중요하게 본 가치와 동기를 묻고, 그 가치가 일하는 방식으로 어떻게 이어지는지 다시 묻는다.', 'MEDIUM', '답변이 모호하면 왜 그 선택을 했는지 이유를 묻는다.' || CHR(10) || '성과가 과해 보이면 성과보다 과정에서 중요했던 점을 묻는다.' || CHR(10) || '답변이 충분하면 우리 조직에서 같은 상황이면 어떨지 묻는다.', '종교, 가족 관계, 사생활은 묻지 않는다. 특정 성향을 정답으로 보지 않는다.', 'GREEN', 'Y', SYSTIMESTAMP);
 INSERT INTO interview_kind (applicant_type_id, interview_kind_code, interview_kind_name, sort_order, is_ai_enabled, is_enabled, has_been_enabled, created_at) SELECT id, 'PERSONALITY', '인성 면접', 1, CASE track WHEN 'EXPERIENCED' THEN 'Y' ELSE 'N' END, 'Y', 'Y', SYSTIMESTAMP FROM applicant_type;
 INSERT INTO interview_kind (applicant_type_id, interview_kind_code, interview_kind_name, sort_order, is_ai_enabled, is_enabled, has_been_enabled, created_at) SELECT id, 'JOB', '직무 면접', 2, CASE track WHEN 'EXPERIENCED' THEN 'Y' ELSE 'N' END, 'Y', 'Y', SYSTIMESTAMP FROM applicant_type;
 INSERT INTO question_generation_setting (interview_kind_id, max_question_count, expected_follow_up_count, created_at) SELECT id, 5, 2, SYSTIMESTAMP FROM interview_kind;

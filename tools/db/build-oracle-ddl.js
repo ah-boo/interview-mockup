@@ -175,14 +175,13 @@ const CONSTRAINTS = {
     unique: [{ name: 'persona_name_unique', columns: ['persona_name'] }],
     check: [
       { name: 'question_length_check', check: `question_length IN (${list(['SHORT', 'MEDIUM', 'LONG'])})` },
-      { name: 'badge_tone_check', check: `badge_tone IN (${list(['brand', 'ok', 'neutral'])})` },
       yesNo('is_enabled'),
     ],
     // 목업 mocks/data.js 의 견본 다섯(2026-12-02). 꼬리 질문 가이드의 줄바꿈은 CHR(10)
     seed: [
       [
             "전통형",
-            "brand",
+            "NAVY",
             "이력서 순서대로 학력, 경력, 자격을 차례로 확인합니다.",
             "질문 유형이 정한 질문을 표준 문장 그대로 묻고, 답변에서 기간 · 수치 · 역할 중 빠진 사실만 짧게 다시 묻는다.",
             "MEDIUM",
@@ -191,7 +190,7 @@ const CONSTRAINTS = {
       ],
       [
             "행동 탐색형",
-            "ok",
+            "GREEN",
             "\"~했던 경험을 말해 주세요\"로 실제 사례를 끝까지 파고듭니다.",
             "질문 주제를 실제로 있었던 사례로 바꿔 묻고, 상황 · 과제 · 행동 · 결과 중 빠진 단계를 다시 묻는다.",
             "LONG",
@@ -200,7 +199,7 @@ const CONSTRAINTS = {
       ],
       [
             "상황 가정형",
-            "neutral",
+            "GRAY",
             "질문 주제를 입사 후 겪을 만한 상황으로 바꿔 어떻게 할지 묻습니다.",
             "질문 주제를 입사 후 생길 법한 가정 상황으로 바꿔 묻고, 조건을 바꿔도 판단 기준이 유지되는지 확인한다.",
             "MEDIUM",
@@ -209,7 +208,7 @@ const CONSTRAINTS = {
       ],
       [
             "기술 심층형",
-            "brand",
+            "NAVY",
             "질문 주제는 그대로 두고, 답변의 근거와 판단 기준을 한 단계씩 더 파고듭니다.",
             "답변의 근거를 구체적인 사례, 수치, 판단 기준으로 한 단계씩 더 파고들고, 다른 선택지와 비교한 이유를 묻는다.",
             "MEDIUM",
@@ -218,7 +217,7 @@ const CONSTRAINTS = {
       ],
       [
             "컬처핏형",
-            "ok",
+            "GREEN",
             "일하는 방식과 가치관이 조직과 맞는지 대화하듯 확인합니다.",
             "질문 주제에서 지원자가 중요하게 본 가치와 동기를 묻고, 그 가치가 일하는 방식으로 어떻게 이어지는지 다시 묻는다.",
             "MEDIUM",

@@ -217,7 +217,7 @@ PoC에 근거가 전혀 없는 표는 `pre_interview_report_attachment`(사전 �
 
 | PoC | 새 설계 |
 |---|---|
-| `QUESTION_KIND`, `FOLLOW_UP_KIND`, `FIT_NOTE`, `GUARD_NOTE`, `TONE` | `question_style`, `follow_up_style`, `suitable_situation`, `guard_rule`, `badge_tone`(NOT NULL, 다섯 값 검사) |
+| `QUESTION_KIND`, `FOLLOW_UP_KIND`, `FIT_NOTE`, `GUARD_NOTE`, `TONE` | `question_style`, `follow_up_style`, `suitable_situation`, `guard_rule`, `badge_tone`(NOT NULL, 배지 색 코드 `BADGE_COLOR`) |
 | `IS_RECOMMENDED` | 뺌 |
 | 고친 칸 없음 | `updated_at/by`, `created_by` |
 | 가리키는 곳이 있어도 지울 수 있다 | 질문 준비 · 질문 묶음이 가리키면 지우지 못하고 사용을 끈다 |

@@ -11,7 +11,7 @@ CREATE TABLE persona (
   question_length VARCHAR2(10 CHAR) NOT NULL,
   follow_up_guide VARCHAR2(1000 CHAR),
   guard_rule      VARCHAR2(1000 CHAR),
-  badge_tone      VARCHAR2(20 CHAR) NOT NULL,
+  badge_tone      VARCHAR2(30 CHAR) NOT NULL,
   is_enabled      VARCHAR2(1 CHAR) DEFAULT 'Y' NOT NULL,
   is_deleted      VARCHAR2(1 CHAR) DEFAULT 'N' NOT NULL,
   created_by      VARCHAR2(30 CHAR) NOT NULL,
