@@ -35,7 +35,7 @@ const TABLES = [
     multi: false,
     cols: [
       ['name', V(50), 'N', '이름', '이름'],
-      ['applicant_type', V(20), 'N', '유형 코드 `OPEN`(공채) · `INTERN`(인턴) · `SCHOLARSHIP`(장학생). 코드 그룹 `APPLICANT_TYPE`(codes.md 2.3). 기본사항의 값으로 서버가 정한다(규칙 4)', '(판정)'],
+      ['applicant_type', V(30), 'N', '유형 코드. 코드 그룹 `APPLICANT_TYPE`(codes.md 2.3)의 신입 코드(추가 내용 1 = `NEW_GRAD`)만 넣는다. DB의 `CHECK` 는 두지 않고 서버가 코드 그룹에서 확인한다(2026-12-05 사용자 "코드로 관리하자"). 처음 값: `OPEN`(공채) · `INTERN`(인턴) · `SCHOLARSHIP`(장학생). 기본사항의 값으로 서버가 정한다(규칙 4)', '(판정)'],
       ['company_name', V(100), 'Y', '지원회사명', '지원회사명'],
       ['recruitment_year', N(4), 'Y', '채용년도', '채용년도'],
       ['recruitment_category', V(50), 'Y', '채용구분', '채용구분'],
@@ -44,7 +44,7 @@ const TABLES = [
       ['job_group', V(50), 'Y', '그룹직군', '그룹직군'],
       ['job_category', V(50), 'Y', '지원직군', '지원직군'],
     ],
-    checks: ["applicant_type IN ('OPEN', 'INTERN', 'SCHOLARSHIP')"],
+    checks: [],
     skipped: [],
   },
   {
