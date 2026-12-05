@@ -136,7 +136,7 @@ const TABLES = [
     prefix: 'NGI',
     seq: 'question_sequence',
     noRecruitment: true,
-    desc: '질문 묶음 안의 질문 하나. 예상 꼬리 질문도 이 표에 두고 위 질문을 가리킨다. 결과가 나올 때 묶음의 상태와 한 트랜잭션에서 한꺼번에 넣는다(2.4). 면접 방의 받아 적은 말 · 꼬리 질문 추천 · 물었음 표시가 이 ID를 가리킨다.',
+    desc: '질문 묶음 안의 질문 하나. 예상 꼬리 질문도 이 표에 두고 위 질문을 가리킨다. 결과가 나올 때 묶음의 상태와 한 트랜잭션에서 한꺼번에 넣는다(2.4). 물었음 표시(3.5)가 이 ID를 가리킨다.',
     cols: [
       KEY('question_id', '질문 ID', 'NGI'),
       ['question_set_id', V(20), 'N', '어느 묶음의 질문인가 → `new_grad_question_set.question_set_id`'],
@@ -172,7 +172,7 @@ const TABLES = [
     title: '질문 유형 판단 결과',
     pk: ['question_set_id', 'priority_order'],
     noRecruitment: true,
-    desc: '기본 질문 묶음을 만들 때 질문 유형마다 "이 지원자가 대상 조건에 해당하는가"를 판단한 결과. 지원자 질문 상세의 "질문 유형별 판단 결과"에 쓴다. 규칙은 `../20261201/` 3.30 그대로이고, 다시 시도와의 관계는 2.4.',
+    desc: '기본 질문 묶음을 만들 때 질문 유형마다 "이 지원자가 대상 조건에 해당하는가"를 판단한 결과. 보여 줄 화면은 아직 없다(목업에 없음, 화면 미정). 표는 2026-12-03 사용자 결정으로 둔다. 규칙은 `../20261201/` 3.30 그대로이고, 다시 시도와의 관계는 2.4.',
     cols: [
       ['question_set_id', V(20), 'N', '어느 질문 묶음을 만들 때의 판단인가 → `new_grad_question_set.question_set_id`. 기본 묶음만'],
       ['priority_order', N(10), 'N', '판단한 때의 질문 유형 우선순위'],
@@ -198,6 +198,29 @@ const TABLES = [
       '- 찾기용 인덱스: `question_type_id`(외래 키 칸).',
       '- 채용 시즌 칸을 두지 않는다. 묶음을 따라가면 나온다.',
       '- 기본 묶음에만 둔다. DB가 기본 묶음인지 검사하지 못하므로 서버가 지킨다.',
+    ],
+  },
+  {
+    name: 'new_grad_question_asked_mark',
+    title: '물었음 표시',
+    pk: ['question_id', 'employee_number'],
+    noRecruitment: true,
+    desc: '조면접에서 면접위원 한 명이 질문 하나에 "물었음"을 표시한 것. 면접위원마다 따로 표시한다(2026-12-05 사용자 "각각의 면접관이 물어본걸 체크하기로 하였기 때문에 남겨야해"). 목업은 브라우저에만 두었다.',
+    cols: [
+      ['question_id', V(20), 'N', '물은 질문(준비된 질문 · 예상 꼬리 질문) → `new_grad_question.question_id`'],
+      ['employee_number', V(30), 'N', '표시한 면접위원의 사번(사내 유저 표 `USERS.EMP_NO`, 외래 키 없음). 그 면접의 면접위원만'],
+    ],
+    checks: [],
+    fks: [['question_id', 'new_grad_question', 'question_id']],
+    indexes: [['employee_number']],
+    notes: [
+      '- 기본 키 (질문, 면접위원): 면접위원마다 한 질문에 한 번. 기본 키가 질문으로 시작하므로 질문으로 찾는 인덱스를 따로 두지 않는다.',
+      '- 찾기용 인덱스: `employee_number`(면접위원이 연 면접의 표시를 한꺼번에 읽기).',
+      '- **표시를 지우면 줄을 실제로 지운다**(지움 표시를 쓰지 않는 예외. 경력 물었음 표시 `experienced-db.md` 3.22와 같다). 다시 표시하면 새 줄이고, 등록일이 표시한 때다. `is_deleted` 는 늘 `N`.',
+      '- 채용 시즌 칸을 두지 않는다. 질문 → 묶음을 따라가면 나온다.',
+      '- 신입은 면접 중 꼬리 질문 추천을 저장하는 표가 없어 질문 표만 가리킨다. 추천을 저장하게 되면 경력처럼 추천 칸을 더한다.',
+      '- 등록아이디 · 수정아이디는 표시한 면접위원의 사번이다(끝 다섯 칸의 설명 가운데 "만들기를 누른 사람 · 저녁 자동 생성"은 이 표에 해당하지 않는다).',
+      '- 묶음이 바뀔 때 · 처음 질문으로 돌아갈 때 · 위 질문과 예상 꼬리 질문을 함께 표시하는 규칙은 2.2의 7번.',
     ],
   },
 ]
@@ -256,7 +279,7 @@ fs.writeFileSync(DOC, doc)
 
 // ---- 생성 스크립트 ----
 const sql = [
-  `-- 새 구상(docs/20261204/new-grad-generation-db.md)의 신입 사전 리포트 · 질문 묶음 · 질문 · 판단 결과 표 ${TABLES.length}개. Oracle 19c.`,
+  `-- 새 구상(docs/20261204/new-grad-generation-db.md)의 신입 사전 리포트 · 질문 묶음 · 질문 · 판단 결과 · 물었음 표시 표 ${TABLES.length}개. Oracle 19c.`,
   '-- tools/db/build-newgrad-generation-20261204.js 가 만든다. 손으로 고치지 않는다.',
   '-- 시퀀스는 sequences.sql, 채용 시즌(new_grad_recruitment)은 new-grad-db.sql 이 먼저 만든다.',
   '',

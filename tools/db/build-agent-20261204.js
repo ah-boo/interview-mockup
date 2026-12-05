@@ -125,7 +125,7 @@ const TABLES = [
     ],
     checks: ['recommendation_count BETWEEN 1 AND 3', YN('use_persona_tone')],
     fks: [['agent_id', 'agent', 'agent_id']],
-    notes: ['- 관리자가 저장한 적이 없으면 수정아이디가 `SYSTEM`(처음 값)이다. 화면의 "저장한 적 없음"은 이것으로 가른다(2절 14번).'],
+    notes: ['- 관리자가 저장한 적이 없으면 수정아이디가 `SYSTEM`(처음 값)이다. 화면의 "저장한 적 없음"은 이것으로 가른다(2절 14번).', '- **질문 하나에 자동으로 추천하는 최대 횟수는 칸으로 두지 않고 서버 설정이다 (결정, 2026-12-05 사용자 "권장대로 하자")**: 처음 값 2번 **(임시)**. 예 추천 수 2 · 최대 횟수 2면 질문 하나에 두 번까지, 한 번에 2개씩 추천한다. 관리자가 바꾸는 화면이 없어서다. 에이전트마다 다르게 하려면 이 표에 칸을 더한다. 개발 코드의 `app.experienced.follow-up-max` 와 같다.'],
   },
   {
     name: 'report_setting', title: '리포트 작성', pk: ['agent_id'],
