@@ -24,7 +24,9 @@ export const DEPARTMENTS = [
   ['D110', '메모리사업부 Flash개발실'], ['D120', '메모리사업부 DRAM개발실'], ['D210', '시스템LSI사업부 SOC개발실'], ['D310', '파운드리사업부 공정개발팀'],
   ['D410', '반도체연구소 공정개발실'], ['D510', 'AI센터'], ['D610', 'TSP총괄 패키지개발팀'], ['D710', '설비기술연구소'],
 ]
-// 유형(경력유형 career_type): 열두 명 가운데 기업경력 6 · 신입박사 3 · 기업경력+석사 2 · 기업경력+박사 1
+// 견본의 학력 · 근무경력 모양을 정하는 갈래: 열두 명 가운데 기업경력 6 · 신입박사 3 · 기업경력+석사 2 · 기업경력+박사 1.
+// 뷰는 유형을 주지 않는다. 서버가 불러올 때 학력 · 근무경력으로 정한다(2026-12-05 사용자 결정. server.js expTypeFrom).
+// 그래서 박사를 "수료"한 둘은 갈래와 다른 유형이 된다: EX-2026-0019(박사 수료 · 석사 졸업 · 근무경력 있음 → 기업경력+석사), EX-2026-0023(박사 수료 · 근무경력 없음 → 유형 없음)
 const TYPES = ['CAREER', 'PHD', 'CAREER', 'CAREER_MASTER', 'CAREER', 'PHD', 'CAREER_PHD', 'CAREER', 'CAREER_MASTER', 'CAREER', 'PHD', 'CAREER']
 // [전공계열, 전공, 직무, 연구 주제]
 const FIELDS = [
@@ -63,7 +65,7 @@ function applicantRows() {
   return PEOPLE.map((p) => ({
     applicant_id: p.id, name: p.name, gender: p.i % 3 === 1 ? '여' : '남', // 국적 · 병역구분 · 병역기간은 블라인드 칸이라 뺐다(2026-12-04 DB 대조 점검 C-2)
     sourcing_channel: pick(CHANNELS, p.i), apply_dept_code: p.dept[0], apply_dept_name: p.dept[1],
-    recruiter_code: `R${100 + (p.i % 4)}`, career_type: p.type, data_base_date: '2026-11-20',
+    recruiter_code: `R${100 + (p.i % 4)}`, data_base_date: '2026-11-20', // 유형(career_type)은 받지 않는다(2026-12-05)
   }))
 }
 
@@ -81,7 +83,9 @@ function educationRows() {
     // 박사 가운데 넷에 한 명은 석박사통합(석사 줄 없이 박사 줄 하나)
     const integrated = hasPhd(p.type) && p.i % 4 === 1
     if (hasMaster(p.type) && !integrated) rows.push(row(2, '석사', start + 4, start + 6, !hasPhd(p.type), lab))
-    if (hasPhd(p.type)) rows.push(row(rows.length + 1, '박사', integrated ? start + 4 : start + 6, integrated ? start + 10 : start + 11, true, { ...lab, is_integrated_phd: integrated ? 'Y' : 'N' }))
+    // 박사 수료(졸업 아님) 견본 둘: 유형 판정에서 박사로 보지 않는다
+    const unfinished = p.i === 18 || p.i === 22 ? { graduation_status: '수료', graduation_date: '' } : {}
+    if (hasPhd(p.type)) rows.push(row(rows.length + 1, '박사', integrated ? start + 4 : start + 6, integrated ? start + 10 : start + 11, true, { ...lab, is_integrated_phd: integrated ? 'Y' : 'N', ...unfinished }))
     return rows
   })
 }
@@ -225,17 +229,19 @@ function interviewRows() {
   const hitsDemo = (date, slot) => date === demoAt.date && minOf(SLOTS[slot]) < demoAt.end && minOf(SLOTS[slot]) + 60 > demoAt.start
   const dp = PEOPLE[DEMO_APPLICANT]
   const demoRow = {
-    interview_id: `IV-${String(dp.i + 1).padStart(4, '0')}-J`, applicant_id: dp.id, interview_type: 'JOB',
+    schedule_number: `IV-${String(dp.i + 1).padStart(4, '0')}-J`, applicant_id: dp.id, interview_type: 'JOB',
     interview_date: demoAt.date, start_time: hmOf(demoAt.start), end_time: hmOf(demoAt.end), room_name: 'A동 304호',
     interviewers: DEMO_SEATS.map((x) => ({ employee_no: x.who[0], name: x.who[1], dept_name: x.who[2], knox_id: x.who[3] })),
   }
   return [demoRow, ...scheduled.flatMap((p, idx) => {
     const di = idx % DAY_OFFSETS.length
     const si = Math.floor(idx / DAY_OFFSETS.length) % SLOTS.length
-    const date = bizDay(DAY_OFFSETS[di])
+    // EX-2026-0029 는 최종 면접이 30일보다 전이라 모든 화면에서 숨는 견본이다(2026-12-05 결정 "최종 면접 30일 뒤 숨기기")
+    const date = p.i === 28 ? bizDay(-25) : bizDay(DAY_OFFSETS[di])
     const deptIdx = DEPARTMENTS.indexOf(p.dept)
     const row = (type, slot, room, interviewers) => ({
-      interview_id: `IV-${String(p.i + 1).padStart(4, '0')}-${type === 'JOB' ? 'J' : 'P'}`, applicant_id: p.id, interview_type: type,
+      // 채용 면접 시스템의 면접ID(기록용). 면접 키(interview_id, EIV…)는 우리 서버가 불러올 때 만든다(2026-12-05 사용자 결정)
+      schedule_number: `IV-${String(p.i + 1).padStart(4, '0')}-${type === 'JOB' ? 'J' : 'P'}`, applicant_id: p.id, interview_type: type,
       interview_date: date, start_time: SLOTS[slot], end_time: plusHour(SLOTS[slot]), room_name: room, interviewers,
     })
     return [

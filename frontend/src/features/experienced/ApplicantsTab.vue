@@ -12,7 +12,8 @@
 // 2026-12-03 사용자 지시("경력 채용 부분에서 유형도 셀렉트 방식으로"): 목록의 유형을 탭에서 셀렉트 박스로 바꾸고, 신입 지원자 · 질문 탭처럼 검색 칸 앞에 뒀다. 고를 수 있는 값과 거르는 방식은 그대로다.
 // [디자인 시안 2026-11-29] 위쪽 숫자 줄을 둘로 나눴다: 확인이 필요한 수만 크게(빨간 왼쪽 세로선) 두고 그 옆에 그것을 고치는 단추를 붙였다. 나머지 숫자는 작은 한 줄로 낮췄다. 확인이 필요한 지원자의 줄에는 왼쪽 세로선을 그었다. 동작과 데이터는 그대로다.
 import { computed, onMounted, ref, watch } from 'vue'
-import { ChevronRight, CircleCheckBig, CircleOff, DatabaseZap, Lock, RefreshCw, ScanText, Users } from 'lucide-vue-next'
+import { ChevronRight, CircleCheckBig, CircleOff, DatabaseZap, Lock, RefreshCw, ScanText, TriangleAlert, Users } from 'lucide-vue-next'
+import NameChips from '@/components/NameChips.vue'
 import ExperiencedHead from './ExperiencedHead.vue'
 import CardHead from '@/components/CardHead.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -33,7 +34,7 @@ import { APPLICANT_TYPE, labelOf } from '@/lib/labels.js'
 
 
 const ui = useUi()
-const sync = ref(null) // { items[{ table, name, rows }], lastSync, applicantCount }
+const sync = ref(null) // { items[{ table, name, rows }], lastSync, applicantCount, untypedCount, hiddenCount }
 const list = ref({ items: [], total: 0 })
 const loaded = ref(false)
 const failed = ref(false) // 가져온 정보나 지원자 목록을 읽지 못했다
@@ -43,7 +44,10 @@ const type = ref('')
 const page = ref(0)
 const SIZE = 50
 
-const TYPE_TABS = [{ value: '', label: '전체' }, ...['PHD', 'CAREER', 'CAREER_PHD', 'CAREER_MASTER'].map((k) => ({ value: k, label: labelOf(APPLICANT_TYPE, k) }))]
+// 유형 없음(NONE): 학력 · 근무경력으로 유형을 정할 수 없는 지원자(2026-12-05)
+const TYPE_TABS = [{ value: '', label: '전체' }, ...['PHD', 'CAREER', 'CAREER_PHD', 'CAREER_MASTER'].map((k) => ({ value: k, label: labelOf(APPLICANT_TYPE, k) })), { value: 'NONE', label: '유형 없음' }]
+// 지난번에 새로 받은 지원자의 이름
+const freshNames = computed(() => (sync.value?.lastSync?.results || []).filter((x) => x.result === 'NEW').map((x) => x.name))
 
 // ---- 면접 질문: 제대로 만들어졌는지 보고, 필요한 지원자만 다시 만든다(lib/question-check.js) ----
 const { summary, attachmentSummary, onlyCheck, busy, openId, detail, openIndex, open, close, prev, next, regenerateRow, regenerateOne, regeneratePicked, regenerateCheck, reextractOne, reextractCheck } = useQuestionCheck({
@@ -103,8 +107,8 @@ async function runSync() {
     await loadList()
     failed.value = false
     const s = sync.value.lastSync
-    // 면접일이 지난 지원자의 정보는 바꾸지 않는다(2026-11-27 사용자 결정)
-    ui.toast(`지원자 정보를 가져왔습니다. 지원자 ${s.applicants}명${s.added ? ` (새 지원자 ${s.added}명)` : ''}, 면접 일정 ${s.interviews}건.${s.kept ? ` 면접일이 지난 ${s.kept}명은 그대로 두었습니다.` : ''}`, 'ok')
+    // 새 지원자만 받는다(2026-12-05 사용자 결정): 새로 받음 · 이미 있어 건너뜀을 알린다
+    ui.toast(`지원자 정보를 가져왔습니다. 새로 받음 ${s.added}명 · 이미 있어 건너뜀 ${s.skipped}명, 면접 일정 ${s.interviews}건.${s.untyped ? ` 유형을 정할 수 없는 지원자 ${s.untyped}명이 있습니다.` : ''}`, 'ok')
   } catch (e) {
     ui.fail(e)
   } finally {
@@ -218,7 +222,8 @@ const infoSummary = (a) => {
                   <span class="block whitespace-nowrap text-[0.84rem] tabular-nums text-faint">{{ a.applicantId }}</span>
                 </td>
                 <td class="td">
-                  <span class="block whitespace-nowrap">{{ labelOf(APPLICANT_TYPE, a.applicantType) }}</span>
+                  <span v-if="a.applicantType" class="block whitespace-nowrap">{{ labelOf(APPLICANT_TYPE, a.applicantType) }}</span>
+                  <span v-else class="block whitespace-nowrap text-faint" title="학력 · 근무경력으로 유형을 정할 수 없습니다">유형 없음</span>
                   <span class="block max-w-[184px] truncate text-[0.84rem] text-faint" :title="a.applyDeptName">{{ a.applyDeptName }}</span>
                 </td>
                 <td class="td">
@@ -233,6 +238,7 @@ const infoSummary = (a) => {
                 </td>
                 <td class="td"><AttachmentBadge :info="a.attachments" /></td>
                 <td class="td">
+                  <span v-if="!a.applicantType" class="text-[0.86rem] text-faint">유형이 없어 만들지 않음</span>
                   <QuestionResultBadges :items="a.questions" />
                   <button v-if="a.questionState === 'CHECK'" type="button" class="btn btn-sm mt-1 h-7 px-2 text-[0.82rem]" :disabled="busy" :title="`${reasonOf(a)} 눌러서 확인이 필요한 면접 종류의 질문을 다시 만듭니다`" @click.stop="regenerateRow(a)"><RefreshCw :size="13" />다시 만들기</button>
                 </td>
@@ -276,8 +282,13 @@ const infoSummary = (a) => {
               <span v-else class="text-faint">가져오지 않음</span>
             </li>
           </ul>
-          <p v-if="sync.lastSync" class="text-[0.86rem] tabular-nums text-sub">마지막으로 가져온 때 {{ mdhm(sync.lastSync.at) }} · {{ sync.lastSync.by }}</p>
-          <p class="text-[0.78rem] leading-snug text-faint">다시 가져오면 채용 시스템의 지금 내용으로 바뀝니다. 면접일이 지난 지원자(이름 옆 자물쇠)의 정보는 바뀌지 않습니다. 이 화면에서는 지원자 정보를 고치지 않습니다.</p>
+          <div v-if="sync.lastSync" class="space-y-1.5 rounded-md bg-sunken p-3 text-[0.88rem]">
+            <p class="tabular-nums">마지막으로 가져온 때 {{ mdhm(sync.lastSync.at) }} · {{ sync.lastSync.by }}</p>
+            <p class="tabular-nums text-sub">새로 받음 <b class="text-ink">{{ sync.lastSync.added }}명</b> · 이미 있어 건너뜀 {{ sync.lastSync.skipped }}명</p>
+            <NameChips v-if="freshNames.length" :names="freshNames" :max="4" />
+          </div>
+          <p v-if="sync.untypedCount" class="flex items-start gap-2 border-l-2 border-warn pl-3 text-[0.86rem] leading-snug text-warn"><TriangleAlert :size="15" class="mt-0.5 shrink-0" />유형을 정할 수 없는 지원자 {{ sync.untypedCount }}명이 있습니다. 학력 · 근무경력이 어느 유형에도 맞지 않아 질문을 만들지 않고, 면접 일정도 에이전트에 맞추지 않습니다.</p>
+          <p class="text-[0.78rem] leading-snug text-faint">다시 가져오면 새 지원자만 받습니다. 이미 있는 지원자는 다시 받지 않아 채용 시스템에서 나중에 고친 내용은 들어오지 않습니다. 면접 일정은 가져올 때마다 새로 받습니다. 유형은 학력 · 근무경력으로 정합니다. 최종 면접일 + 30일이 지난 지원자는 모든 화면에서 보이지 않습니다<template v-if="sync.hiddenCount">(지금 {{ sync.hiddenCount }}명)</template>.</p>
         </div>
       </section>
       </div>

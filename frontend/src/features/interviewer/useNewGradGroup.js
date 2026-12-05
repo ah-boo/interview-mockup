@@ -4,7 +4,6 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { myApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
-import { useAuth } from '@/stores/auth.js'
 import { md } from '@/lib/format.js'
 import { APPLICANT_TYPE, labelOf } from '@/lib/labels.js'
 
@@ -16,7 +15,6 @@ export function useNewGradGroup(props, routeName, hooks = {}) {
   const route = useRoute()
   const router = useRouter()
   const ui = useUi()
-  const auth = useAuth()
 
   const group = ref(null)
   const detail = ref(null) // 고른 지원자의 { applicant, brief, interviews }
@@ -41,8 +39,6 @@ export function useNewGradGroup(props, routeName, hooks = {}) {
   const questions = computed(() => interview.value?.questions || [])
   const closed = computed(() => !!group.value?.locked) // 면접일이 지난 조: 볼 수만 있다
 
-  // 물었음 표시를 남기는 이 브라우저 창의 저장 열쇠(조 면접 화면이 쓰고, 조 준비에서 질문을 다시 만들면 그 지원자의 표시를 지운다). 사번 · 시즌 · 면접 종류 · 조 · 면접일
-  const askedStore = () => `iv.asked.${auth.user?.employeeNo || ''}.${props.season}.${props.kind}.${props.code}.${group.value?.date || ''}`
   const pick = (no) => no !== currentNo.value && router.replace({ name: routeName, params: params(), query: { applicant: no } })
   const prev = () => index.value > 0 && pick(applicants.value[index.value - 1].applicantNo)
   // 마지막 지원자에서 누르면 첫 번째 지원자로 돌아간다(2026-11-27 사용자 지시)
@@ -97,5 +93,5 @@ export function useNewGradGroup(props, routeName, hooks = {}) {
     }
   })
 
-  return { group, detail, loadingDetail, detailError, applicants, currentNo, index, current, last, typeBadge, interview, questions, closed, dayLabel, params, askedStore, pick, prev, next, loadDetail, setDetail }
+  return { group, detail, loadingDetail, detailError, applicants, currentNo, index, current, last, typeBadge, interview, questions, closed, dayLabel, params, pick, prev, next, loadDetail, setDetail }
 }

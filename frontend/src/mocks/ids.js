@@ -3,10 +3,11 @@
 // 시퀀스는 DB처럼 넷을 나눠 쓴다. 머리글자마다 어느 시퀀스를 쓰는지는 아래 표 그대로다.
 //   공용 common_sequence: PSN(페르소나) · AGT(에이전트) · QTP(질문 유형) · RPI(리포트 항목)
 //   신입용 new_grad_sequence: NGR(채용 시즌) · NGP(사전 리포트)
-//   질문용 question_sequence: NGQ(질문 묶음) · NGI(면접 질문)
+//   경력용 experienced_sequence: EIV(경력 면접 키) · ERM(경력 면접 방)
+//   질문용 question_sequence: NGQ(질문 묶음) · NGI(면접 질문) · EQI(경력 면접 질문)
 // 목업은 페이지를 열 때마다 1부터 다시 센다(실제 DB의 시퀀스는 이어진다). 번호는 겹치지 않게 하는 데만 쓰고, 순서 · 개수의 뜻은 없다.
-const SEQUENCE_OF = { PSN: 'common', AGT: 'common', QTP: 'common', RPI: 'common', NGR: 'newGrad', NGP: 'newGrad', NGQ: 'question', NGI: 'question' }
-const counters = { common: 0, newGrad: 0, question: 0 }
+const SEQUENCE_OF = { PSN: 'common', AGT: 'common', QTP: 'common', RPI: 'common', NGR: 'newGrad', NGP: 'newGrad', NGQ: 'question', NGI: 'question', EQI: 'question', EIV: 'experienced', ERM: 'experienced' }
+const counters = { common: 0, newGrad: 0, experienced: 0, question: 0 }
 
 const ymd = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`
 

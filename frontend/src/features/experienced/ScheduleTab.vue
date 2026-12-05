@@ -187,7 +187,7 @@ const lineOf = (x) => (x.kindMissing ? 'border-bad' : x.status === 'IN_PROGRESS'
                 <td class="td">
                   <span class="block whitespace-nowrap">{{ kindName(x.interviewType, x.interviewTypeName) }}</span>
                   <span v-if="x.kindMissing" class="badge tone-bad mt-0.5" :title="`면접 종류 코드 ${x.interviewType}와 맞는 면접 종류가 없습니다. 에이전트 관리에서 이 유형에 그 코드의 면접 종류를 더하거나 사용 여부를 켜 주세요.`">확인 필요</span>
-                  <span class="block whitespace-nowrap text-[0.84rem] text-faint">{{ labelOf(APPLICANT_TYPE, x.applicant.applicantType) }}</span>
+                  <span class="block whitespace-nowrap text-[0.84rem] text-faint">{{ labelOf(APPLICANT_TYPE, x.applicant.applicantType, '유형 없음') }}</span>
                 </td>
                 <td class="td whitespace-nowrap">{{ x.room }}</td>
                 <td class="td"><NameChips :names="x.interviewers.map((v) => v.name)" :max="3" empty="면접위원 없음" /></td>
@@ -239,7 +239,7 @@ const lineOf = (x) => (x.kindMissing ? 'border-bad' : x.status === 'IN_PROGRESS'
           <ul>
             <li v-for="a in data.unscheduled" :key="a.applicantId" class="row-line px-4 py-2.5">
               <p class="flex items-center justify-between gap-2"><b class="text-[0.93rem]">{{ a.name }}</b><span class="text-[0.84rem] tabular-nums text-faint">{{ a.applicantId }}</span></p>
-              <p class="truncate text-[0.82rem] text-faint" :title="a.applyDeptName">{{ labelOf(APPLICANT_TYPE, a.applicantType) }} · {{ a.applyDeptName }}</p>
+              <p class="truncate text-[0.82rem] text-faint" :title="a.applyDeptName">{{ labelOf(APPLICANT_TYPE, a.applicantType, '유형 없음') }} · {{ a.applyDeptName }}</p>
             </li>
           </ul>
           <p class="border-t border-line px-4 py-2.5 text-[0.78rem] leading-snug text-faint">채용 시스템에 면접 일정이 아직 등록되지 않은 지원자입니다. 등록한 뒤 지원자 정보를 다시 가져와 주세요.</p>

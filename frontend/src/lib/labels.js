@@ -22,6 +22,7 @@ export const APPLICANT_TYPE = {
 // 견본 면접 종류의 처음 이름. 면접 종류는 유형마다 관리자가 더하고 이름을 고친다(2026-11-27 사용자 결정) — 화면은 서버가 준 이름(interviewTypeName · name)을 먼저 쓰고(kindName), 없을 때만 이 표를 쓴다
 // 신입 채용 시즌의 상태(2026-12-03 사용자 결정. 명세에 없는 제안 값). 마감하면 보기만 한다
 export const SEASON_STATUS = {
+  READY: { label: '준비 중', tone: 'idle' }, // 2026-12-05: 만든 직후. 지원자 파일을 처음 올리면 진행 중
   OPEN: { label: '진행 중', tone: 'brand' },
   CLOSED: { label: '마감', tone: 'neutral' },
 }
@@ -44,12 +45,15 @@ export const QUESTION_RESULT = {
   SKIPPED: { label: '만들지 않음', tone: 'idle' },
 }
 
-// 경력 첨부파일의 글자 추출 결과(지원자 · 질문 탭의 "첨부파일" 칸, 지원자 팝업의 첨부파일 탭)
+// 경력 첨부파일의 상태(지원자 · 질문 탭의 "첨부파일" 칸, 지원자 팝업의 첨부파일 탭). 코드 그룹 ATTACHMENT_STATUS.
+// 받기 전 · 받기 실패는 2026-12-05 DB 설계에서 더했다: 목록은 뷰로 받고 원본 파일은 하나씩 API로 받는다(받기 전 → 추출 중 → 정상 · 글자 적음 · 실패, 받지 못하면 받기 실패)
 export const EXTRACT_RESULT = {
+  WAITING: { label: '받기 전', tone: 'idle' },
+  DOWNLOAD_FAILED: { label: '받기 실패', tone: 'bad' },
+  RUNNING: { label: '추출 중', tone: 'brand' },
   OK: { label: '정상', tone: 'ok' },
   LOW: { label: '글자 적음', tone: 'warn' },
   FAILED: { label: '실패', tone: 'bad' },
-  RUNNING: { label: '추출 중', tone: 'brand' },
 }
 // 글자를 뽑는 방법: 워드 · PPT · PDF는 텍스트 추출, 이미지와 스캔한 PDF는 OCR
 export const EXTRACT_METHOD = {
@@ -141,10 +145,11 @@ export const GRANT_STATE = {
   ACTIVE: { label: '사용 중', tone: 'ok' },
   SOON: { label: '곧 만료', tone: 'warn' },
 }
-// 권한을 준 곳(면접위원이 들어온 일정)
+// 권한을 받은 곳(코드 그룹 GRANT_SOURCE. 2026-12-05 DB 설계 system-db.md 값으로 바꿈). 관리자가 준 것(MANUAL)은 목업에 아직 화면이 없다
 export const GRANT_SOURCE = {
-  NEW_GRAD: { label: '신입 일정' },
-  EXPERIENCED: { label: '경력 일정' },
+  MANUAL: { label: '관리자가 줌' },
+  NEW_GRAD_SCHEDULE: { label: '신입 면접 일정' },
+  EXPERIENCED_SCHEDULE: { label: '경력 면접 일정' },
 }
 
 // AI 모델의 종류와, 모델을 쓰는 작업의 묶음(시스템 관리 > AI 모델)

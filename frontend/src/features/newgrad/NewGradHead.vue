@@ -5,7 +5,8 @@
 // 2026-12-03 사용자 결정(채용 시즌): 제목을 "신입"에서 시즌 이름으로 바꾸고, 제목 옆에 상태 배지와 "마감" · "다시 열기" · "지우기"를 둔다.
 //   마감한 시즌이면 탭 줄 아래에 "보기만 할 수 있습니다" 한 줄(왼쪽 세로선)을 둔다. 시즌은 NewGradPage.vue 가 provide 한다.
 // 2026-12-03 사용자 결정: 마지막 면접일 다음 날 자동으로 마감되고, 마감 후 30일이 지나면 채용 시즌 목록에서 빠진다.
-//   마감 줄에 자동 마감인지와 목록에 보이는 마지막 날을 적는다. 모든 면접이 끝난 시즌(reopenable 이 아님)은 "다시 열기"가 없다.
+//   마감 줄에 자동 마감인지와 목록에 보이는 마지막 날을 적는다.
+// 2026-12-05 사용자 결정: "다시 열기"를 없앴다(마감은 되돌리지 않는다). 손으로 마감한 사람은 수정아이디(updatedBy)로 보인다.
 import { inject } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, CalendarDays, Lock, Trash2, Users } from 'lucide-vue-next'
@@ -37,7 +38,6 @@ const go = (key) => {
           <StatusBadge :map="SEASON_STATUS" :value="season.status" />
           <span class="flex items-center gap-1">
             <button v-if="!closed" type="button" class="btn btn-ghost btn-sm text-sub" title="이 채용 시즌을 마감합니다. 마감하면 보기만 할 수 있습니다" @click="ask('close')"><Lock :size="14" />마감</button>
-            <button v-else-if="season.reopenable" type="button" class="btn btn-ghost btn-sm text-sub" title="마감한 채용 시즌을 다시 엽니다" @click="ask('reopen')">다시 열기</button>
             <button type="button" class="btn btn-ghost btn-sm text-sub" title="이 채용 시즌과 그 아래의 지원자 · 면접 일정 · 질문을 지웁니다" @click="ask('remove')"><Trash2 :size="14" />지우기</button>
           </span>
         </div>
@@ -53,8 +53,7 @@ const go = (key) => {
     <p v-if="closed" class="flex items-center gap-2 border-l-2 border-line pl-3.5 text-[0.88rem] text-sub" role="status">
       <Lock :size="15" class="shrink-0 text-faint" />
       <span>
-        마감한 채용 시즌입니다<template v-if="season.autoClosed">({{ md(season.closedAt) }} 마지막 면접일 다음 날 자동 마감)</template><template v-else-if="season.closedAt">({{ mdhm(season.closedAt) }} · {{ season.closedBy }})</template>.
-        <template v-if="season.reopenable">보기만 할 수 있고, 고치려면 제목 옆의 "다시 열기"를 눌러 주세요.</template><template v-else>모든 면접이 끝나 보기만 할 수 있습니다.</template>
+        마감한 채용 시즌입니다<template v-if="season.autoClosed">({{ md(season.closedAt) }} 마지막 면접일 다음 날 자동 마감)</template><template v-else-if="season.closedAt">({{ mdhm(season.closedAt) }} · {{ season.updatedBy }})</template>. 보기만 할 수 있습니다.
         <template v-if="season.listUntil"> 채용 시즌 목록에는 {{ md(`${season.listUntil}T00:00:00`) }}까지 보이고, 그 뒤에는 빠집니다.</template>
       </span>
     </p>

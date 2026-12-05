@@ -227,7 +227,8 @@ export function scheduleApplicantRows(interviewType = 'PERSONALITY') {
   const at = (i) => (interviewType === 'JOB' ? Math.floor(i / PER_DAY) * PER_DAY + ((i % PER_DAY) * 7 + 3) % PER_DAY : i)
   return PEOPLE.map((p, i) => {
     const [group, order, day, half] = slotOf(at(i))
-    return { interview_type: interviewType, name: p[1], applicant_no: p[0], division: p[3], job_category: p[5], major_field: p[6], group_code: group, order_no: order, interview_date: bizDay(day - 1 + FIRST_DAY_OFFSET), half, pos: at(i) }
+    // 부문 · 직군 · 전공계열은 파일에 있지만 저장하지 않는다(2026-12-05 사용자 결정. 기본사항과 이어 읽는다)
+    return { interview_type: interviewType, name: p[1], applicant_no: p[0], group_code: group, order_no: order, interview_date: bizDay(day - 1 + FIRST_DAY_OFFSET), half, pos: at(i) }
   }).sort((x, y) => x.pos - y.pos).map(({ pos: _pos, ...r }, i) => ({ no: i + 1, ...r }))
 }
 
@@ -247,15 +248,17 @@ const MEMBERS = Array.from({ length: MEMBER_COUNT }, (_, i) => {
 })
 const MEMBERS_PER_GROUP = 3
 
-// 엑셀 파일의 열(올리는 양식과 내려받는 양식이 같다). [열 이름, 값의 키]. 면접위원 파일의 직급명 칸은 양식에만 있고 값은 비워 둔다.
-// 면접위원 파일의 구분 칸: 위원장 · 위원 구분은 없다(2026-11-27 사용자 지시). 칸은 고객 양식에 있으므로 읽은 값을 그대로 두었다가 내려받을 때 돌려주기만 하고,
-// 화면에 내지 않고 고치지도 않는다. 견본은 빈칸이다
+// 내려받는 엑셀 파일의 열. [열 이름, 값의 키](2026-12-05 사용자 결정으로 저장하지 않는 칸을 뺐다).
+// 지원자 일정: 부문 · 직군 · 전공계열은 저장하지 않고 기본사항과 이어 읽어 채운다(기본사항에 없는 지원자는 빈칸).
+// 면접위원: 사번 · 녹스아이디와 사내 유저 표의 이름 · 부서명만 둔다. 고객 파일의 평가위원번호 · 평가위원아이디 · 구분 · 생년월일 · 회사명 · 직급명 · 최종로그아웃 · 마감여부는
+// 올릴 때 읽지 않고 내려받는 파일에도 넣지 않는다. 조 안의 면접위원은 사번 순이다
 export const SCHEDULE_COLUMNS = {
   APPLICANT: [['번호', 'no'], ['이름', 'name'], ['접수번호', 'applicant_no'], ['부문', 'division'], ['직군', 'job_category'], ['전공계열', 'major_field'], ['평가위원조', 'group_code'], ['평가조', 'order_no'], ['면접일자', 'interview_date'], ['시간', 'half']],
-  INTERVIEWER: [['번호', 'no'], ['평가위원조', 'group_code'], ['평가위원번호', 'member_no'], ['평가위원아이디', 'member_id'], ['구분', 'category'], ['사번', 'employee_no'], ['이름', 'name'], ['생년월일', 'birth_date'], ['회사명', 'company'], ['부서명', 'department'], ['직급명', ''], ['최종로그아웃', 'last_logout'], ['마감여부', 'closed'], ['녹스아이디', 'knox_id']],
+  INTERVIEWER: [['번호', 'no'], ['평가위원조', 'group_code'], ['사번', 'employee_no'], ['이름', 'name'], ['부서명', 'department'], ['녹스아이디', 'knox_id']],
 }
 
-/** 면접위원 파일의 행: 번호, 평가위원조, 평가위원번호, 평가위원아이디, 구분, 사번, 이름, 생년월일, 회사명, 부서명, 최종로그아웃, 마감여부, 녹스아이디(파일의 직급명 칸은 읽지 않는다).
+/** 면접위원 일정의 줄: 평가위원조, 사번, 녹스아이디(저장하는 것) + 이름 · 부서(실제로는 사내 유저 표에서 읽는다. 목업은 파일의 값을 둔다).
+ * 고객 파일의 평가위원번호 · 평가위원아이디 · 구분 · 생년월일 · 회사명 · 직급명 · 최종로그아웃 · 마감여부는 저장하지 않는다(2026-12-05 사용자 결정).
  * 직무 면접은 면접위원을 30명 밀어서 짠다(인성 조와 다른 사람이 든다) */
 // 견본: 로그인하는 면접위원 박준호(E1002)는 오늘(둘째 면접일) 인성 B2 · 인성 B5 조에도 든다(셋째 자리). 원래 든 직무 B8 조와 함께 오늘 조가 셋이다.
 // 한 면접위원이 같은 날 여러 조에 들어가도 된다(2026-12-03 현업 요청). 면접위원 화면에서 하루에 조가 여럿인 모양을 보이려고 넣었다
@@ -270,7 +273,7 @@ export function scheduleInterviewerRows(interviewType = 'PERSONALITY') {
       for (let k = 0; k < MEMBERS_PER_GROUP; k += 1) {
         // 하루에 한 사람은 한 조에만 든다. 날이 바뀌면 조가 달라진다
         const x = day === 1 && k === 2 && (KNOWN_TODAY[interviewType] || []).includes(g) ? MEMBERS[0] : MEMBERS[(g * MEMBERS_PER_GROUP + k + day * 7 + shift) % MEMBER_COUNT]
-        rows.push({ no: ++no, interview_type: interviewType, group_code: group, member_no: k + 1, member_id: `${group}-${k + 1}`, category: '', employee_no: x[0], name: x[1], birth_date: '', company: '삼성전자', department: x[2], last_logout: '', closed: 'N', knox_id: x[3] })
+        rows.push({ no: ++no, interview_type: interviewType, group_code: group, employee_no: x[0], name: x[1], department: x[2], knox_id: x[3] })
       }
     }
   }

@@ -28,7 +28,7 @@ watch(() => props.owner, () => {
 const size = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`)
 const meta = (f) => [
   labelOf(FILE_KIND, f.kind), labelOf(EXTRACT_METHOD, f.method), size(f.fileSize),
-  ...(f.status === 'RUNNING' ? [] : [`${f.chars.toLocaleString()}자`]),
+  ...(['RUNNING', 'WAITING', 'DOWNLOAD_FAILED'].includes(f.status) ? [] : [`${f.chars.toLocaleString()}자`]),
   ...(f.round && f.extractedAt ? [`${mdhm(f.extractedAt)}에 다시 추출${f.reextractedBy ? `(${f.reextractedBy})` : ''}`] : []),
 ].join(' · ')
 </script>
@@ -46,12 +46,12 @@ const meta = (f) => [
             <span class="flex flex-wrap items-center gap-2"><span class="text-[1rem] font-semibold">{{ f.docType }}</span><StatusBadge :map="EXTRACT_RESULT" :value="f.status" /></span>
             <span class="block truncate text-[0.84rem] text-faint" :title="f.fileName">{{ f.fileName }}</span>
             <span class="block text-[0.82rem] tabular-nums text-faint">{{ meta(f) }}</span>
-            <span v-if="f.reason" class="mt-0.5 block text-[0.86rem] leading-snug" :class="f.status === 'FAILED' ? 'text-bad' : 'text-warn'">{{ f.reason }}</span>
+            <span v-if="f.reason" class="mt-0.5 block text-[0.86rem] leading-snug" :class="f.status === 'FAILED' || f.status === 'DOWNLOAD_FAILED' ? 'text-bad' : 'text-warn'">{{ f.reason }}</span>
           </span>
           <ChevronDown :size="17" class="mt-1 shrink-0 text-faint transition-transform" :class="{ 'rotate-180': opened === f.seq }" />
         </button>
         <span v-if="f.locked" class="mt-1 flex shrink-0 items-center gap-1 text-[0.84rem] font-semibold text-faint" title="면접일이 지난 지원자의 첨부파일은 다시 추출할 수 없습니다"><Lock :size="13" />잠김</span>
-        <button v-else type="button" class="btn btn-sm shrink-0" :class="{ 'btn-primary': f.check }" :disabled="busy || f.status === 'RUNNING'" title="이 파일의 글자를 다시 추출합니다" @click="emit('reextract', f.seq)">
+        <button v-else type="button" class="btn btn-sm shrink-0" :class="{ 'btn-primary': f.check }" :disabled="busy || f.status === 'RUNNING' || f.status === 'WAITING'" title="이 파일의 글자를 다시 추출합니다" @click="emit('reextract', f.seq)">
           <RefreshCw :size="14" :class="{ 'animate-spin': f.status === 'RUNNING' }" />{{ f.status === 'RUNNING' ? '추출 중…' : '다시 추출' }}
         </button>
       </div>

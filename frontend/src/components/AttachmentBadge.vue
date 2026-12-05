@@ -20,7 +20,7 @@ const view = computed(() => {
 const tip = computed(() => {
   const a = props.info
   if (!a?.total) return ''
-  const parts = [['OK', a.ok], ['LOW', a.low], ['FAILED', a.failed], ['RUNNING', a.running]].filter((x) => x[1]).map((x) => `${labelOf(EXTRACT_RESULT, x[0])} ${x[1]}`)
+  const parts = [['OK', a.ok], ['LOW', a.low], ['FAILED', a.failed], ['RUNNING', a.running]] // 실패에는 받기 실패, 추출 중에는 받기 전도 든다.filter((x) => x[1]).map((x) => `${labelOf(EXTRACT_RESULT, x[0])} ${x[1]}`)
   return [`첨부파일 ${a.total}개: ${parts.join(' · ')}`, a.reason, a.locked ? '면접일이 지나 다시 추출할 수 없습니다(잠김).' : ''].filter(Boolean).join(' · ')
 })
 </script>

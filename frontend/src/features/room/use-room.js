@@ -153,7 +153,7 @@ export function useRoom(interviewId) {
     const latest = state.questions.reduce((m, x) => Math.max(m, x.askedAtSeq || 0), 0)
     q.askedAtSeq = asked ? lastSeq(state) || latest + 1 : null
     if (asked) send({ type: 'question.asked', questionId: q.id })
-    await interviewApi.patchQuestion(q.id, { asked })
+    await interviewApi.patchQuestion(q.id, { interviewId, asked }) // 질문 ID(EQI)만으로는 면접을 알 수 없어 면접 키를 함께 보낸다(2026-12-05)
   }
   /** 추천된 꼬리 질문을 질문 목록에 올린다. method: CLICK(눌러서 · 숫자 키) | SPOKEN(말로 물어 저절로). 서버에 채택 방식을 함께 보낸다(2026-12-04 DB 대조 점검 C-4) */
   async function adoptFollowUp(item, method = 'CLICK') {

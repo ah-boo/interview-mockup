@@ -10,7 +10,7 @@
 //     고르는 줄은 목록 위에 붙어 있고(sticky), 누르면 한 번 더 묻는다. 만드는 동안(partialRunning) 고른 것에만 "다시 만드는 중"을, 끝나면 "다시 만듦"을 붙인다.
 // 경력은 오른쪽 카드에서 "면접 질문" / "첨부파일"을 바꿔 본다(2026-11-27 사용자 요청: 첨부파일의 글자가 제대로 추출됐는지 보고 다시 추출한다. components/AttachmentList.vue).
 //   detail.attachments 가 있을 때만 그 스위치가 나온다(신입은 엑셀로 올리므로 첨부파일이 없다).
-//   실패한 첨부파일 없이 만든 질문에는 "첨부파일 없이 만듦"을 표시하고, 다시 추출한 뒤에는 질문을 저절로 바꾸지 않고 "질문을 다시 만들까요?"라고 안내만 한다(사용자 결정).
+//   실패한 첨부파일 없이 만든 질문에는 "첨부파일 없이 만듦"을 표시하고, 다시 추출이 끝나면 사전 리포트와 질문을 서버가 저절로 다시 만든다(2026-12-05 사용자 결정. 전의 "질문을 다시 만들까요?" 띠는 뺐다).
 // 질문을 다시 만들면 사전 리포트도 함께 다시 만든다(2026-11-27 사용자 결정. 신입 · 경력 공통). 다시 만든 때는 사전 리포트 카드의 머리 오른쪽에 적는다(detail.briefInfo).
 // 면접일이 지난 지원자(detail.applicant.closed)는 정보를 고칠 수 없다(2026-11-27 사용자 결정). 넘기는 줄 오른쪽에 자물쇠와 "면접일(…)이 지나 고칠 수 없습니다"를 보이고, 첨부파일의 "다시 추출"이 없다.
 //   질문 다시 만들기는 그보다 먼저 면접 당일부터 잠긴다(면접 종류마다의 locked). 다만 면접 당일에 질문이 하나도 없으면 잠기지 않는다(2026-11-30. 서버가 정한다).
@@ -54,7 +54,6 @@ const briefSide = computed(() => {
   return b?.regeneratedAt ? `${md(b.regeneratedAt)} ${hm(b.regeneratedAt)} 다시 만듦` : ''
 })
 // 첨부파일을 다시 추출한 뒤 사전 리포트를 아직 다시 만들지 않았는가(경력)
-const briefStale = computed(() => !!props.detail?.briefInfo?.stale)
 const ownerId = computed(() => props.detail?.applicant.applicantNo || props.detail?.applicant.applicantId || '')
 // 지원자가 바뀌면 확인이 필요한 면접 종류부터 보여 준다
 watch(() => props.detail?.applicant, (a, old) => {
@@ -102,12 +101,6 @@ function regeneratePicked() {
   confirmingPick.value = false
   picked.value = []
 }
-// 첨부파일을 다시 추출한 뒤에 아직 다시 만들지 않은 질문(잠긴 것은 뺀다): 저절로 바꾸지 않고 안내만 한다
-const stale = computed(() => (props.detail?.interviews || []).filter((x) => x.changedAttachments?.length && !x.locked && x.status !== 'RUNNING'))
-function showQuestions(interviewType) {
-  if (interviewType) type.value = interviewType
-  panel.value = 'questions'
-}
 // 처음 만들 때 같이 만드는 다른 면접 종류: 질문이 하나도 없고 만들 수 있는 것(2026-11-30 사용자 결정 "한 지원자당 직무, 인성을 같이").
 // 이미 질문이 있는 면접 종류는 건드리지 않는다(지워지는 질문이 없어 묻지 않고 만든다)
 const emptyOthers = computed(() => (props.detail?.interviews || []).filter((x) => x.interviewType !== type.value && x.agent?.enabled && !x.locked && x.status !== 'RUNNING' && x.status !== 'SKIPPED' && !x.questions.length))
@@ -134,7 +127,7 @@ function regenerate() {
 
     <div v-if="!detail" class="space-y-2"><div v-for="n in 5" :key="n" class="h-14 animate-pulse rounded-md bg-sunken" /></div>
     <div v-else class="grid items-start gap-4 lg:grid-cols-[minmax(0,4fr)_minmax(0,6fr)]">
-      <BriefCard :name="detail.applicant.name" :badge="labelOf(APPLICANT_TYPE, detail.applicant.applicantType)" :sub="sub" :side="briefSide" :brief="detail.brief" ready />
+      <BriefCard :name="detail.applicant.name" :badge="labelOf(APPLICANT_TYPE, detail.applicant.applicantType, '유형 없음')" :sub="sub" :side="briefSide" :brief="detail.brief" ready />
 
       <section class="card min-w-0">
         <div class="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
@@ -156,10 +149,7 @@ function regenerate() {
 
         <!-- 첨부파일: 추출 결과와 뽑힌 글, 다시 추출 -->
         <template v-if="panel === 'attachments'">
-          <div v-if="stale.length" class="flex flex-wrap items-center gap-2 border-b border-line bg-brand-soft px-4 py-2.5 text-[0.88rem] text-brand-ink">
-            <span class="min-w-0 flex-1 font-medium">첨부파일의 추출 내용이 바뀌었습니다. 질문과 사전 리포트는 저절로 바뀌지 않습니다. 질문을 다시 만들면 사전 리포트도 함께 다시 만듭니다.</span>
-            <button type="button" class="btn btn-sm" @click="showQuestions(stale[0].interviewType)">면접 질문 보기</button>
-          </div>
+          <p class="border-b border-line px-4 py-2 text-[0.82rem] leading-snug text-faint">다시 추출이 끝나면 사전 리포트와 질문을 저절로 다시 만듭니다. 면접일이 지난 면접 종류는 다시 만들지 않습니다.</p>
           <AttachmentList :files="files" :owner="ownerId" :busy="busy" @reextract="emit('reextract', $event)" />
         </template>
         <template v-else>
@@ -181,11 +171,6 @@ function regenerate() {
           <span class="min-w-0 flex-1 font-medium">{{ kindName(type, set.interviewTypeName) }} 질문 {{ set.questions.length }}개를 지우고 새로 만듭니다. 사전 리포트도 함께 다시 만듭니다. 되돌릴 수 없습니다.</span>
           <button type="button" class="btn btn-sm" @click="confirming = false">취소</button>
           <button type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="regenerate">지우고 다시 만들기</button>
-        </div>
-        <!-- 첨부파일을 다시 추출한 뒤: 질문을 저절로 바꾸지 않고 묻기만 한다 -->
-        <div v-if="set.changedAttachments?.length && canRegen && !running && !confirming" class="flex flex-wrap items-center gap-2 border-b border-line bg-brand-soft px-4 py-2.5 text-[0.88rem] text-brand-ink">
-          <span class="min-w-0 flex-1 font-medium">첨부파일({{ set.changedAttachments.join(', ') }})의 추출 내용이 바뀌었습니다. 이 질문{{ briefStale ? '과 사전 리포트는' : '은' }} 그 전에 만든 것입니다. {{ briefStale ? '질문과 사전 리포트를' : '질문을' }} 다시 만들까요?</span>
-          <button v-if="canRegen" type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="regenerate"><RefreshCw :size="14" />질문 다시 만들기</button>
         </div>
         <p v-if="set.missingAttachments?.length && !running" class="border-b border-line px-4 py-2 text-[0.82rem] leading-snug text-warn">추출에 실패한 첨부파일({{ set.missingAttachments.join(', ') }}) 없이 나머지 정보로 만든 질문입니다.<template v-if="!set.locked && canRegen"> 첨부파일에서 다시 추출한 뒤 질문을 다시 만들 수 있습니다.</template></p>
         <p v-if="set.locked" class="border-b border-line px-4 py-2 text-[0.82rem] leading-snug text-faint">면접일({{ set.interviewDate ? md(`${set.interviewDate}T00:00:00`) : '오늘' }})부터는 질문을 다시 만들 수 없습니다. 면접에 쓴 질문을 기록으로 그대로 둡니다.</p>

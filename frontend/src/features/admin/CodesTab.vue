@@ -81,7 +81,7 @@ async function run(job, done) {
 }
 
 // ---- 코드 그룹 추가 ----
-const GROUP_CODE_RE = /^[A-Z][A-Z0-9_]{0,49}$/
+const GROUP_CODE_RE = /^[A-Z][A-Z0-9_]{0,29}$/
 const newGroup = ref(null) // { name, groupCode, description }
 const openGroup = () => (newGroup.value = { name: '', groupCode: '', description: '' })
 // 그룹 코드 · 코드 값을 적을 때: 소문자는 대문자로, 빈칸과 - 는 밑줄로 바꿔 준다(적는 사람이 규칙을 외우지 않게)
@@ -146,7 +146,7 @@ function saveEdit() {
 }
 
 // ---- 코드 추가 ----
-const CODE_RE = /^[A-Z0-9][A-Z0-9_]{0,49}$/
+const CODE_RE = /^[A-Z0-9][A-Z0-9_]{0,29}$/
 const adding = ref(null) // { name, code, description, extras[3] }
 const openAdd = () => (adding.value = { name: '', code: '', description: '', extras: ['', '', ''] })
 const codeError = computed(() => {
@@ -277,7 +277,7 @@ function add() {
         </div>
         <div>
           <label class="label mb-1 block" for="group-new-code">그룹 코드</label>
-          <input id="group-new-code" :value="newGroup.groupCode" class="input tabular-nums" maxlength="50" autocomplete="off" spellcheck="false" placeholder="예: INTERVIEW_PLACE" @input="typeCode($event, newGroup, 'groupCode')" />
+          <input id="group-new-code" :value="newGroup.groupCode" class="input tabular-nums" maxlength="30" autocomplete="off" spellcheck="false" placeholder="예: INTERVIEW_PLACE" @input="typeCode($event, newGroup, 'groupCode')" />
           <p class="mt-1 text-[0.82rem] leading-snug" :class="groupCodeError ? 'text-bad' : 'text-faint'">{{ groupCodeError || '이 그룹을 가리키는 값입니다. 영문 대문자 · 숫자 · 밑줄(_)로 적습니다. 추가한 뒤에는 바꾸지 못합니다.' }}</p>
         </div>
         <div>
@@ -347,7 +347,7 @@ function add() {
         </div>
         <div>
           <label class="label mb-1 block" for="code-new-code">코드 값</label>
-          <input id="code-new-code" :value="adding.code" class="input tabular-nums" maxlength="50" autocomplete="off" spellcheck="false" :placeholder="sel.codes[0] ? `예: ${sel.codes[0].code}` : ''" @input="typeCode($event, adding, 'code')" />
+          <input id="code-new-code" :value="adding.code" class="input tabular-nums" maxlength="30" autocomplete="off" spellcheck="false" :placeholder="sel.codes[0] ? `예: ${sel.codes[0].code}` : ''" @input="typeCode($event, adding, 'code')" />
           <p class="mt-1 text-[0.82rem] leading-snug" :class="codeError ? 'text-bad' : 'text-faint'">{{ codeError || '저장되는 값입니다. 영문 대문자 · 숫자 · 밑줄(_)로 적습니다. 추가한 뒤에는 바꾸지 못합니다.' }}</p>
         </div>
         <div>

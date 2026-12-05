@@ -17,7 +17,7 @@
 //   - 면접일이 지난 조(group.locked. 면접일 다음 날부터)는 볼 수만 있다(지금은 임시로 질문 창을 열어 두었다. 아래 PAST_OPEN).
 // 가져오지 않은 것: 내 메모, 진행 시간, 면접일 전에 시작하지 못하게 막는 것.
 // API는 명세에 없는 제안이다(api/index.js 의 myApi.newGradGroup · newGradGroupApplicant). 데이터 읽기는 조 준비와 같이 쓴다(useNewGradGroup.js).
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowLeft, ArrowRight, Check, FileText, Flag, Info, ListChecks, Lock, PictureInPicture2, RefreshCw, Users } from 'lucide-vue-next'
 import BriefCard from '@/components/BriefCard.vue'
@@ -25,6 +25,7 @@ import RegenBand from './RegenBand.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import FloatModePick from '@/components/FloatModePick.vue'
 import { useNewGradGroup } from './useNewGradGroup.js'
+import { myApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
 import { openFloatWindow, takeFloat } from '@/lib/floatWindow.js'
 import { agentLabel } from '@/lib/labels.js'
@@ -34,9 +35,10 @@ const router = useRouter()
 const ui = useUi()
 
 // 물었음 표시: 질문은 "접수번호:질문 id", 그 질문의 예상 꼬리 질문은 "접수번호:질문 id#번호" → true.
-// 이 브라우저 창에만 남긴다(sessionStorage. 2026-11-30 사용자 결정): 새로 고치거나 조 준비에 다녀와도 남고, 창을 닫으면 사라진다. 서버에는 저장하지 않는다
+// 2026-12-05부터 서버에 둔다(DB new_grad_question_asked_mark. 면접위원마다 따로). 전에는 이 브라우저 창(sessionStorage)에만 두었다.
+// 조를 읽으면 그 조의 내 표시를 받고, 누를 때마다 서버에 보낸 뒤 서버의 답으로 맞춘다(꼬리 질문 ↔ 위 질문 규칙도 서버가 한다)
 const asked = reactive({})
-const { group, detail, loadingDetail, detailError, applicants, currentNo, index, current, last, typeBadge, interview, questions, closed, dayLabel, params, askedStore, pick, prev, next, loadDetail } = useNewGradGroup(props, 'group-room', {
+const { group, detail, loadingDetail, detailError, applicants, currentNo, index, current, last, typeBadge, interview, questions, closed, dayLabel, params, pick, prev, next, loadDetail } = useNewGradGroup(props, 'group-room', {
   onGroup: () => restoreAsked(),
   // 질문 창이 떠 있으면 다른 지원자로 넘어갈 때 사전 리포트부터 보여 준다(2026-11-27 사용자 결정)
   onSwitch: () => {
@@ -46,22 +48,28 @@ const { group, detail, loadingDetail, detailError, applicants, currentNo, index,
     }
   },
 })
-function restoreAsked() {
+/** 서버의 답({ items: { 접수번호: [열쇠] } })으로 화면의 표시를 맞춘다 */
+function setAsked(r) {
   Object.keys(asked).forEach((k) => delete asked[k])
+  Object.entries(r.items || {}).forEach(([no, ks]) => ks.forEach((k) => (asked[`${no}:${k}`] = true)))
+}
+async function restoreAsked() {
   try {
-    Object.assign(asked, JSON.parse(sessionStorage.getItem(askedStore()) || '{}'))
-  } catch {
-    /* 못 읽으면 빈 채로 둔다 */
+    setAsked(await myApi.newGradAsked(props.season, props.kind, props.code))
+  } catch (e) {
+    ui.fail(e)
   }
 }
-watch(asked, () => {
-  if (!group.value) return
+/** 표시 하나를 보낸다. 누른 즉시 화면을 바꾸고, 서버가 막으면 서버의 표시로 되돌린다 */
+async function sendAsked(q, followUp, on) {
+  const no = currentNo.value
   try {
-    sessionStorage.setItem(askedStore(), JSON.stringify(asked))
-  } catch {
-    /* 못 적어도 화면은 그대로 쓴다 */
+    setAsked(await myApi.markNewGradAsked(props.season, props.kind, props.code, no, { interviewType: props.kind, questionId: q.id, followUp, asked: on }))
+  } catch (e) {
+    ui.fail(e)
+    restoreAsked()
   }
-})
+}
 
 const key = (q) => `${currentNo.value}:${q.id}`
 const askedCount = computed(() => questions.value.filter((q) => asked[key(q)]).length)
@@ -70,12 +78,14 @@ const fkey = (q, i) => `${key(q)}#${i}`
 const followCount = computed(() => questions.value.reduce((sum, q) => sum + q.followUps.filter((_, i) => asked[fkey(q, i)]).length, 0))
 function toggle(q) {
   asked[key(q)] = !asked[key(q)]
-  // 질문의 표시를 풀면 그 질문의 꼬리 질문 표시도 함께 푼다
+  // 질문의 표시를 풀면 그 질문의 꼬리 질문 표시도 함께 푼다(서버도 같게 한다)
   if (!asked[key(q)]) q.followUps.forEach((_, i) => delete asked[fkey(q, i)])
+  sendAsked(q, null, !!asked[key(q)])
 }
 function toggleFollow(q, i) {
   if (!asked[key(q)]) asked[key(q)] = true
   asked[fkey(q, i)] = !asked[fkey(q, i)]
+  sendAsked(q, i, !!asked[fkey(q, i)])
 }
 // 조의 지원자 탭에 붙는 작은 표시: 그 지원자에게 물은 질문이 하나라도 있는가
 const touched = (no) => Object.keys(asked).some((k) => k.startsWith(`${no}:`) && asked[k])

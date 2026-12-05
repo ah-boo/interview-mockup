@@ -156,7 +156,7 @@ async function startRecruit() {
   }
 }
 */
-const { closed } = inject('ngSeason') // 마감한 채용 시즌이면 보기만 한다
+const { closed, season, reload: reloadSeason } = inject('ngSeason') // 마감한 채용 시즌이면 보기만 한다. 준비 중인 시즌은 지원자 파일을 처음 올리면 진행 중이 되므로 머리를 새로 읽는다(2026-12-05)
 onMounted(reload)
 onMounted(loadPlan)
 onMounted(loadNight)
@@ -192,6 +192,7 @@ const fileWarnings = computed(() => [
 const upload = (table, file) => newGradApi.uploadApplicantFile(table, file)
 function uploaded({ ok = 1, failed = 0 } = {}) {
   reload()
+  if (season.value?.status === 'READY' && ok) reloadSeason()
   if (failed) ui.toast(`지원자 파일 ${ok}개를 올렸고 ${failed}개는 올리지 못했습니다. 팝업에서 다시 올릴 수 있습니다. 목록을 새로 읽었습니다.`)
   else ui.toast('지원자 파일을 올렸습니다. 목록을 새로 읽었습니다.', 'ok')
 }
@@ -224,7 +225,7 @@ const infoSummary = (a) => {
         <button v-if="summary?.check && !closed" type="button" class="btn" :disabled="busy" title="질문이 정상적으로 만들어지지 않은 지원자 모두의 질문을 다시 만듭니다. 지금 바로 만들지, 시각을 정할지 고릅니다" @click="regenOpen = true"><RefreshCw :size="16" />질문 {{ summary.check }}명 다시 만들기</button>
         <button v-if="total" type="button" class="btn" :disabled="!okSets" :title="okSets ? '정상적으로 만들어진 면접 질문을 엑셀 파일로 받습니다' : '정상적으로 만들어진 질문이 없습니다'" @click="exportOpen = true"><Download :size="16" />질문 엑셀 내려받기</button>
         <!-- 신규 채용: 주석 처리(2026-12-03) <button v-if="total" type="button" class="btn" :disabled="recruitReading || failed" title="지금 있는 지원자의 정보를 모두 지우고 새 채용의 지원자를 받습니다" @click="openRecruit"><ListRestart :size="16" />신규 채용</button> -->
-        <button class="btn" :class="{ 'btn-primary': loaded && !failed && !total && !closed }" :disabled="!files || failed || closed" :title="closed ? '마감한 채용 시즌입니다. 다시 열면 올릴 수 있습니다' : ''" @click="openUpload"><Upload :size="16" />지원자 파일 올리기</button>
+        <button class="btn" :class="{ 'btn-primary': loaded && !failed && !total && !closed }" :disabled="!files || failed || closed" :title="closed ? '마감한 채용 시즌이라 올릴 수 없습니다' : ''" @click="openUpload"><Upload :size="16" />지원자 파일 올리기</button>
         </div>
       </template>
     </NewGradHead>
@@ -330,7 +331,7 @@ const infoSummary = (a) => {
           <EmptyState v-else-if="total" title="찾는 지원자가 없습니다" hint="유형과 지원부문, 지원자명을 다시 확인해 주세요.">
             <template #icon><Users :size="22" /></template>
           </EmptyState>
-          <EmptyState v-else title="등록된 지원자가 없습니다" :hint="closed ? '마감한 채용 시즌이라 지원자 파일을 올릴 수 없습니다. 올리려면 제목 옆의 &quot;다시 열기&quot;를 눌러 주세요.' : baseMissing ? '기본사항 파일을 올려야 지원자가 목록에 나옵니다.' : '지원자 파일 올리기를 눌러 엑셀 파일 8개를 올려 주세요.'">
+          <EmptyState v-else title="등록된 지원자가 없습니다" :hint="closed ? '마감한 채용 시즌이라 지원자 파일을 올릴 수 없습니다.' : baseMissing ? '기본사항 파일을 올려야 지원자가 목록에 나옵니다.' : '지원자 파일 올리기를 눌러 엑셀 파일 8개를 올려 주세요.'">
             <template #icon><Users :size="22" /></template>
             <button type="button" class="btn" :disabled="closed" @click="openUpload"><Upload :size="16" />지원자 파일 올리기</button>
           </EmptyState>
@@ -352,7 +353,7 @@ const infoSummary = (a) => {
           <ul class="divide-y divide-line rounded-md bg-sunken text-[0.88rem]">
             <li v-for="t in files.items" :key="t.table" class="flex items-center justify-between gap-3 px-3 py-2">
               <span class="font-semibold" :class="t.upload ? '' : 'text-faint'">{{ t.name }}</span>
-              <span v-if="t.upload" class="min-w-0 truncate text-right tabular-nums text-sub" :title="`${t.upload.fileName} · ${t.upload.uploadedBy}`">{{ t.upload.rows }}행 · {{ mdhm(t.upload.uploadedAt) }}</span>
+              <span v-if="t.upload" class="min-w-0 truncate text-right tabular-nums text-sub">{{ mdhm(t.upload.uploadedAt) }} · {{ t.upload.uploadedBy }}</span>
               <span v-else class="text-faint">올리지 않음</span>
             </li>
           </ul>

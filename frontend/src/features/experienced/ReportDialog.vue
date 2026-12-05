@@ -1,5 +1,5 @@
 <script setup>
-// 경력 > 면접 평가의 상세 팝업: 끝난 면접 한 건의 AI 리포트 내용과, 면접위원마다 메일이 갔는지 본다. 보기만 한다.
+// 경력 > AI 리포트의 상세 팝업: 끝난 면접 한 건의 AI 리포트 내용과, 면접위원마다 메일이 갔는지 본다. 보기만 한다.
 // 리포트 만들기와 메일 보내기는 서버의 자동 작업(job)이라 실패하면 서버가 다시 시도한다. 그래서 다시 만들기 · 다시 보내기 단추가 없고,
 // 몇 번째 시도인지 · 언제 다시 하는지 · 왜 실패했는지를 보여 준다. 처리 중이면 3초마다 다시 읽어 저절로 바뀐다.
 // 리포트 본문은 공통 부품 AiReportView 가 그린다(면접위원의 면접 후 화면과 같이 쓴다).
@@ -52,13 +52,13 @@ const mailLine = computed(() => {
 </script>
 
 <template>
-  <Modal title="면접 평가" max-width="1080px" @close="emit('close')">
+  <Modal title="AI 리포트" max-width="1080px" @close="emit('close')">
     <div v-if="!d" class="space-y-2"><div v-for="n in 4" :key="n" class="h-14 animate-pulse rounded-md bg-sunken" /></div>
     <div v-else class="space-y-4">
       <!-- 머리: 누구의 어느 면접인가 -->
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="min-w-0">
-          <p class="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5"><span class="text-[1.25rem] font-bold leading-tight tracking-tight">{{ d.applicant.name }}</span><span class="text-[0.93rem] font-medium text-sub">{{ labelOf(APPLICANT_TYPE, d.applicant.applicantType) }} · {{ kindName(d.interviewType, d.interviewTypeName) }}</span></p>
+          <p class="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5"><span class="text-[1.25rem] font-bold leading-tight tracking-tight">{{ d.applicant.name }}</span><span class="text-[0.93rem] font-medium text-sub">{{ labelOf(APPLICANT_TYPE, d.applicant.applicantType, '유형 없음') }} · {{ kindName(d.interviewType, d.interviewTypeName) }}</span></p>
           <p class="text-[0.86rem] tabular-nums text-faint">{{ d.applicant.applyDeptName }} · {{ d.applicant.applicantId }}</p>
         </div>
         <StatusBadge :map="REPORT_STATE" :value="d.state" />

@@ -1,7 +1,7 @@
 <script setup>
 // 경력 > 지원자 · 질문 탭의 오른쪽 카드 "첨부파일 추출": 첨부파일의 글자가 제대로 뽑혔는지의 요약과 설명(2026-11-27 사용자 요청).
 // 모양은 "면접 질문" 카드(components/QuestionStatusCard.vue)와 같다: 상태 한 줄, 설명, 결과마다 건수, 마지막 추출 시각, 각주.
-// summary: { total(파일 수), byStatus{ OK, LOW, FAILED, RUNNING }, byMethod{ TEXT, OCR }, check(확인이 필요한 지원자 수), running, noFile, locked(면접일이 지나 잠긴 지원자 수), lockedIssues(그 가운데 잘못 추출된 파일이 남은 지원자 수), lastExtractAt } | null
+// summary: { total(파일 수), byStatus{ WAITING, DOWNLOAD_FAILED, RUNNING, OK, LOW, FAILED }, byMethod{ TEXT, OCR }, check(확인이 필요한 지원자 수), running, noFile, locked(면접일이 지나 잠긴 지원자 수), lockedIssues(그 가운데 잘못 추출된 파일이 남은 지원자 수), lastExtractAt } | null
 import { computed } from 'vue'
 import { CircleCheckBig, CircleOff, RefreshCw, ScanText, TriangleAlert } from 'lucide-vue-next'
 import CardHead from '@/components/CardHead.vue'
@@ -10,7 +10,7 @@ import { EXTRACT_METHOD, EXTRACT_RESULT, labelOf } from '@/lib/labels.js'
 
 const props = defineProps({ summary: { type: Object, default: null } })
 // 기록 상자: 결과마다 파일 수. 0개인 결과는 정상만 남기고 뺀다
-const rows = computed(() => ['OK', 'LOW', 'FAILED', 'RUNNING'].map((k) => ({ key: k, label: labelOf(EXTRACT_RESULT, k), count: props.summary?.byStatus[k] || 0 })).filter((x) => x.key === 'OK' || x.count))
+const rows = computed(() => ['OK', 'LOW', 'FAILED', 'DOWNLOAD_FAILED', 'WAITING', 'RUNNING'].map((k) => ({ key: k, label: labelOf(EXTRACT_RESULT, k), count: props.summary?.byStatus[k] || 0 })).filter((x) => x.key === 'OK' || x.count))
 </script>
 
 <template>
@@ -31,7 +31,7 @@ const rows = computed(() => ['OK', 'LOW', 'FAILED', 'RUNNING'].map((k) => ({ key
       </ul>
       <p v-if="summary?.total" class="text-[0.86rem] tabular-nums text-sub">{{ labelOf(EXTRACT_METHOD, 'TEXT') }} {{ summary.byMethod.TEXT }}개 · {{ labelOf(EXTRACT_METHOD, 'OCR') }} {{ summary.byMethod.OCR }}개<template v-if="summary.lastExtractAt"> · 추출 {{ mdhm(summary.lastExtractAt) }}</template></p>
       <p v-if="summary?.locked" class="text-[0.86rem] tabular-nums text-sub">면접일이 지나 잠긴 지원자 {{ summary.locked }}명<template v-if="summary.lockedIssues"> · 그 가운데 잘못 추출된 채 남은 지원자 {{ summary.lockedIssues }}명</template></p>
-      <p class="text-[0.78rem] leading-snug text-faint">워드 · PPT · PDF는 글자를 그대로 뽑고(텍스트 추출), 이미지와 스캔한 PDF는 그림 속 글자를 읽어 냅니다(OCR). 글자 적음 · 실패를 묶어 ‘확인 필요’라고 부릅니다. 다시 추출해도 질문과 사전 리포트는 저절로 바뀌지 않고, 질문을 다시 만들 때 사전 리포트도 함께 다시 만듭니다. 면접일이 지난 지원자의 첨부파일은 다시 추출할 수 없고 ‘확인 필요’에 세지 않습니다.</p>
+      <p class="text-[0.78rem] leading-snug text-faint">워드 · PPT · PDF는 글자를 그대로 뽑고(텍스트 추출), 이미지와 스캔한 PDF는 그림 속 글자를 읽어 냅니다(OCR). 글자 적음 · 실패 · 받기 실패를 묶어 ‘확인 필요’라고 부릅니다. 다시 추출이 끝나면 사전 리포트와 질문을 저절로 다시 만듭니다(면접일이 지난 면접 종류는 빼고). 면접일이 지난 지원자의 첨부파일은 다시 추출할 수 없고 ‘확인 필요’에 세지 않습니다.</p>
     </div>
   </section>
 </template>

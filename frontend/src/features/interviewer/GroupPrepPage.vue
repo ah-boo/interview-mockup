@@ -32,7 +32,7 @@ const props = defineProps({ season: { type: String, required: true }, kind: { ty
 const router = useRouter()
 const ui = useUi()
 const personas = ref([]) // 사용 중인 페르소나(질문 다시 만들기 팝업에서 고른다)
-const { group, detail, loadingDetail, detailError, applicants, currentNo, index, current, last, typeBadge, interview, questions, closed, dayLabel, params, askedStore, pick, prev, next, loadDetail, setDetail } = useNewGradGroup(props, 'group-prep', {
+const { group, detail, loadingDetail, detailError, applicants, currentNo, index, current, last, typeBadge, interview, questions, closed, dayLabel, params, pick, prev, next, loadDetail, setDetail } = useNewGradGroup(props, 'group-prep', {
   onSwitch: () => clearPicks(),
   onGroup: () => personaApi.list().then((r) => (personas.value = r.items.filter((p) => p.enabled))).catch(() => {}),
 })
@@ -73,18 +73,7 @@ function toggleFollow(q, i) {
 const regenBusy = ref(false)
 const regen = () => interview.value?.regen || null
 const canRegen = () => !!interview.value?.agent?.enabled && !loadingDetail.value && !closed.value
-// 질문이 바뀌면 조 면접 화면에 남은 그 지원자의 물었음 표시를 지운다(바뀌기 전 질문의 열쇠로).
-// ids: 질문 id(그 꼬리 질문까지) 또는 고른 꼬리 질문 "질문 id#f순번"(조 면접의 열쇠는 "접수번호:질문 id#순번")
-function clearAsked(no, ids) {
-  try {
-    const all = JSON.parse(sessionStorage.getItem(askedStore()) || '{}')
-    const hit = (k, id) => (id.includes('#f') ? k === `${no}:${id.replace('#f', '#')}` : k === `${no}:${id}` || k.startsWith(`${no}:${id}#`))
-    Object.keys(all).forEach((k) => ids.some((id) => hit(k, id)) && delete all[k])
-    sessionStorage.setItem(askedStore(), JSON.stringify(all))
-  } catch {
-    /* 못 지워도 화면은 그대로 쓴다 */
-  }
-}
+// 물었음 표시는 서버가 정리한다(2026-12-05): 고른 질문만 다시 만들면 다시 만든 것의 표시만, 모두 다시 만들거나 처음 질문으로 돌아가면 그 지원자의 표시를 모두 지운다
 /**
  * 질문을 새로 만든다. payload 가 있으면 "페르소나 적용하기"(팝업의 { personaId }. 질문을 모두. 이유 · 메모는 2026-12-04 뺐다),
  * 없으면 고른 질문 · 꼬리 질문만(questionIds). 지금 적용한 페르소나가 있으면 서버가 그 페르소나로 만든다
@@ -95,11 +84,9 @@ async function regenerate(payload) {
   const only = payload ? null : [...picked.value]
   const label = pickedLabel.value
   const persona = appliedPersona.value
-  const ids = only || questions.value.map((q) => q.id)
   try {
     const d = await myApi.regenerateNewGradQuestions(props.season, props.kind, props.code, no, only ? { interviewType: props.kind, questionIds: only } : { interviewType: props.kind, ...payload })
     regenOpen.value = false
-    clearAsked(no, ids)
     // 기다리는 동안 다른 지원자로 넘어갔으면 지금 화면을 덮지 않는다(그 지원자로 돌아가면 다시 만든 질문이 보인다)
     if (no !== currentNo.value) return
     setDetail(d)
@@ -115,10 +102,8 @@ async function resetQuestions() {
   if (regenBusy.value) return
   regenBusy.value = true
   const no = currentNo.value
-  const ids = questions.value.map((q) => q.id)
   try {
     const d = await myApi.resetNewGradQuestions(props.season, props.kind, props.code, no, props.kind)
-    clearAsked(no, ids)
     if (no !== currentNo.value) return
     setDetail(d)
     clearPicks()
