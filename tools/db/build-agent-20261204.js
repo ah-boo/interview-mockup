@@ -27,7 +27,7 @@ const TABLES = [
     cols: [
       KEY('agent_id', '에이전트 ID', 'AGT'),
       ['track', V(20), 'N', '구분 `NEW_GRAD`(신입) · `EXPERIENCED`(경력). 코드 그룹 `TRACK`(codes.md 2.13)'],
-      ['applicant_type', V(30), 'N', '유형 코드. 코드 그룹 `APPLICANT_TYPE`(codes.md 2.3). 신입 `OPEN` · `INTERN` · `SCHOLARSHIP`, 경력 `PHD` · `CAREER` · `CAREER_PHD` · `CAREER_MASTER`'],
+      ['applicant_type', V(30), 'N', '유형 코드. 코드 그룹 `APPLICANT_TYPE`(codes.md 2.3)의 코드만 넣는다(DB의 `CHECK` · 외래 키는 두지 않고 서버가 코드 그룹에서 확인한다. 구분은 그 코드의 추가 내용 1과 같아야 한다). 처음 값: 신입 `OPEN` · `INTERN` · `SCHOLARSHIP`, 경력 `PHD` · `CAREER` · `CAREER_PHD` · `CAREER_MASTER`'],
       ['interview_kind_code', V(30), 'N', '면접 종류 코드. 처음 두 면접 종류는 `PERSONALITY`(인성) · `JOB`(직무). 경력은 관리자가 채용 시스템의 면접 종류 코드를 적는다(영문 대문자 · 숫자 · `_` · `-`, 30자). 신입은 시스템이 붙인다(2절 3번)'],
       ['interview_kind_name', V(100), 'N', '면접 종류 이름(예 인성 면접). 화면은 20자까지 받는다'],
       ['sort_order', N(10), 'N', '유형 안의 순서(1부터). 더하면 맨 뒤'],
@@ -37,7 +37,6 @@ const TABLES = [
     ],
     checks: [
       "track IN ('NEW_GRAD', 'EXPERIENCED')",
-      `(track = 'NEW_GRAD' AND applicant_type IN (${q(NG_TYPES)})) OR (track = 'EXPERIENCED' AND applicant_type IN (${q(EX_TYPES)}))`,
       "REGEXP_LIKE(interview_kind_code, '^[A-Z0-9_-]{1,30}$')",
       'sort_order >= 1',
       YN('is_ai_enabled'), YN('is_enabled'), YN('has_been_enabled'),
@@ -63,21 +62,20 @@ const TABLES = [
       ['max_question_count', N(2), 'N', '최대 질문 수(1~10). 처음 5'],
       ['expected_follow_up_count', N(1), 'N', '질문마다 예상 꼬리 질문 수(0~4). 처음 2'],
       ['banned_question', V(1000), 'Y', '공통 금지 질문. 이 에이전트의 모든 질문 유형에 쓴다'],
-      ['question_setting_updated_by', V(30), 'Y', '질문 생성 설정(최대 질문 수 · 예상 꼬리 질문 수)을 마지막으로 저장한 관리자의 사번. 저장한 적이 없으면 NULL(화면은 "기본값")'],
-      ['question_setting_updated_at', TS, 'Y', '질문 생성 설정을 마지막으로 저장한 때'],
-      ['banned_question_updated_by', V(30), 'Y', '공통 금지 질문을 마지막으로 저장한 관리자의 사번. 저장한 적이 없으면 NULL'],
-      ['banned_question_updated_at', TS, 'Y', '공통 금지 질문을 마지막으로 저장한 때'],
+      ['question_setting_updated_by', V(30), 'N', '질문 생성 설정(최대 질문 수 · 예상 꼬리 질문 수)을 마지막으로 저장한 관리자의 사번. 관리자가 저장한 적이 없으면 `SYSTEM`(화면은 "기본값")'],
+      ['question_setting_updated_at', TS, 'N', '질문 생성 설정을 마지막으로 저장한 때'],
+      ['banned_question_updated_by', V(30), 'N', '공통 금지 질문을 마지막으로 저장한 관리자의 사번. 관리자가 저장한 적이 없으면 `SYSTEM`'],
+      ['banned_question_updated_at', TS, 'N', '공통 금지 질문을 마지막으로 저장한 때'],
     ],
     checks: [
       'max_question_count BETWEEN 1 AND 10',
       'expected_follow_up_count BETWEEN 0 AND 4',
-      '(question_setting_updated_by IS NULL AND question_setting_updated_at IS NULL) OR (question_setting_updated_by IS NOT NULL AND question_setting_updated_at IS NOT NULL)',
-      '(banned_question_updated_by IS NULL AND banned_question_updated_at IS NULL) OR (banned_question_updated_by IS NOT NULL AND banned_question_updated_at IS NOT NULL)',
     ],
     fks: [['agent_id', 'agent', 'agent_id']],
     notes: [
       '- 목업은 공통 금지 질문과 질문 생성 설정을 따로 저장하고 "누가 언제 저장했나"를 따로 보인다. 그래서 둘의 저장 칸을 따로 둔다(끝 다섯 칸의 수정 칸은 둘 가운데 늦은 것과 같다).',
       '- 기본 페르소나 칸은 없다(2026-12-03 사용자 결정으로 없앴다).',
+      '- "저장한 적 없음"은 저장 칸의 사번이 `SYSTEM` 인 것으로 가른다(2절 14번).',
     ],
   },
   {
@@ -97,7 +95,7 @@ const TABLES = [
       ['question_examples', V(1000), 'Y', '질문 예시. 한 줄에 하나'],
       ['fallback_question', V(500), 'Y', '대체 질문. AI가 질문을 못 만들 때 넣는다'],
       ['banned_question', V(1000), 'Y', '이 질문 유형의 금지 질문'],
-      ['is_enabled', V(1), 'N', '사용 여부. `N` 이면 질문을 만들 때 건너뛴다'],
+      ['is_enabled', V(1), 'N', '사용 여부. `N` 이면 질문을 만들 때 건너뛴다. 새로 더하면 `Y`(목업과 같다)'],
     ],
     checks: [
       "target_kind IN ('RULE', 'ALL')",
@@ -127,7 +125,7 @@ const TABLES = [
     ],
     checks: ['recommendation_count BETWEEN 1 AND 3', YN('use_persona_tone')],
     fks: [['agent_id', 'agent', 'agent_id']],
-    notes: ['- 관리자가 저장한 적이 없으면 수정아이디가 `SYSTEM`(처음 값)이다. 화면의 "저장한 적 없음"은 이것으로 가른다 **(임시)**.'],
+    notes: ['- 관리자가 저장한 적이 없으면 수정아이디가 `SYSTEM`(처음 값)이다. 화면의 "저장한 적 없음"은 이것으로 가른다(2절 14번).'],
   },
   {
     name: 'report_setting', title: '리포트 작성', pk: ['agent_id'],
@@ -142,7 +140,7 @@ const TABLES = [
     ],
     checks: [YN('include_good'), YN('include_weak'), YN('include_unknown'), YN('include_quote'), "include_good = 'Y' OR include_weak = 'Y' OR include_unknown = 'Y' OR include_quote = 'Y'"],
     fks: [['agent_id', 'agent', 'agent_id']],
-    notes: ['- 리포트 항목을 고쳐 저장해도 이 줄의 수정 칸을 함께 고친다(목업은 리포트 작성 탭 전체를 한 번에 저장하고 "누가 언제"를 하나로 보인다).'],
+    notes: ['- 리포트 항목을 고쳐 저장해도 이 줄의 수정 칸을 함께 고친다(목업은 리포트 작성 탭 전체를 한 번에 저장하고 "누가 언제"를 하나로 보인다).', '- 관리자가 저장한 적이 없으면 수정아이디가 `SYSTEM`(처음 값)이다. 화면의 "저장한 적 없음"은 이것으로 가른다(2절 14번).'],
   },
   {
     name: 'report_item', title: '리포트 항목', pk: ['report_item_id'], prefix: 'RPI',
@@ -159,7 +157,7 @@ const TABLES = [
     rawUniques: [{ suffix: 'name', expr: "CASE WHEN is_deleted = 'N' THEN agent_id END, CASE WHEN is_deleted = 'N' THEN item_name END" }],
     indexes: [['agent_id', 'sort_order']],
     notes: [
-      '- 함수 유니크 인덱스 `name`: 같은 에이전트 안에서 지우지 않은 항목끼리 이름이 겹치지 않는다(목업 409 `REPORT_ITEM_EXISTS`).',
+      '- 함수 유니크 인덱스 `name`: 같은 에이전트 안에서 지우지 않은 항목끼리 이름이 겹치지 않는다(목업 409 `REPORT_ITEM_EXISTS`). Oracle은 유니크를 줄마다 검사하므로 저장은 2절 10번의 순서(지움 표시 → 임시 이름 → 최종 이름)를 따른다.',
       '- 찾기용 인덱스 (`agent_id`, `sort_order`): 리포트 작성 탭 · AI 리포트가 순서대로 읽는다.',
       '- 경력 면접 평가가 이 ID를 가리킨다(경력 DB를 다시 정할 때 외래 키를 건다).',
     ],
@@ -174,6 +172,9 @@ const tail = () => [
   ['updated_at', TS, 'N', '수정일. 마지막으로 고친 때. 처음 넣을 때는 등록일과 같다'],
 ]
 const DEFAULTS = { is_deleted: "'N'", is_enabled: "'N'", has_been_enabled: "'N'", is_ai_enabled: "'N'", max_question_count: '5', expected_follow_up_count: '2', unsure_action: "'SKIP'", use_persona_tone: "'Y'", recommendation_count: '2' }
+// 표마다 다른 기본값: 새 질문 유형은 켜진 채로 만든다(목업과 같다. 2026-12-05 사용자 결정). 새 에이전트는 꺼진 채로(2절 2번)
+const TABLE_DEFAULTS = { question_type: { is_enabled: "'Y'" } }
+const defOf = (t, c) => (TABLE_DEFAULTS[t.name] || {})[c] || DEFAULTS[c]
 const CHECK_DELETED = YN('is_deleted')
 const allCols = (t) => [...t.cols, ...tail()]
 const checksOf = (t) => [CHECK_DELETED, ...(t.prefix ? [keyCheck(t.pk[0], t.prefix)] : []), ...t.checks]
@@ -201,7 +202,7 @@ const md = []
 TABLES.forEach((t, i) => {
   md.push(`### 3.${i + 1} \`${t.name}\` — ${t.title}`, '', t.desc, '')
   md.push('| 칸 | 형식 | NULL | 기본값 | 뜻 |', '|---|---|---|---|---|')
-  for (const [c, ty, nl, m] of allCols(t)) md.push(`| \`${c}\` | ${ty} | ${nl} | ${DEFAULTS[c] ? `\`${DEFAULTS[c]}\`` : ''} | ${m} |`)
+  for (const [c, ty, nl, m] of allCols(t)) md.push(`| \`${c}\` | ${ty} | ${nl} | ${defOf(t, c) ? `\`${defOf(t, c)}\`` : ''} | ${m} |`)
   md.push('', '- 제약:', `  - 기본 키 (${t.pk.map((c) => `\`${c}\``).join(', ')})`)
   for (const c of checksOf(t)) md.push(`  - \`CHECK (${c})\``)
   if (t.prefix) md.push(`- ID 매기기: \`${keyExpr(t.prefix)}\`.`)
@@ -210,7 +211,7 @@ TABLES.forEach((t, i) => {
 })
 md.push('### 3.7 처음 값', '', '설치할 때 등록아이디 `SYSTEM` 으로 넣는다(목업 `mocks/data.js` 그대로).', '')
 md.push('- 에이전트 14개: 유형 7개 × (인성 면접 `PERSONALITY` 순서 1, 직무 면접 `JOB` 순서 2). 면접 AI 사용 여부는 신입 `N` · 경력 `Y`, 사용 여부 `Y`, 켠 적 `Y`(2026-11-26 사용자 결정).')
-md.push('- 질문 준비: 최대 질문 수 5, 예상 꼬리 질문 수 2, 공통 금지 질문 없음, 두 저장 칸 NULL.')
+md.push('- 질문 준비: 최대 질문 수 5, 예상 꼬리 질문 수 2, 공통 금지 질문 없음, 두 저장 칸은 `SYSTEM` · 넣은 때.')
 md.push(`- 꼬리 질문 추천: 지침 "${FOLLOW_GUIDE}", 추천 수 2, 페르소나 반영 \`Y\`, 금지 질문은 경력만 "${FOLLOW_BAN_EXP}".`)
 md.push(`- 리포트 작성: 잘 드러남 · 미흡 · 인용 \`Y\`, 확인 안 됨 \`N\`, 지침 "${REPORT_GUIDE}"`)
 md.push('- 질문 유형: 없다(관리자가 넣는다. 목업의 견본 질문 유형은 화면을 보기 위한 것이다).')
@@ -238,7 +239,7 @@ const sql = [
 for (const t of TABLES) {
   const cols = allCols(t)
   const w = Math.max(...cols.map(([c]) => c.length))
-  const lines = cols.map(([c, ty, nl]) => `  ${c.padEnd(w)} ${ty}${DEFAULTS[c] ? ` DEFAULT ${DEFAULTS[c]}` : ''}${nl === 'N' ? ' NOT NULL' : ''}`)
+  const lines = cols.map(([c, ty, nl]) => `  ${c.padEnd(w)} ${ty}${defOf(t, c) ? ` DEFAULT ${defOf(t, c)}` : ''}${nl === 'N' ? ' NOT NULL' : ''}`)
   lines.push(`  CONSTRAINT ${t.name}_primary_key PRIMARY KEY (${t.pk.join(', ')})`)
   checksOf(t).forEach((c, k) => lines.push(`  CONSTRAINT ${t.name}_check_${k + 1} CHECK (${c})`))
   sql.push(`-- ${t.title}`, `CREATE TABLE ${t.name} (`, lines.join(',\n'), ');')
@@ -258,7 +259,7 @@ for (const [track, type] of AGENT_TYPES) {
     const exp = track === 'EXPERIENCED'
     sql.push(`  -- ${track} ${type} ${kind}`)
     sql.push(`  INSERT INTO agent (agent_id, track, applicant_type, interview_kind_code, interview_kind_name, sort_order, is_ai_enabled, is_enabled, has_been_enabled, ${AUDIT_COLS}) VALUES (${keyExpr('AGT')}, '${track}', '${type}', '${kind}', '${kindName}', ${i + 1}, '${exp ? 'Y' : 'N'}', 'Y', 'Y', ${AUDIT}) RETURNING agent_id INTO v_agent_id;`)
-    sql.push(`  INSERT INTO question_generation_setting (agent_id, max_question_count, expected_follow_up_count, ${AUDIT_COLS}) VALUES (v_agent_id, 5, 2, ${AUDIT});`)
+    sql.push(`  INSERT INTO question_generation_setting (agent_id, max_question_count, expected_follow_up_count, question_setting_updated_by, question_setting_updated_at, banned_question_updated_by, banned_question_updated_at, ${AUDIT_COLS}) VALUES (v_agent_id, 5, 2, 'SYSTEM', SYSTIMESTAMP, 'SYSTEM', SYSTIMESTAMP, ${AUDIT});`)
     sql.push(`  INSERT INTO follow_up_setting (agent_id, generation_guide, recommendation_count, use_persona_tone, banned_question, ${AUDIT_COLS}) VALUES (v_agent_id, ${lit(FOLLOW_GUIDE)}, 2, 'Y', ${exp ? lit(FOLLOW_BAN_EXP) : 'NULL'}, ${AUDIT});`)
     sql.push(`  INSERT INTO report_setting (agent_id, include_good, include_weak, include_unknown, include_quote, writing_guide, ${AUDIT_COLS}) VALUES (v_agent_id, 'Y', 'Y', 'N', 'Y', ${lit(REPORT_GUIDE)}, ${AUDIT});`)
     reportItems(track, kind).forEach(([n, d], k) => sql.push(`  INSERT INTO report_item (report_item_id, agent_id, sort_order, item_name, description, ${AUDIT_COLS}) VALUES (${keyExpr('RPI')}, v_agent_id, ${k + 1}, ${lit(n)}, ${lit(d)}, ${AUDIT});`))
