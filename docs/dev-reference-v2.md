@@ -386,7 +386,7 @@ frontend/
 | 꼬리 질문 채택 방식(2026-12-04, 22절 10) | `method`(CLICK · SPOKEN)를 받아 검사하고 남기기만 한다. 화면에 내지 않는다 | DB 의 채택 방식 칸에 꼭 저장한다. 말로 물어 저절로 채택한 것(SPOKEN)은 등록자를 비운다 |
 | 일정 파일을 다시 올릴 때 지난 조 그대로(2026-12-04, 18절 10) | 견본이 늘 같은 줄이라 남긴 것과 새 것이 같아 보인다. 결과 줄의 조 수(`keptGroups`)로만 확인한다 | 올린 기록에 남긴 조 수(`kept_group_count`)를 저장한다 |
 | 권한을 받은 곳의 값(2026-12-04 DB 대조 점검 C-10) | `NEW_GRAD` · `EXPERIENCED`(관리자는 받은 곳 없이 개인 · 부서) | `NEW_GRAD_SCHEDULE`(신입 일정) · `EXPERIENCED_SCHEDULE`(경력 일정) · `MANUAL`(화면에서 직접 줌) |
-| 신입 면접 종류 코드(C-10) | 새로 더한 면접 종류는 `KIND_` + 에이전트 ID의 끝 8자리(예: `KIND_00000020`. 2026-12-05 ID를 글자로 바꾸며 맞춤) | 같다(DB 설계 `agent-db.md` 2절 3번, 임시) |
+| 신입 면접 종류 코드(C-10) | 새로 더한 면접 종류는 `KIND_` + 에이전트 ID의 날짜 · 번호 16자리(21자. 예: 에이전트 `AGT2026120500000161` → `KIND_2026120500000161`. 2026-12-05 DB 설계에 맞춤) | 같다(DB 설계 `agent-db.md` 2절 3번, 2026-12-05 결정) |
 | 글자 ID의 번호(2026-12-05) | 페이지를 열 때마다 시퀀스 번호를 1부터 다시 센다(`mocks/ids.js`). 견본의 날짜는 그 견본을 만든 날(에이전트 · 페르소나 · 질문 유형 · 리포트 항목 2026-11-26, 채용 시즌 2026-03-02 · 09-01 · 09-15), 새로 만든 것은 오늘 | DB 시퀀스 넷(`common_sequence` · `new_grad_sequence` · `question_sequence` · `experienced_sequence`)이 이어서 센다. 번호가 띄엄띄엄일 수 있다 |
 | 글자 ID로 바꾸지 않은 것(2026-12-05) | 질문 묶음 · 면접 질문은 가짜 서버가 그때그때 만들어 `에이전트ID-질문유형ID` 같은 글자로 가리킨다. 사전 리포트는 따로 ID가 없다. 사용자 · 경력 면접 · 면접 방 · 질문 은행 · 명세의 채용(`/recruitments`) · 면접(`/interviews`)은 숫자 `id` 그대로다 | 질문 묶음 `NGQ…` · 면접 질문 `NGI…` · 사전 리포트 `NGP…`(신입). 나머지는 DB 설계가 정해지면 그 모양으로 |
 | 사용자를 가리키는 값(C-10) | 숫자 `id`(`PATCH /admin/users/:id`, 로그인 토큰) | 사번 |
@@ -1162,7 +1162,7 @@ frontend/
 | 2026-12-04 | 커밋 전 검토: DB 대조 점검 하를 2절(폴더 구조: applicant-sources 옮김) · 8 · 9(목록을 서버가 줌, 값 · 키 모양 6줄) · 10 · 11 · 15절(applicant-sources API, 테스트 API 의 tokens 삭제, 글 길이 · TEXT_TOO_LONG, 가져옴 n, 페르소나 지침 반영, 쓰는 중 기준) · 16 · 20(페르소나 길이) · 21절 2(받은 곳마다 권한) · 22절 10(POST 질문 더하기 삭제, 채택 실패 시 알림)과 대조함. DB 설계 세션이 고치는 중인 docs/20261201 · tools/db 는 넣지 않음 |
 | 2026-12-04 | **배지 색 고르기**(DB 설계 세션이 넘긴 사용자 요청): `styles/main.css`(색 토큰 · `.tone-teal` ~ `.tone-slate`), `tailwind.config.js`(safelist), `lib/labels.js`(`BADGE_COLOR` · `badgeToneOf`, `QUESTION_RESULT.RETRY`), `mocks/codes.js`(그룹 `BADGE_COLOR`, `RETRY` 설명), `mocks/data.js`(견본 다섯의 색을 코드로), `mocks/server.js`(`badgeColors` · `GET /admin/personas/badge-colors` · 저장 때 색 검사 · `nextPersonaTone` 은 미리 고를 색만 · 다시 만든 띠의 `personaTone` 은 페르소나가 없으면 null), `api/index.js`(`personaApi.badgeColors`), `personas/PersonaDialog.vue`(배지 색 칸), `PersonaPage.vue` · `PersonaCompare.vue` · `interviewer/RegenBand.vue` · `RegenerateDialog.vue`(코드 → 점 색), `components/QuestionStatusCard.vue`(`RETRY`). 2 · 8 · 9 · 10 · 11 · 18 · 20 · 21절 |
 | 2026-12-04 | 커밋 전 검토: 배지 색 고르기를 2(견본 수) · 8(제안 경로 · 오류 코드) · 9(색을 labels 표로만 칠함) · 10 · 11 · 18(RETRY) · 20(팝업의 배지 색 칸 · 저장 단추가 켜지는 조건 · 필수 안내 글 · 읽기 실패 · 끈 색 · API · 견본 색) · 21절(배지 색 그룹 · tone 값)과 대조함. 빠진 것 없음. DB 설계 세션이 고치는 중인 docs/20261201 은 이 커밋에 넣지 않음 |
-| 2026-12-05 | **ID를 글자로 바꿈**(사용자 지시 "목업 코드는 DB 구조에 맞춰 수정하자", DB 설계 `db-review-20261204` 의 `sequences.md`): 에이전트 `AGT` · 질문 유형 `QTP` · 리포트 항목 `RPI` · 페르소나 `PSN` · 신입 채용 시즌 `NGR` + 날짜 8자리 + 번호 8자리. 새 파일 `mocks/ids.js`(`newId`). 숫자로 바꾸던 곳을 고침: `QuestionTypeAddDialog.vue` 의 가져오기(`.map(Number)` 때문에 글자 ID면 404), `NewGradPage.vue` 의 `Number(props.id)`, `CopySettingsCard.vue` · `QuestionTypeDialog.vue` · `RegenerateDialog.vue` 의 속성 형식, 가짜 서버의 `Number(id)` 비교와 ID 크기 정렬. 페르소나 문장 바꾸기 표를 견본 순서로 가리킴. 신입 새 면접 종류 코드 `KIND_` + ID 끝 8자리. 8 · 9 · 15 · 18절 |
+| 2026-12-05 | **ID를 글자로 바꿈**(사용자 지시 "목업 코드는 DB 구조에 맞춰 수정하자", DB 설계 `db-review-20261204` 의 `sequences.md`): 에이전트 `AGT` · 질문 유형 `QTP` · 리포트 항목 `RPI` · 페르소나 `PSN` · 신입 채용 시즌 `NGR` + 날짜 8자리 + 번호 8자리. 새 파일 `mocks/ids.js`(`newId`). 숫자로 바꾸던 곳을 고침: `QuestionTypeAddDialog.vue` 의 가져오기(`.map(Number)` 때문에 글자 ID면 404), `NewGradPage.vue` 의 `Number(props.id)`, `CopySettingsCard.vue` · `QuestionTypeDialog.vue` · `RegenerateDialog.vue` 의 속성 형식, 가짜 서버의 `Number(id)` 비교, 질문 유형 순서 바꾸기(`POST …/question-types/order` 의 `ids.map(Number)` 때문에 400. 같은 날 바로잡음)와 ID 크기 정렬. 페르소나 문장 바꾸기 표를 견본 순서로 가리킴. 신입 새 면접 종류 코드 `KIND_` + 에이전트 ID의 날짜 · 번호 16자리(DB 설계 세션이 넘긴 요청, `agent-db.md` 2절 3번. 처음에는 끝 8자리였다). 8 · 9 · 15 · 18절 |
 
 ## 15. 에이전트 관리 (`/agent`, `features/agent/`)
 
@@ -1179,7 +1179,7 @@ frontend/
 |---|---|---|
 | 구분 | `track` | `NEW_GRAD` 신입, `EXPERIENCED` 경력 |
 | 유형 | `applicantType` | `OPEN` 공채, `INTERN` 인턴, `SCHOLARSHIP` 장학생, `PHD` 신입박사, `CAREER` 기업경력, `CAREER_PHD` 기업경력+박사(새 값), `CAREER_MASTER` 기업경력+석사 |
-| 면접 종류 코드 | `interviewType` | 견본 `PERSONALITY` · `JOB`. 경력은 관리자가 적는다(채용 시스템이 면접 일정에 주는 면접 종류 코드와 같게). 신입은 시스템이 붙인다(`KIND_` + 에이전트 ID의 끝 8자리. 신입 일정 파일에 면접 종류 칸이 없다) |
+| 면접 종류 코드 | `interviewType` | 견본 `PERSONALITY` · `JOB`. 경력은 관리자가 적는다(채용 시스템이 면접 일정에 주는 면접 종류 코드와 같게). 신입은 시스템이 붙인다(`KIND_` + 에이전트 ID의 날짜 · 번호 16자리, 21자. 예 `KIND_2026120500000161`. 화면에는 내지 않는다. 신입 일정 파일에 면접 종류 칸이 없다) |
 | 면접 종류 이름 | `name` | 견본 "인성 면접" · "직무 면접". 관리자가 고친다(20자, 같은 유형 안에서 겹치지 않음) |
 
 - 유형이 속한 구분: 신입 — 공채 · 인턴 · 장학생, 경력 — 신입박사 · 기업경력 · 기업경력+박사 · 기업경력+석사. 유형은 관리자가 더하지 않는다(12절).

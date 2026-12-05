@@ -2104,8 +2104,9 @@ const routes = [
     // ID는 AGT + 오늘 + 공용 시퀀스 번호. 지운 면접 종류의 것을 다시 쓰지 않는다
     const id = newId('AGT')
     const order = Math.max(0, ...db.agents.filter((x) => x.track === track && x.applicantType === applicantType).map((x) => x.order)) + 1
-    // 신입은 일정 파일에 면접 종류 칸이 없어 코드를 시스템이 붙인다. 경력은 채용 시스템의 면접 종류 코드를 관리자가 적는다
-    const a = { id, track, applicantType, interviewType: track === 'EXPERIENCED' ? txt(body.code).toUpperCase() : `KIND_${id.slice(-8)}`, name: txt(body.name), order, liveEnabled: typeof body?.liveEnabled === 'boolean' ? body.liveEnabled : from ? from.liveEnabled : false, enabled: false, everUsed: false }
+    // 신입은 일정 파일에 면접 종류 칸이 없어 코드를 시스템이 붙인다: KIND_ + 에이전트 ID의 날짜 · 번호 16자리(21자. DB 설계 agent-db.md 2절 3번, 2026-12-05)
+    // 경력은 채용 시스템의 면접 종류 코드를 관리자가 적는다
+    const a = { id, track, applicantType, interviewType: track === 'EXPERIENCED' ? txt(body.code).toUpperCase() : `KIND_${id.slice(3)}`, name: txt(body.name), order, liveEnabled: typeof body?.liveEnabled === 'boolean' ? body.liveEnabled : from ? from.liveEnabled : false, enabled: false, everUsed: false }
     db.agents.push(a)
     if (from) copyKind(a, from, Array.isArray(body.copyFrom.parts) ? body.copyFrom.parts : ['QUESTION', 'FOLLOW_UP', 'REPORT'])
     if (!db.agentPrep.has(a.id)) db.agentPrep.set(a.id, { ban: '', banAt: null, banBy: null, items: [], setting: { ...PREP_DEFAULT, savedAt: null, savedBy: null } })
@@ -2219,7 +2220,7 @@ const routes = [
   ['POST', '/agents/:id/question-types/order', ([id], { body }) => {
     adminOnly()
     const p = prepOf(agent(id))
-    const ids = Array.isArray(body?.ids) ? body.ids.map(Number) : []
+    const ids = Array.isArray(body?.ids) ? body.ids.map(String) : [] // ID는 글자(QTP…)라 숫자로 바꾸지 않는다(2026-12-05)
     if (ids.length !== p.items.length || p.items.some((x) => !ids.includes(x.id))) throw new ApiError(400, 'VALIDATION', '질문 유형 순서를 다시 확인해 주세요.')
     freezeLocked(agent(id))
     p.items.sort((x, y) => ids.indexOf(x.id) - ids.indexOf(y.id))
