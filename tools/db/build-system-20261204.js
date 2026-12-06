@@ -106,13 +106,12 @@ const TABLES = [
       ['extra_value_1', V(1000), 'Y', '추가 내용 1. 무엇을 적는지는 그룹의 설명을 따른다. 쓰지 않으면 NULL'],
       ['extra_value_2', V(1000), 'Y', '추가 내용 2'],
       ['extra_value_3', V(1000), 'Y', '추가 내용 3'],
-      ['badge_tone', V(20), 'Y', '상태 배지의 점 색. `brand` · `ok` · `warn` · `bad` · `live` · `idle` · `neutral`. NULL이면 글자만 보인다. 이름 배지 색(페르소나)은 이 칸이 아니라 코드 그룹 `BADGE_COLOR` 다'],
+      ['badge_tone', V(30), 'Y', '상태 배지의 점 색. 코드 그룹 `STATUS_COLOR`(상태 배지 색)의 코드(예 `RED`). 화면은 그 코드의 추가 내용 1 · 2(RGB)로 점을 칠한다. NULL이면 점 없이 글자만 보인다 (결정, 2026-12-06 사용자 "권장쪽으로 수정하자"). 이름 배지 색(페르소나)은 이 칸이 아니라 코드 그룹 `BADGE_COLOR` 다'],
       ['sort_order', N(10), 'N', '그룹 안의 순서. 1부터'],
       ['is_enabled', V(1), 'N', '사용 여부. `N` 이면 새로 고를 수 없다. 이미 저장된 값의 이름은 그대로 보인다'],
     ],
     checks: [
       "REGEXP_LIKE(code, '^[A-Z0-9][A-Z0-9_]*$')",
-      "badge_tone IS NULL OR badge_tone IN ('brand', 'ok', 'warn', 'bad', 'live', 'idle', 'neutral')",
       'sort_order >= 1',
       YN('is_enabled'),
     ],
@@ -124,6 +123,7 @@ const TABLES = [
       "- **코드는 지우지 않고 사용을 끈다**(`is_enabled = 'N'`, 2026-12-03 사용자 결정). 다른 표에 이미 저장된 값의 이름을 계속 보여야 하기 때문이다. 그래서 삭제 유무는 늘 `N` 이다.",
       '- 다른 표의 코드 칸에서 이 표로 외래 키를 걸지 않는다. 프로그램이 값을 보고 동작하는 칸은 그 표의 `CHECK` 로 막고, 나머지는 서버가 저장할 때 "그 그룹에 있고 사용 중인 코드인가"를 본다(`codes.md` 0절).',
       '- 코드를 더하거나 고칠 때의 확인과 오류는 `../20261201/` 3.60 규칙 그대로다.',
+      '- **배지 색은 색 코드를 가리킨다 (결정, 2026-12-06 사용자 "권장쪽으로 수정하자")**: 실제 색(RGB)은 코드 그룹 `STATUS_COLOR` 의 코드 줄에만 있다. 관리자가 그 색의 RGB를 고치면 그 색을 쓰는 배지가 모두 바뀐다. 전에는 `brand` 등 일곱 이름을 `CHECK` 로 막고 RGB는 화면 프로그램에 두었다. 지금은 `CHECK` 를 두지 않고, 서버가 저장할 때 "`STATUS_COLOR` 에 있고 사용 중인 코드인가"를 본다(사용을 끈 색은 새로 고를 수 없고, 이미 그 색인 코드는 그대로 보인다). `STATUS_COLOR` 자기 코드의 이 칸은 NULL이다. 이름 배지 색을 따로 두는 까닭은 `codes.md` 2.29.',
     ],
   },
 ]
@@ -167,17 +167,20 @@ for (const g of SEED_GROUPS) {
   hdr.forEach((h, k) => { const m = h.match(/^추가 내용 (\d)(?:: (.+))?$/); if (m) g.extras.push([Number(m[1]), k, m[2] || '']) })
   for (let r = hi + 2; r < lines.length && lines[r].startsWith('|'); r++) {
     const c = cells(lines[r])
-    const row = { group: g.code, order: Number(c[0]), code: plain(c[1]), name: plain(c[2]), desc: null, extra: [null, null, null] }
+    const row = { group: g.code, order: Number(c[0]), code: plain(c[1]), name: plain(c[2]), desc: null, extra: [null, null, null], tone: null }
     hdr.forEach((h, k) => {
       if (k < 3 || !c[k]) return
       const m = h.match(/^추가 내용 (\d)/)
-      if (m) row.extra[Number(m[1]) - 1] = plain(c[k])
+      if (h === '배지 색') row.tone = plain(c[k]) || null
+      else if (m) row.extra[Number(m[1]) - 1] = plain(c[k])
       else if (plain(c[k]) !== h) row.desc = [row.desc, plain(c[k])].filter(Boolean).join(' / ') // "뜻" 칸, "저장" 칸의 "화면만(...)"
     })
     if (!/^[A-Z0-9][A-Z0-9_]*$/.test(row.code)) throw new Error(`코드 모양: ${g.code}.${row.code}`)
     SEED_CODES.push(row)
   }
 }
+const COLOR_CODES = SEED_CODES.filter((c) => c.group === 'STATUS_COLOR').map((c) => c.code)
+for (const c of SEED_CODES) if (c.tone && !COLOR_CODES.includes(c.tone)) throw new Error(`배지 색 ${c.group}.${c.code}: ${c.tone} 은 STATUS_COLOR 에 없습니다`)
 const groupDesc = (g) => {
   const parts = [g.used.startsWith('(') ? g.used.replace(/^\(|\)$/g, '') : `쓰는 칸: ${g.used}`]
   for (const [n, , label] of g.extras) parts.push(`추가 내용 ${n} = ${label}`)
@@ -201,7 +204,7 @@ md.push('- 권한: `ADMIN`(관리자, 순서 1, "에이전트 · 지원자 · �
 md.push('- 처음 관리자: 권한 연결 한 줄(`ADMIN`, `MANUAL`, 기한 없음). 사번은 설치할 때 정한다(스크립트의 `&first_admin_employee_number`).')
 md.push('- 질문 은행: 없다(관리자가 넣는다).')
 md.push(`- 코드 그룹 ${SEED_GROUPS.length}개 · 코드 ${SEED_CODES.length}개: \`codes.md\` 1절의 그룹 목록과 2절의 그룹별 표를 이 스크립트가 읽어 넣는다. 그룹의 설명에는 쓰는 칸과 추가 내용 칸의 뜻을, 코드의 설명에는 표의 "뜻" 칸을 넣는다. 코드가 없는 그룹: ${SEED_GROUPS.filter((g) => !SEED_CODES.some((c) => c.group === g.code)).map((g) => `\`${g.code}\``).join(', ')}(관리자가 더한다).`)
-md.push('- 코드의 배지 색(`badge_tone`)은 처음에 비워 둔다. 목업 `lib/labels.js` 의 색을 개발할 때 옮겨 넣는다 **(임시)**.', '')
+md.push(`- 코드의 배지 색(\`badge_tone\`): \`codes.md\` 2절 표의 "배지 색" 칸을 넣는다(${SEED_CODES.filter((c) => c.tone).length}개 코드. 목업 화면이 쓰던 색 그대로). 칸이 없거나 빈 코드는 NULL(점 없음) ${'(결정, 2026-12-06 사용자 "권장쪽으로 수정하자")'}.`, '')
 
 const DOC = path.join(__dirname, '../../docs/20261204/system-db.md')
 const BEGIN = '<!-- 표별 칸: tools/db/build-system-20261204.js 가 만든다. 손으로 고치지 않는다 -->'
@@ -246,7 +249,7 @@ sql.push(`INSERT INTO permission_assignment (permission_assignment_id, permissio
 sql.push('-- 코드 그룹 · 코드: docs/20261204/codes.md 에서 읽는다')
 for (const g of SEED_GROUPS) sql.push(`INSERT INTO common_code_group (group_code, group_name, description, sort_order, ${AUDIT_COLS}) VALUES (${lit(g.code)}, ${lit(g.name)}, ${lit(groupDesc(g))}, ${g.order}, ${AUDIT});`)
 const nul = (v) => (v == null ? 'NULL' : lit(v))
-for (const c of SEED_CODES) sql.push(`INSERT INTO common_code (group_code, code, code_name, description, extra_value_1, extra_value_2, extra_value_3, badge_tone, sort_order, is_enabled, ${AUDIT_COLS}) VALUES (${lit(c.group)}, ${lit(c.code)}, ${lit(c.name)}, ${nul(c.desc)}, ${nul(c.extra[0])}, ${nul(c.extra[1])}, ${nul(c.extra[2])}, NULL, ${c.order}, 'Y', ${AUDIT});`)
+for (const c of SEED_CODES) sql.push(`INSERT INTO common_code (group_code, code, code_name, description, extra_value_1, extra_value_2, extra_value_3, badge_tone, sort_order, is_enabled, ${AUDIT_COLS}) VALUES (${lit(c.group)}, ${lit(c.code)}, ${lit(c.name)}, ${nul(c.desc)}, ${nul(c.extra[0])}, ${nul(c.extra[1])}, ${nul(c.extra[2])}, ${nul(c.tone)}, ${c.order}, 'Y', ${AUDIT});`)
 sql.push('COMMIT;', '')
 fs.writeFileSync(path.join(__dirname, '../../docs/20261204/system-db.sql'), sql.join('\n'))
 console.log(TABLES.map((t) => `${t.name} ${allCols(t).length}칸`).join('\n'))

@@ -802,7 +802,7 @@ erDiagram
 | `transcript_source` | VARCHAR2(10 CHAR) | N | `'LIVE'` | 어느 받아 적기의 결과인가. `LIVE`(면접 중 실시간) · `POST`(면접 뒤 전체 음성을 다시 받아 적음) (결정, 2026-12-05 사용자 "권장대로 하자") | - |
 | `sequence_number` | NUMBER(10) | N |  | 방 · 출처 안의 순번(1부터) | - |
 | `speaker` | VARCHAR2(20 CHAR) | N |  | 말한 사람 `INTERVIEWER`(면접위원) · `CANDIDATE`(지원자) · `UNKNOWN`(미확인) | - |
-| `speaker_method` | VARCHAR2(20 CHAR) | Y |  | 말한 사람을 어떻게 알아냈나 `MANUAL` · `QUESTION_MATCH` · `RULE` · `LLM` · `CHANNEL` | - |
+| `speaker_method` | VARCHAR2(20 CHAR) | Y |  | 말한 사람을 어떻게 알아냈나 `MANUAL` · `QUESTION_MATCH` · `RULE` · `LLM` · `CHANNEL`. 코드 그룹 `SPEAKER_METHOD`(codes.md 2.31, 2026-12-06) | - |
 | `raw_text` | VARCHAR2(1000 CHAR) | N |  | 받아 적은 그대로의 글. 1000자를 넘으면 받아 적는 쪽이 다음 토막으로 나눈다 | - |
 | `refined_text` | VARCHAR2(1000 CHAR) | Y |  | 다듬은 글. 다듬기 전이면 NULL | - |
 | `start_offset_milliseconds` | NUMBER(10) | Y |  | 방을 시작한 때부터 말이 시작된 때까지(1/1000초) | - |
@@ -839,7 +839,7 @@ erDiagram
 | `interview_session_id` | VARCHAR2(20 CHAR) | N |  | 어느 방의 추천인가 → `experienced_interview_session.interview_session_id` | - |
 | `utterance_id` | VARCHAR2(20 CHAR) | Y |  | 보고 만든 말 → `experienced_interview_utterance.utterance_id` | - |
 | `question_id` | VARCHAR2(20 CHAR) | Y |  | 이어 묻는 질문 → `experienced_question.question_id`. 모르면 NULL | - |
-| `origin_kind` | VARCHAR2(20 CHAR) | N |  | 출처 `PREPARED`(예상 꼬리 질문을 추천) · `ANSWER`(답변에서 새로 만듦) | - |
+| `origin_kind` | VARCHAR2(20 CHAR) | N |  | 출처 `PREPARED`(예상 꼬리 질문을 추천) · `ANSWER`(답변에서 새로 만듦). 코드 그룹 `FOLLOW_UP_ORIGIN`(codes.md 2.30, 2026-12-06) | - |
 | `prepared_question_id` | VARCHAR2(20 CHAR) | Y |  | 추천한 예상 꼬리 질문 → `experienced_question.question_id`. `PREPARED` 일 때만 | - |
 | `recommendation_text` | VARCHAR2(1000 CHAR) | N |  | 추천한 질문 글 | - |
 | `rationale` | VARCHAR2(500 CHAR) | Y |  | 추천한 까닭 | - |
