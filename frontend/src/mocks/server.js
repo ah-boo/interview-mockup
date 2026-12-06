@@ -225,6 +225,20 @@ const GROUP_CODE_RE = /^[A-Z][A-Z0-9_]{0,29}$/
 const CODE_RE = /^[A-Z0-9][A-Z0-9_]{0,29}$/
 /** 추가 내용 세 칸: 늘 세 칸으로 맞춘다(쓰지 않는 칸은 빈 글) */
 const codeExtras = (raw) => [0, 1, 2].map((i) => String(raw?.[i] ?? '').trim())
+/**
+ * 배지 색(common_code.badge_tone): 상태 배지 색(STATUS_COLOR) 그룹의 사용 중인 코드, 또는 없음(null = 점 없이 글자만).
+ * 상태 배지 색 그룹 자기 코드와 페르소나 이름 배지 색(BADGE_COLOR)의 코드에는 두지 않는다(2026-12-06 codes.md 2.29 · system-db.md 3.5).
+ * 지금 값 그대로면 그 색이 꺼져 있어도 부르지 않는다(PATCH 에서 거른다)
+ */
+const NO_TONE_GROUPS = ['STATUS_COLOR', 'BADGE_COLOR']
+function codeTone(g, raw) {
+  const tone = raw ? String(raw).trim() : null
+  if (!tone) return null
+  if (NO_TONE_GROUPS.includes(g.groupCode)) throw new ApiError(400, 'CODE_TONE_NOT_ALLOWED', '이 그룹의 코드에는 배지 색을 두지 않습니다.')
+  const ok = (db.codeGroups.find((x) => x.groupCode === 'STATUS_COLOR')?.codes || []).some((c) => c.code === tone && c.enabled)
+  if (!ok) throw new ApiError(400, 'CODE_TONE_INVALID', '쓸 수 없는 배지 색입니다.')
+  return tone
+}
 
 /** 관리자가 아니면 403(백엔드의 ADMIN 전용 경로와 같게) */
 function adminOnly() {
@@ -3213,6 +3227,18 @@ const routes = [
   }],
 
   // ---- 시스템 관리 > 코드 관리(명세에 없는 제안). 관리자가 코드 그룹을 더하고, 어느 그룹에나 코드를 더한다(2026-12-03 사용자 결정). 그룹은 그룹 코드로 가리킨다 ----
+  // 화면이 읽는 코드 전체(2026-12-06 codes.md 0.1절 7번. 명세에 없는 제안 값). 로그인한 사람이면 누구나 읽는다(면접위원 화면도 이름을 쓴다).
+  // 사용 중 · 사용 끔을 모두 준다(끈 코드도 이미 저장된 줄에서는 이름이 보여야 한다). 설명은 주지 않고, 추가 내용은 상태 배지 색(STATUS_COLOR) 그룹만 준다
+  ['GET', '/codes', () => {
+    me()
+    return {
+      items: db.codeGroups.map((g) => ({
+        groupCode: g.groupCode,
+        codes: g.codes.map((c) => ({ code: c.code, name: c.name, tone: c.tone || null, sortOrder: c.sortOrder, enabled: c.enabled, ...(g.groupCode === 'STATUS_COLOR' && { extras: [...c.extras] }) })),
+      })),
+    }
+  }],
+  // 그룹마다 programUsed(Y · N. 프로그램이 값을 보고 동작하는 그룹인가)를 준다. 코드 그룹 표의 칸이 아니라 서버가 안다(2026-12-06 codes.md 0.1절 9번)
   ['GET', '/admin/code-groups', () => {
     adminOnly()
     return { items: clone(db.codeGroups) }
@@ -3227,7 +3253,7 @@ const routes = [
     if (!name) throw new ApiError(400, 'CODE_GROUP_NAME_REQUIRED', '그룹 이름을 적어 주세요.')
     if (db.codeGroups.some((g) => g.groupCode === groupCode)) throw new ApiError(409, 'CODE_GROUP_CODE_TAKEN', '이미 있는 그룹 코드입니다.')
     if (db.codeGroups.some((g) => g.name === name)) throw new ApiError(409, 'CODE_GROUP_NAME_TAKEN', '같은 이름의 코드 그룹이 이미 있습니다.')
-    const g = { groupCode, name, description: String(body.description || '').trim(), sortOrder: db.codeGroups.length + 1, codes: [] }
+    const g = { groupCode, name, description: String(body.description || '').trim(), programUsed: 'N', sortOrder: db.codeGroups.length + 1, codes: [] }
     db.codeGroups.push(g)
     return clone(g)
   }],
@@ -3240,7 +3266,7 @@ const routes = [
     g.codes.sort((a, b) => order.indexOf(a.code) - order.indexOf(b.code)).forEach((c, i) => (c.sortOrder = i + 1))
     return clone(g)
   }],
-  // 코드 더하기: { code, name, description, extras[추가 내용 1 · 2 · 3] }. 코드 값은 관리자가 적는다(2026-12-03 사용자 결정. 그 전에는 서버가 붙였다). 어느 그룹에나 더한다
+  // 코드 더하기: { code, name, description, extras[추가 내용 1 · 2 · 3], tone(배지 색. 상태 배지 색의 코드 또는 null) }. 코드 값은 관리자가 적는다(2026-12-03 사용자 결정. 그 전에는 서버가 붙였다). 어느 그룹에나 더한다
   ['POST', '/admin/code-groups/:groupCode/codes', ([groupCode], { body }) => {
     adminOnly()
     const g = codeGroupOf(groupCode)
@@ -3249,10 +3275,11 @@ const routes = [
     if (!CODE_RE.test(code)) throw new ApiError(400, 'CODE_INVALID', '코드 값은 영문 대문자나 숫자로 시작하고 영문 대문자 · 숫자 · 밑줄(_)만 쓸 수 있습니다.')
     if (g.codes.some((c) => c.code === code)) throw new ApiError(409, 'CODE_TAKEN', '같은 코드 값이 이 그룹에 이미 있습니다.')
     const name = codeName(g, body.name, null)
-    g.codes.push({ code, name, description: (body.description || '').trim(), extras: codeExtras(body.extras), tone: null, sortOrder: g.codes.length + 1, enabled: true, updatedAt: new Date().toISOString(), updatedBy: me().name })
+    const tone = codeTone(g, body.tone)
+    g.codes.push({ code, name, description: (body.description || '').trim(), extras: codeExtras(body.extras), tone, sortOrder: g.codes.length + 1, enabled: true, updatedAt: new Date().toISOString(), updatedBy: me().name })
     return clone(g)
   }],
-  // 코드 고치기: { name?, description?, extras?, enabled? }. 코드 값은 바꾸지 못한다
+  // 코드 고치기: { name?, description?, extras?, enabled?, tone? }. 코드 값은 바꾸지 못한다
   ['PATCH', '/admin/code-groups/:groupCode/codes/:code', ([groupCode, code], { body }) => {
     adminOnly()
     const g = codeGroupOf(groupCode)
@@ -3261,6 +3288,7 @@ const routes = [
     if (body.name !== undefined) c.name = codeName(g, body.name, c.code)
     if (body.description !== undefined) c.description = (body.description || '').trim()
     if (body.extras !== undefined) c.extras = codeExtras(body.extras)
+    if (body.tone !== undefined && (body.tone || null) !== (c.tone || null)) c.tone = codeTone(g, body.tone)
     if (body.enabled !== undefined) c.enabled = !!body.enabled
     Object.assign(c, { updatedAt: new Date().toISOString(), updatedBy: me().name })
     return clone(g)

@@ -34,7 +34,7 @@ import { newGradApi, systemApi } from '@/api/index.js'
 import { useQuestionCheck } from '@/lib/question-check.js'
 import { useUi } from '@/stores/ui.js'
 import { md, mdhm } from '@/lib/format.js'
-import { APPLICANT_TYPE, labelOf } from '@/lib/labels.js'
+import { APPLICANT_TYPE, codeOptions, labelOf } from '@/lib/labels.js'
 
 const ui = useUi()
 const files = ref(null) // { items[{ table, name, upload }], applicantCount, orphanRows }
@@ -72,7 +72,8 @@ const KEYWORDS = {
   applicant_award: ['수상'], applicant_activity: ['활동'], applicant_career: ['경력사항', '경력'], applicant_essay: ['에세이'],
 }
 const kinds = computed(() => (files.value?.items || []).map((t) => ({ key: t.table, name: t.name, keywords: KEYWORDS[t.table] || [t.name], existing: t.upload })))
-const TYPE_TABS = [{ value: '', label: '전체' }, ...['OPEN', 'INTERN', 'SCHOLARSHIP'].map((k) => ({ value: k, label: labelOf(APPLICANT_TYPE, k) }))]
+// 유형 고르기: 신입 유형 셋(값은 고정), 코드 표의 이름 · 순서 · 사용 여부를 따른다(2026-12-06 codes.md 0.1절)
+const TYPE_TABS = computed(() => [{ value: '', label: '전체' }, ...codeOptions(APPLICANT_TYPE, { keys: ['OPEN', 'INTERN', 'SCHOLARSHIP'], keep: type.value })])
 
 async function loadFiles() {
   files.value = await newGradApi.applicantFiles()

@@ -20,7 +20,7 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import { seasonApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
 import { md, mdhm } from '@/lib/format.js'
-import { APPLICANT_TYPE, SEASON_STATUS, labelOf } from '@/lib/labels.js'
+import { APPLICANT_TYPE, RECRUITMENT_HALF, SEASON_STATUS, codeOptions, labelOf } from '@/lib/labels.js'
 
 const ui = useUi()
 const router = useRouter()
@@ -30,7 +30,8 @@ const failed = ref(false)
 const q = ref('')
 const status = ref('')
 const creating = ref(false)
-const TABS = [{ value: '', label: '전체' }, { value: 'READY', label: '준비 중' }, { value: 'OPEN', label: '진행 중' }, { value: 'CLOSED', label: '마감' }]
+// 상태 탭: 코드 표의 이름 · 순서 · 사용 여부를 따른다(2026-12-06 codes.md 0.1절)
+const TABS = computed(() => [{ value: '', label: '전체' }, ...codeOptions(SEASON_STATUS, { keys: ['READY', 'OPEN', 'CLOSED'], keep: status.value })])
 
 async function load() {
   try {
@@ -93,7 +94,7 @@ function created(s) {
           <tr v-for="s in shown" :key="s.id" class="row-line cursor-pointer" tabindex="0" title="눌러서 이 채용 시즌의 지원자와 면접 일정 보기" @click="open(s)" @keydown.enter="open(s)">
             <td class="td">
               <span class="block max-w-[420px] truncate font-semibold" :title="s.name">{{ s.name }}</span>
-              <span class="block text-[0.84rem] text-faint">{{ s.year }}년 {{ s.halfName }}<template v-if="s.applicantTypes.length"> · {{ s.applicantTypes.map((t) => labelOf(APPLICANT_TYPE, t)).join(' · ') }}</template></span>
+              <span class="block text-[0.84rem] text-faint">{{ s.year }}년 {{ labelOf(RECRUITMENT_HALF, s.half) }}<template v-if="s.applicantTypes.length"> · {{ s.applicantTypes.map((t) => labelOf(APPLICANT_TYPE, t)).join(' · ') }}</template></span>
             </td>
             <td class="td whitespace-nowrap tabular-nums">
               <template v-if="s.firstDate">{{ day(s.firstDate) }} ~ {{ day(s.lastDate) }}</template>

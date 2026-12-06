@@ -30,7 +30,7 @@ import { experiencedApi } from '@/api/index.js'
 import { useQuestionCheck } from '@/lib/question-check.js'
 import { useUi } from '@/stores/ui.js'
 import { md, mdhm } from '@/lib/format.js'
-import { APPLICANT_TYPE, labelOf } from '@/lib/labels.js'
+import { APPLICANT_TYPE, codeOptions, labelOf } from '@/lib/labels.js'
 
 
 const ui = useUi()
@@ -45,7 +45,8 @@ const page = ref(0)
 const SIZE = 50
 
 // 유형 없음(NONE): 학력 · 근무경력으로 유형을 정할 수 없는 지원자(2026-12-05)
-const TYPE_TABS = [{ value: '', label: '전체' }, ...['PHD', 'CAREER', 'CAREER_PHD', 'CAREER_MASTER'].map((k) => ({ value: k, label: labelOf(APPLICANT_TYPE, k) })), { value: 'NONE', label: '유형 없음' }]
+// 유형 고르기: 경력 유형 넷(값은 고정), 코드 표의 이름 · 순서 · 사용 여부를 따른다(2026-12-06 codes.md 0.1절)
+const TYPE_TABS = computed(() => [{ value: '', label: '전체' }, ...codeOptions(APPLICANT_TYPE, { keys: ['PHD', 'CAREER', 'CAREER_PHD', 'CAREER_MASTER'], keep: type.value }), { value: 'NONE', label: '유형 없음' }])
 // 지난번에 새로 받은 지원자의 이름
 const freshNames = computed(() => (sync.value?.lastSync?.results || []).filter((x) => x.result === 'NEW').map((x) => x.name))
 

@@ -24,7 +24,7 @@ import { usePolling } from '@/lib/poll.js'
 import { useUnsavedGuard } from '@/lib/unsaved.js'
 import { GLOBAL_TALENT_PORTAL_URL } from '@/lib/links.js'
 import { hm, mdhm } from '@/lib/format.js'
-import { REPORT_JOB, SPEAKER, agentLabel, kindName } from '@/lib/labels.js'
+import { REPORT_JOB, SPEAKER, agentLabel, kindName, labelOf } from '@/lib/labels.js'
 
 const props = defineProps({ id: { type: String, required: true } })
 const router = useRouter()
@@ -124,7 +124,7 @@ const tr = computed(() => it.value?.transcript)
                 <p class="text-[0.82rem] text-faint">사전 질문과 맞지 않는 대화</p>
                 <div class="mt-1.5 border-l-2 border-line pl-3">
                   <div v-for="(l, i) in tr.intro" :key="i" class="grid grid-cols-[72px_44px_minmax(0,1fr)] gap-2 py-1.5 text-[0.9rem] leading-relaxed">
-                    <span class="font-semibold" :class="l.speaker === 'CANDIDATE' ? 'text-brand' : 'text-sub'">{{ SPEAKER[l.speaker]?.label || '미확인' }}</span><span class="tabular-nums text-faint">{{ hm(l.at) }}</span><span>{{ l.text }}</span>
+                    <span class="font-semibold" :class="l.speaker === 'CANDIDATE' ? 'text-brand' : 'text-sub'">{{ labelOf(SPEAKER, l.speaker, labelOf(SPEAKER, 'UNKNOWN')) }}</span><span class="tabular-nums text-faint">{{ hm(l.at) }}</span><span>{{ l.text }}</span>
                   </div>
                 </div>
               </div>
@@ -137,7 +137,7 @@ const tr = computed(() => it.value?.transcript)
                 <p class="mt-1.5 font-semibold leading-snug">{{ b.text }}</p>
                 <div class="mt-1.5 border-l-2 border-line pl-3">
                   <div v-for="(l, i) in b.lines" :key="i" class="grid grid-cols-[72px_44px_minmax(0,1fr)] gap-2 py-1.5 text-[0.9rem] leading-relaxed">
-                    <span class="font-semibold" :class="l.speaker === 'CANDIDATE' ? 'text-brand' : 'text-sub'">{{ SPEAKER[l.speaker]?.label || '미확인' }}</span><span class="tabular-nums text-faint">{{ hm(l.at) }}</span><span>{{ l.text }}</span>
+                    <span class="font-semibold" :class="l.speaker === 'CANDIDATE' ? 'text-brand' : 'text-sub'">{{ labelOf(SPEAKER, l.speaker, labelOf(SPEAKER, 'UNKNOWN')) }}</span><span class="tabular-nums text-faint">{{ hm(l.at) }}</span><span>{{ l.text }}</span>
                   </div>
                 </div>
                 <div v-for="(f, j) in b.followUps" :key="j" class="mt-2">
@@ -145,7 +145,7 @@ const tr = computed(() => it.value?.transcript)
                   <p class="text-[0.92rem] font-semibold leading-snug">{{ f.text }}</p>
                   <div class="mt-1 border-l-2 border-line pl-3">
                     <div v-for="(l, i) in f.lines.slice(1)" :key="i" class="grid grid-cols-[72px_44px_minmax(0,1fr)] gap-2 py-1.5 text-[0.9rem] leading-relaxed">
-                      <span class="font-semibold" :class="l.speaker === 'CANDIDATE' ? 'text-brand' : 'text-sub'">{{ SPEAKER[l.speaker]?.label || '미확인' }}</span><span class="tabular-nums text-faint">{{ hm(l.at) }}</span><span>{{ l.text }}</span>
+                      <span class="font-semibold" :class="l.speaker === 'CANDIDATE' ? 'text-brand' : 'text-sub'">{{ labelOf(SPEAKER, l.speaker, labelOf(SPEAKER, 'UNKNOWN')) }}</span><span class="tabular-nums text-faint">{{ hm(l.at) }}</span><span>{{ l.text }}</span>
                     </div>
                   </div>
                 </div>

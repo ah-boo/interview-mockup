@@ -181,10 +181,11 @@ export const adminApi = {
 // 고치는 함수의 답은 모두 고친(더한) 코드 그룹 하나다:
 //   { groupCode, name, description, sortOrder, codes[{ code, name, description, extras[추가 내용 1 · 2 · 3], tone, sortOrder, enabled, updatedAt, updatedBy }] }
 export const codeApi = {
-  groups: () => http.get('/admin/code-groups'), // { items[코드 그룹] }
+  groups: () => http.get('/admin/code-groups'), // { items[코드 그룹 { groupCode, name, description, programUsed(Y·N), codes[{ code, name, description, extras[3], tone(배지 색), sortOrder, enabled }] }] }
+  all: () => http.get('/codes'), // 화면이 읽는 코드 전체 { items[{ groupCode, codes[{ code, name, tone, sortOrder, enabled, extras(STATUS_COLOR 만) }] }] }. 로그인한 누구나(2026-12-06)
   addGroup: (body) => http.post('/admin/code-groups', body), // { groupCode(영문 대문자 · 숫자 · 밑줄. 더한 뒤에는 못 바꾼다), name, description } → 더한 코드 그룹(codes 는 빈 목록)
-  addCode: (groupCode, body) => http.post(`/admin/code-groups/${groupCode}/codes`, body), // { code(영문 대문자 · 숫자 · 밑줄. 관리자가 적고, 더한 뒤에는 못 바꾼다), name, description, extras[3] }
-  updateCode: (groupCode, code, body) => http.patch(`/admin/code-groups/${groupCode}/codes/${encodeURIComponent(code)}`, body), // { name?, description?, extras?, enabled? }
+  addCode: (groupCode, body) => http.post(`/admin/code-groups/${groupCode}/codes`, body), // { code(영문 대문자 · 숫자 · 밑줄. 관리자가 적고, 더한 뒤에는 못 바꾼다), name, description, extras[3], tone(배지 색: STATUS_COLOR 의 코드 또는 null) }
+  updateCode: (groupCode, code, body) => http.patch(`/admin/code-groups/${groupCode}/codes/${encodeURIComponent(code)}`, body), // { name?, description?, extras?, enabled?, tone? }
   orderCodes: (groupCode, codes) => http.put(`/admin/code-groups/${groupCode}/codes/order`, { codes }), // 코드 값을 새 순서대로
 }
 
