@@ -16,7 +16,7 @@ export const useAuth = defineStore('auth', {
   getters: {
     isLoggedIn: (s) => !!s.user,
     isAdmin: (s) => s.user?.role === 'ADMIN',
-    /** 로그인한 뒤 처음 보는 화면(라우트 이름). 관리자도 면접위원도 자기 메뉴의 첫 번째인 신입이다(주소는 서로 다르다) */
+    /** 로그인한 뒤 처음 보는 화면(라우트 이름). 관리자도 면접위원도 자기 메뉴의 첫 번째인 신입이다(주소는 서로 다르다). 관리자가 면접위원 화면으로 바꿔 보는 것은 AppShell.vue 가 주소로 정한다 */
     home: (s) => (s.user?.role === 'ADMIN' ? 'newgrad' : 'iv-newgrad'),
   },
   actions: {

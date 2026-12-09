@@ -2,7 +2,7 @@ import { NavigationFailureType, createRouter, createWebHashHistory, createWebHis
 import { useAuth } from '@/stores/auth.js'
 
 // 화면을 더할 때: features/<기능>/<Page>.vue를 만들고 여기에 한 줄, components/AppShell.vue의 allNav에 한 줄.
-// meta.admin: 관리자만, meta.interviewer: 면접위원만. 실제 권한 검사는 백엔드가 한다.
+// meta.admin: 관리자만. meta.interviewer: 면접위원 화면(면접위원, 그리고 머리줄의 화면 전환으로 들어온 관리자. 2026-12-09 사용자 결정). 실제 권한 검사는 백엔드가 한다.
 // 주소에 이어져 있지 않던 화면 파일 셋(오늘 · 채용 시즌 목록 · 자리 화면)은 2026-11-27 사용자 지시로 지웠다. 필요하면 git 기록에서 되살린다.
 // 신입의 채용 시즌 목록은 2026-12-03 사용자 결정으로 features/newgrad/SeasonListPage.vue 에 새로 썼다(지운 features/seasons 와는 다른 파일).
 
@@ -21,6 +21,7 @@ const routes = [
   { path: '/admin', name: 'admin', component: () => import('@/features/admin/AdminPage.vue'), meta: { admin: true } },
 
   // 면접위원 메뉴(2026-11-27 사용자 결정: 신입 · 경력 둘로 나눈다). 관리자의 신입 · 경력과 주소가 다르다
+  // 관리자도 화면 전환으로 들어와 자기가 면접위원으로 들어가는 면접을 본다(2026-12-09)
   { path: '/interviewer/new-grad', name: 'iv-newgrad', component: () => import('@/features/interviewer/NewGradPage.vue'), meta: { interviewer: true } },
   { path: '/interviewer/experienced', name: 'iv-experienced', component: () => import('@/features/interviewer/ExperiencedPage.vue'), meta: { interviewer: true } },
   // 신입 조 면접: 조의 지원자를 순번대로 넘기며 사전 리포트와 질문을 본다. 보고 있는 지원자는 ?applicant= 에 남긴다
@@ -49,8 +50,8 @@ router.beforeEach((to) => {
   const auth = useAuth()
   if (!to.meta.public && !auth.isLoggedIn) return { name: 'login', query: to.fullPath !== '/' ? { next: to.fullPath } : {} }
   if (to.name === 'login' && auth.isLoggedIn) return { name: auth.home }
-  // 자기 역할의 화면이 아니면 처음 화면으로 보낸다
-  if ((to.meta.admin && !auth.isAdmin) || (to.meta.interviewer && auth.isAdmin)) return { name: auth.home }
+  // 면접위원이 관리자 화면의 주소로 오면 처음 화면으로 보낸다. 관리자는 면접위원 화면도 연다(2026-12-09. 전에는 관리자도 면접위원 화면에서 돌려보냈다)
+  if (to.meta.admin && !auth.isAdmin) return { name: auth.home }
   return true
 })
 
