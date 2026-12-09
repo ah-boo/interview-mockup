@@ -9,12 +9,12 @@
 |---|---|
 | `upload-items.md` | 사용자가 준 "채용 파일 업로드 항목 정리"(신입 8 · 면접 일정 2 · 경력 8 파일). 원문 그대로 |
 | `upload-items-vs-db.md` | 위 목록과 `../20261201/` 설계의 차이, 지금까지 이야기한 것(3a절), 정할 것(4절) |
-| `new-grad-db.md` | 신입 지원자 DB 새 구상(표 9개, 공통 규칙, 표별 칸, 정할 것) |
-| `new-grad-db.sql` | 위 표 9개의 Oracle 생성 스크립트. `tools/db/build-newgrad-20261204.js` 가 문서의 표별 칸과 함께 만든다 |
+| `new-grad-db.md` | 신입 지원자 DB 새 구상(표 10개: 채용 시즌 · 신입 지원자 · 파일마다 표 여덟, 공통 규칙, 표별 칸, 정할 것) |
+| `new-grad-db.sql` | 위 표 10개의 Oracle 생성 스크립트. `tools/db/build-newgrad-20261204.js` 가 문서의 표별 칸과 함께 만든다 |
 | `codes.md` | 코드로 관리하는 항목(코드 그룹 · 코드 · 상태가 바뀌는 때) |
 | `new-grad-schedule-db.md` | 신입 면접 일정 DB 새 구상(표 3개, 올리기 · 조 · 다른 표 맞추기 규칙, 정할 것) |
 | `new-grad-schedule-db.sql` | 위 표 3개의 Oracle 생성 스크립트. `tools/db/build-newgrad-schedule-20261204.js` 가 만든다 |
-| `new-grad-generation-db.md` | 신입 사전 리포트 · 질문 묶음 · 질문 · 판단 결과 · 물었음 표시 DB 새 구상(표 4개, 상태와 다시 시도, 저장하지 않고 계산하는 상태, 정할 것) |
+| `new-grad-generation-db.md` | 신입 사전 리포트 · 질문 묶음 · 질문 · 판단 결과 · 물었음 표시 DB 새 구상(표 5개, 질문마다 페르소나(2026-12-09), 상태와 다시 시도, 저장하지 않고 계산하는 상태, 정할 것) |
 | `new-grad-generation-db.sql` | 위 표 5개의 Oracle 생성 스크립트. `tools/db/build-newgrad-generation-20261204.js` 가 만든다 |
 | `sequences.md` | 공유 시퀀스 넷(신입용 · 경력용 · 질문용 · 공용)과 ID 모양, 키가 겹치지 않는 까닭 |
 | `sequences.sql` | 위 시퀀스 넷의 Oracle 생성 스크립트. 다른 생성 스크립트보다 먼저 돌린다 |
@@ -28,4 +28,10 @@
 | `experienced-db.sql` | 위 표 26개의 Oracle 생성 스크립트. `tools/db/build-experienced-20261204.js` 가 만든다 |
 | `agent-db.sql` | 위 표 6개의 Oracle 생성 스크립트와 처음 에이전트 14개(유형 7 × 인성 · 직무). `tools/db/build-agent-20261204.js` 가 만든다 |
 
-생성 스크립트를 돌리는 순서: `sequences.sql` → `new-grad-db.sql` → `persona-db.sql` → `agent-db.sql` → `system-db.sql` → `experienced-db.sql` → `new-grad-schedule-db.sql` → `new-grad-generation-db.sql`(앞의 표를 외래 키로 가리키므로. 질문 묶음이 에이전트 · 페르소나 · 질문 유형을, 경력 면접 일정 · 질문 묶음이 에이전트 · 페르소나 · 질문 유형 · 리포트 항목을 가리킨다).
+표는 모두 56개다: 신입 지원자 10 · 신입 면접 일정 3 · 신입 사전 리포트와 질문 5 · 페르소나 1 · 에이전트 6 · 시스템 관리 5 · 경력 26 (시퀀스 넷은 따로). 사용자 · 부서는 사내 표(`USERS` · `DEPARTMENT`)를 읽기만 한다.
+
+생성 스크립트를 돌리는 순서: `sequences.sql` → `new-grad-db.sql` → `persona-db.sql` → `agent-db.sql` → `system-db.sql` → `experienced-db.sql` → `new-grad-schedule-db.sql` → `new-grad-generation-db.sql`(앞의 표를 외래 키로 가리키므로. 질문 묶음이 에이전트를, 질문 줄이 페르소나 · 질문 유형을, 경력 면접 일정 · 질문 묶음 · 질문 줄이 에이전트 · 페르소나 · 질문 유형 · 리포트 항목을 가리킨다).
+
+`comments.sql` · `comments-dev.sql`: 이미 만든 DB에 표 · 칸 설명(COMMENT)만 다시 넣는 스크립트(표 56개 · 설명 896줄, 2026-12-07 · 12-09 다시 만듦). `-dev` 는 사내 개발 DB처럼 표 이름 앞에 `DEV_` 가 붙은 표용이다. 각 생성 스크립트의 COMMENT 문을 `tools/db/build-comments-20261204.js` 가 모은다. 생성 스크립트를 다시 만들면 이것도 다시 돌린다.
+
+`alter-20261209-question-persona.sql` · `-dev.sql`: 이미 만든 DB를 2026-12-09 "질문마다 페르소나" 설계로 바꾸는 변경 스크립트(질문 줄에 `persona_id` · `generated_question_set_id` 를 더해 채우고, 묶음의 `persona_id` 를 지운다). `tools/db/build-alter-20261209-question-persona.js` 가 만든다. 한 번만 돌린다.

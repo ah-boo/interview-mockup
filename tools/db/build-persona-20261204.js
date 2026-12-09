@@ -56,14 +56,14 @@ const SEED = [
 ]
 
 // ---- 문서 절 ----
-const md = ['### 3.1 `persona` — 페르소나', '', '이미 만든 질문을 어떻게 물을지 바꾸는 방식. 신입 · 경력과 모든 면접 종류가 같이 쓴다. 질문 묶음이 만들 때 쓴 페르소나를 가리킨다.', '']
+const md = ['### 3.1 `persona` — 페르소나', '', '이미 만든 질문을 어떻게 물을지 바꾸는 방식. 신입 · 경력과 모든 면접 종류가 같이 쓴다. 질문 줄이 만들 때 쓴 페르소나를 가리킨다(2026-12-09에 질문 묶음에서 질문 줄로 옮김).', '']
 md.push('| 칸 | 형식 | NULL | 기본값 | 뜻 |', '|---|---|---|---|---|')
 for (const [c, ty, nl, m] of cols) md.push(`| \`${c}\` | ${ty} | ${nl} | ${DEFAULTS[c] ? `\`${DEFAULTS[c]}\`` : ''} | ${m} |`)
 md.push('', '- 제약:', `  - 기본 키 \`${T.pk}\``)
 for (const c of checks) md.push(`  - \`CHECK (${c})\``)
 md.push(`- ID 매기기: \`${keyExpr}\`.`)
 md.push("- 함수 유니크 인덱스 `persona_persona_name_unique` `(CASE WHEN is_deleted = 'N' THEN persona_name END)`: 지우지 않은 페르소나끼리 이름이 겹치지 않는다. 지운 페르소나와 같은 이름은 다시 쓸 수 있다.")
-md.push('- 외래 키: 없음. 질문 묶음(`new_grad_question_set.persona_id`)이 이 표를 가리킨다.')
+md.push('- 외래 키: 없음. 질문 줄(`new_grad_question.persona_id` · `experienced_question.persona_id`)이 이 표를 가리킨다.')
 md.push('', '처음 값(설치할 때 `SYSTEM` 으로 넣는다. 모두 사용 `Y`):', '', '| # | 이름 | 색 | 질문 길이 | 설명 |', '|---|---|---|---|---|')
 SEED.forEach(([n, tone, d, , len], i) => md.push(`| ${i + 1} | ${n} | \`${tone}\` | \`${len}\` | ${d} |`))
 md.push('', '면접 스타일 · 꼬리 질문 가이드 · 지침 글은 `persona-db.sql` 의 처음 값에 있다(목업 `mocks/data.js` 그대로).', '')
