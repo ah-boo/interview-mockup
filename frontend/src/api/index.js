@@ -211,7 +211,7 @@ export const myApi = {
   newGradGroupApplicant: (season, type, code, applicantNo) => http.get(`/me/new-grad/seasons/${season}/groups/${type}/${encodeURIComponent(code)}/applicants/${applicantNo}`), // { applicant, brief, interviews[그 조의 면접 종류 하나: { interviewType, agent, questions }] }
   // 조 준비에서 그 지원자의 질문을 나만 다시 만든다. body: { interviewType, questionIds[], personaId }. 답은 위와 같은 모양
   // 고른 질문 · 예상 꼬리 질문("질문 id#f순번")만 고른 페르소나로 다시 만든다(personaId 가 null 이면 페르소나 없이. 2026-12-09 사용자 지시 "질문별로 페르소나를 적용").
-  // 질문마다 persona({ id, name, tone } | null) · regenerated, 꼬리 질문마다 followPersonas[] · followRegenerated[] 가 온다. regen: { at, round, mains, follows }.
+  // 질문마다 persona({ id, name, tone } | null) · regenerated, 꼬리 질문마다 followPersonas[] · followRegenerated[] 가 온다(2026-12-09 "시안 ①"부터 질문과 함께 새로 나온 꼬리 질문에도 그 질문의 페르소나가 들어 있다). regen: { at, round, mains, follows }.
   // 고른 것이 없으면 400 QUESTION_REQUIRED, 쓸 수 없는 페르소나 400 PERSONA_NOT_AVAILABLE, 화면의 질문과 맞지 않으면 409 QUESTION_CHANGED
   regenerateNewGradQuestions: (season, type, code, applicantNo, body) => http.post(`/me/new-grad/seasons/${season}/groups/${type}/${encodeURIComponent(code)}/applicants/${applicantNo}/questions/regenerate`, body),
   resetNewGradQuestions: (season, type, code, applicantNo, interviewType) => http.post(`/me/new-grad/seasons/${season}/groups/${type}/${encodeURIComponent(code)}/applicants/${applicantNo}/questions/reset`, { interviewType }), // 처음 질문으로. 내 묶음의 질문에 한 물었음 표시도 지운다

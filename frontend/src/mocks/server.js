@@ -905,6 +905,14 @@ const PERSONA_REWRITE = {
   [D.personas[3].id]: (t) => `${t} 그렇게 선택한 이유와 고려한 다른 방법도 함께 말해 주세요.`,
   [D.personas[4].id]: (t) => `${t} 왜 그렇게 하고 싶었는지도 함께 말해 주세요.`,
 }
+// 페르소나에 맞춘 예상 꼬리 질문(견본. 2026-12-09 사용자 결정 "시안 ①": 질문을 페르소나로 다시 만들면 함께 나오는 꼬리 질문에도 그 페르소나가 적용된다).
+// 각 페르소나의 "꼬리 질문 가이드"(mocks/data.js)에 맞춰 적은 문장이다. 전통형과 직접 만든 페르소나는 일반 꼬리 질문을 쓴다.
+const PERSONA_FOLLOWUPS = {
+  [D.personas[1].id]: ['그때 본인이 직접 한 행동을 순서대로 말해 주세요.', '성과 가운데 본인이 기여한 몫은 어느 정도였나요?', '그 결과에서 배운 점은 무엇인가요?', '다음에 같은 일을 한다면 무엇을 바꾸겠습니까?', '당시 맡은 과제는 정확히 무엇이었나요?'],
+  [D.personas[2].id]: ['그 상황에서 가장 먼저 할 일은 무엇인가요?', '시간이 절반으로 줄어든다면 어떻게 하시겠습니까?', '함께 일하는 사람이 반대한다면 어떻게 하시겠습니까?', '쓸 수 있는 자원이 줄어도 같은 판단을 하시겠습니까?', '그 판단의 기준은 무엇인가요?'],
+  [D.personas[3].id]: ['그렇게 판단한 근거를 구체적인 사례로 말해 주세요.', '그 수치는 어떻게 측정했나요?', '다른 선택지와 비교해 그것을 고른 이유는 무엇인가요?', '그 선택에서 포기한 것은 무엇이었나요?', '판단이 틀렸다는 것을 어떻게 알아챌 수 있나요?'],
+  [D.personas[4].id]: ['그 선택을 한 이유는 무엇이었나요?', '성과보다 과정에서 중요하게 본 것은 무엇인가요?', '우리 조직에서 같은 상황이라면 어떻게 하시겠습니까?', '함께 일할 때 가장 중요하게 여기는 것은 무엇인가요?', '그 가치가 일하는 방식에 어떻게 이어졌나요?'],
+}
 /** 면접위원 한 사람의 그 면접 기록(메모 · 다시 만든 질문)의 키. 면접위원마다 따로다(4차 미팅: 한 면접에 여러 페르소나) */
 const myPersonaKey = (r) => `${r.interview_id}:${me().employeeNo}`
 /**
@@ -1537,7 +1545,7 @@ function personaBrief(id) {
   const p = id ? db.personas.find((x) => x.id === id) : null
   return p ? { id: p.id, name: p.name, tone: p.tone } : null
 }
-/** "내가 다시 만든 질문" 띠에 쓰는 기록: 마지막으로 만든 때, 만든 횟수, 지금 다시 만든 질문 수(mains)와 따로 다시 만든 꼬리 질문 수(follows) */
+/** "내가 다시 만든 질문" 띠에 쓰는 기록: 마지막으로 만든 때, 만든 횟수, 지금 다시 만든 질문 수(mains)와 따로 다시 만든 꼬리 질문 수(follows. 질문과 함께 새로 나온 꼬리 질문은 세지 않는다) */
 function myRegenBrief(mine) {
   const keys = Object.keys(mine.done)
   return { at: mine.at, round: mine.round, mains: keys.filter((k) => !k.includes('#f')).length, follows: keys.filter((k) => k.includes('#f')).length }
@@ -1556,8 +1564,10 @@ function addMyPicks(prev, ids, personaId) {
 }
 /**
  * 면접위원이 조 준비 · 경력 사전 리포트에서 고른 질문 · 예상 꼬리 질문만 다시 만든 것을 입힌다(관리자의 applyPartial 과 같은 흉내. 기다리는 동안은 요청이 끝나지 않는다).
- * done: { 질문 id 또는 "질문 id#f순번": { count, personaId } }. 다시 만든 질문에는 regenerated · persona 를, 따로 다시 만든 꼬리 질문에는 followRegenerated · followPersonas 를 붙인다(2026-12-09).
- * 페르소나의 표현(PERSONA_REWRITE)은 질문 문장에만 입힌다. 꼬리 질문은 배지만 붙는다(흉내)
+ * done: { 질문 id 또는 "질문 id#f순번": { count, personaId } }. 다시 만든 질문에는 regenerated · persona 를 붙인다(2026-12-09).
+ * 꼬리 질문의 followRegenerated · followPersonas 는 **다시 만든 꼬리 질문 모두**에 붙인다(2026-12-09 사용자 결정 "시안 ①"): 질문과 함께 새로 나온 꼬리 질문에는 그 질문의 페르소나를,
+ * 따로 다시 만든 꼬리 질문에는 그때 고른 페르소나를 붙인다. 페르소나의 표현은 질문 문장(PERSONA_REWRITE)과 꼬리 질문 문장(PERSONA_FOLLOWUPS) 모두에 입힌다(흉내).
+ * 띠의 "꼬리 질문 n개"(regen.follows)는 전처럼 따로 다시 만든 꼬리 질문만 센다(myRegenBrief)
  */
 function applyMyPicks(questions, done, seed, maxFollowUps) {
   const L = GENERIC_FOLLOWUPS.length
@@ -1570,19 +1580,30 @@ function applyMyPicks(questions, done, seed, maxFollowUps) {
       const rewrite = PERSONA_REWRITE[r.personaId]
       out.text = rewrite ? rewrite(t) : t
       out.fallback = false
-      out.followUps = Array.from({ length: Math.max(q.followUps.length, maxFollowUps) }, (_, i) => GENERIC_FOLLOWUPS[(qi * 2 + i + r.count * 5 + 3) % L])
+      // 함께 새로 나오는 꼬리 질문: 페르소나의 꼬리 질문 견본이 있으면 그 문장을(한 질문 안에서 겹치지 않게), 없으면 일반 꼬리 질문을 쓴다
+      const mine = PERSONA_FOLLOWUPS[r.personaId]
+      out.followUps = Array.from({ length: Math.max(q.followUps.length, maxFollowUps) }, (_, i) =>
+        mine && i < mine.length ? mine[(qi + r.count + i) % mine.length] : GENERIC_FOLLOWUPS[(qi * 2 + i + r.count * 5 + 3) % L])
       out.regenerated = true
       out.persona = personaBrief(r.personaId)
     }
-    out.followRegenerated = out.followUps.map(() => false)
-    out.followPersonas = out.followUps.map(() => null)
+    // 질문과 함께 새로 나온 꼬리 질문에도 그 질문의 페르소나가 붙는다(없이 만들었으면 "다시 만듦")
+    out.followRegenerated = out.followUps.map(() => !!r)
+    out.followPersonas = out.followUps.map(() => (r ? personaBrief(r.personaId) : null))
     out.followUps.forEach((_, i) => {
       const fr = done[`${q.id}#f${i}`]
       if (!fr) return
-      let at = (qi * 3 + i + fr.count * 4 + 1) % L
-      while (used.has(GENERIC_FOLLOWUPS[at]) || out.followUps.includes(GENERIC_FOLLOWUPS[at])) at = (at + 1) % L
-      out.followUps[i] = GENERIC_FOLLOWUPS[at]
-      used.add(GENERIC_FOLLOWUPS[at])
+      const mine = PERSONA_FOLLOWUPS[fr.personaId]
+      if (mine) {
+        let at = (qi + i + fr.count * 2 + 1) % mine.length
+        for (let n = 0; n < mine.length && out.followUps.includes(mine[at]); n += 1) at = (at + 1) % mine.length
+        out.followUps[i] = mine[at]
+      } else {
+        let at = (qi * 3 + i + fr.count * 4 + 1) % L
+        while (used.has(GENERIC_FOLLOWUPS[at]) || out.followUps.includes(GENERIC_FOLLOWUPS[at])) at = (at + 1) % L
+        out.followUps[i] = GENERIC_FOLLOWUPS[at]
+        used.add(GENERIC_FOLLOWUPS[at])
+      }
       out.followRegenerated[i] = true
       out.followPersonas[i] = personaBrief(fr.personaId)
     })

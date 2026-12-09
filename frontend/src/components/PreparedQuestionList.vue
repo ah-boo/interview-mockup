@@ -6,6 +6,7 @@
 //   고르는 값: 질문은 질문 id, 예상 꼬리 질문은 "질문 id#f순번". 질문을 고르면 그 꼬리 질문은 함께 다시 만들어지므로 저절로 체크되고 끌 수 없다.
 // (2026-12-09 사용자 지시 "질문별로 적용된 페르소나를 표시") 면접위원이 페르소나를 골라 다시 만든 질문에는 그 페르소나의 배지를 질문 유형 배지 앞에,
 //   따로 다시 만든 예상 꼬리 질문에는 "예상 꼬리 n" 글자 뒤에 붙인다(자리는 같은 날 사용자가 시안 셋 가운데 고른 것). 페르소나 없이 다시 만든 것에는 전처럼 "다시 만듦"이 붙는다.
+// (2026-12-09 사용자 결정 "시안 ①") 질문을 페르소나로 다시 만들면 함께 새로 나온 예상 꼬리 질문에도 같은 배지가 붙는다(서버가 followPersonas 를 모두 채워 준다. 화면 코드는 그대로다).
 // questions: [{ id, order, text, typeName, priority, basis[], fallback, followUps[], regenerated?, persona?({ name, tone } | null), followRegenerated?[], followPersonas?[], running?, followRunning?[] }]
 import { CornerDownRight, RefreshCw } from 'lucide-vue-next'
 import PersonaBadge from '@/components/PersonaBadge.vue'
