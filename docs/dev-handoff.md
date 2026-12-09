@@ -575,6 +575,7 @@ AI 코딩 도구가 작업마다 읽는 규칙 파일(`AGENTS.md` 나 `CLAUDE.md
 | 400 | `NOT_EXCEL` | 엑셀 파일(.xlsx)만 올릴 수 있습니다. |
 | 400 | `PERSONA_NAME_REQUIRED` | 페르소나 이름을 적어 주세요. |
 | 400 | `PERSONA_NOT_AVAILABLE` | 쓸 수 없는 페르소나입니다. |
+| 400 | `QUESTION_REQUIRED` | 다시 만들 질문을 골라 주세요. |
 | 400 | `ROLE_INVALID` | 면접위원은 면접 일정이 들어오면 저절로 추가됩니다. 여기서는 관리자만 추가합니다. |
 | 400 | `VALIDATION` | 같은 면접위원이 두 번 들어 있습니다. |
 | 401 | `UNAUTHORIZED` | 로그인 정보가 없습니다. 다시 로그인해 주세요. |

@@ -78,7 +78,7 @@ const roles = [
   { key: 'INTERVIEWER', label: labelOf(SPEAKER, 'INTERVIEWER'), hint: '지금부터 면접위원의 말로 기록' },
   { key: 'CANDIDATE', label: labelOf(SPEAKER, 'CANDIDATE'), hint: '지금부터 지원자의 말로 기록' },
 ]
-const sub = computed(() => (it.value ? [kindName(it.value.interviewType, it.value.interviewTypeName), it.value.room, it.value.myPersona ? `내 페르소나 ${it.value.myPersona.name}` : ''].filter(Boolean).join(' · ') : ''))
+const sub = computed(() => (it.value ? [kindName(it.value.interviewType, it.value.interviewTypeName), it.value.room].filter(Boolean).join(' · ') : ''))
 
 let ticker = null
 onMounted(async () => {

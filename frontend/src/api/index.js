@@ -209,8 +209,10 @@ export const myApi = {
   newGradGroups: () => http.get('/me/new-grad/groups'), // { items[{ seasonId, seasonName, interviewType, interviewTypeName, groupCode, date, interviewers, applicants }] }
   newGradGroup: (season, type, code) => http.get(`/me/new-grad/seasons/${season}/groups/${type}/${encodeURIComponent(code)}`), // 조 하나(조 면접 화면)
   newGradGroupApplicant: (season, type, code, applicantNo) => http.get(`/me/new-grad/seasons/${season}/groups/${type}/${encodeURIComponent(code)}/applicants/${applicantNo}`), // { applicant, brief, interviews[그 조의 면접 종류 하나: { interviewType, agent, questions }] }
-  // 조 준비에서 그 지원자의 질문을 나만 다시 만든다. body: { interviewType, personaId }("페르소나 적용하기". 질문을 모두) 또는 { interviewType, questionIds[] }(이유 · 메모는 2026-12-04 뺐다). 답은 위와 같은 모양
-  // questionIds 를 주면 고른 질문 · 예상 꼬리 질문("질문 id#f순번")만 다시 만든다(2026-12-03 사용자 지시). 화면의 질문과 맞지 않으면 409 QUESTION_CHANGED
+  // 조 준비에서 그 지원자의 질문을 나만 다시 만든다. body: { interviewType, questionIds[], personaId }. 답은 위와 같은 모양
+  // 고른 질문 · 예상 꼬리 질문("질문 id#f순번")만 고른 페르소나로 다시 만든다(personaId 가 null 이면 페르소나 없이. 2026-12-09 사용자 지시 "질문별로 페르소나를 적용").
+  // 질문마다 persona({ id, name, tone } | null) · regenerated, 꼬리 질문마다 followPersonas[] · followRegenerated[] 가 온다. regen: { at, round, mains, follows }.
+  // 고른 것이 없으면 400 QUESTION_REQUIRED, 쓸 수 없는 페르소나 400 PERSONA_NOT_AVAILABLE, 화면의 질문과 맞지 않으면 409 QUESTION_CHANGED
   regenerateNewGradQuestions: (season, type, code, applicantNo, body) => http.post(`/me/new-grad/seasons/${season}/groups/${type}/${encodeURIComponent(code)}/applicants/${applicantNo}/questions/regenerate`, body),
   resetNewGradQuestions: (season, type, code, applicantNo, interviewType) => http.post(`/me/new-grad/seasons/${season}/groups/${type}/${encodeURIComponent(code)}/applicants/${applicantNo}/questions/reset`, { interviewType }), // 처음 질문으로. 내 묶음의 질문에 한 물었음 표시도 지운다
   // 조면접의 내 물었음 표시(2026-12-05부터 서버에 둔다). → { items: { 접수번호: ["질문 id", "질문 id#꼬리 순번"] } }
@@ -218,11 +220,11 @@ export const myApi = {
   // body: { interviewType, questionId, followUp(꼬리 질문 순번 | null), asked }. 꼬리 질문을 켜면 위 질문도, 위 질문을 끄면 꼬리 질문도. 답은 위와 같은 모양
   markNewGradAsked: (season, type, code, applicantNo, body) => http.put(`/me/new-grad/seasons/${season}/groups/${type}/${encodeURIComponent(code)}/applicants/${applicantNo}/asked`, body),
   experiencedInterviews: () => http.get('/me/experienced/interviews'), // { items[면접 + report(끝난 면접의 AI 리포트 작업 상태)] }
-  experiencedInterview: (id) => http.get(`/me/experienced/interviews/${id}`), // 면접 하나: { …면접, agent, brief, myPersona, regen, regenLocked, questions, report, transcript(대화 기록), myEvaluation(내 평가 { items[{ name, description, result }], savedAt }) }. 끝난 면접에만 report · transcript · myEvaluation 이 온다(2026-12-03. myMail 은 뺐다)
+  experiencedInterview: (id) => http.get(`/me/experienced/interviews/${id}`), // 면접 하나: { …면접, agent, brief, regen, regenLocked, questions, report, transcript(대화 기록), myEvaluation(내 평가 { items[{ name, description, result }], savedAt }) }. 끝난 면접에만 report · transcript · myEvaluation 이 온다(2026-12-03. myMail 은 뺐다)
   // 면접 후의 내 평가 저장(2026-12-03): { items: [{ name(리포트 항목 이름), result }] } → 면접 하나. 끝나지 않은 면접 409 EVAL_NOT_DONE, 1,000자 넘음 400 EVAL_TOO_LONG
   saveExperiencedEvaluation: (id, items) => http.put(`/me/experienced/interviews/${id}/evaluation`, { items }), // items[{ itemId(리포트 항목 id), result }]. 2026-12-04 이름에서 id 로
   // 경력 면접 전: 그 면접의 질문을 나만 다시 만든다(신입 조 준비와 같다) → 위와 같은 모양
-  // body: { personaId }("페르소나 적용하기". 질문을 모두. 이유 · 메모는 2026-12-04 뺐다) 또는 { questionIds[] }(고른 질문 · 꼬리 질문만. 지금 적용한 페르소나로). 2026-12-03 신입 조 준비와 같게
+  // body: { questionIds[], personaId }(고른 질문 · 꼬리 질문만 고른 페르소나로. personaId 가 null 이면 페르소나 없이). 신입 조 준비와 같다(2026-12-09 질문별 페르소나)
   regenerateExperiencedQuestions: (id, body) => http.post(`/me/experienced/interviews/${id}/questions/regenerate`, body),
   resetExperiencedQuestions: (id) => http.post(`/me/experienced/interviews/${id}/questions/reset`), // 처음 질문으로. 위와 같은 모양
 }

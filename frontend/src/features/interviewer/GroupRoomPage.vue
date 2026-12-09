@@ -24,6 +24,7 @@ import BriefCard from '@/components/BriefCard.vue'
 import RegenBand from './RegenBand.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import FloatModePick from '@/components/FloatModePick.vue'
+import PersonaBadge from '@/components/PersonaBadge.vue'
 import { useNewGradGroup } from './useNewGradGroup.js'
 import { myApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
@@ -255,7 +256,7 @@ async function finish() {
               <div v-else-if="loadingDetail || !detail" class="space-y-2 p-4"><div v-for="n in 4" :key="n" class="h-16 animate-pulse rounded-md bg-sunken" /></div>
               <template v-else>
                 <!-- 조 준비에서 다시 만든 질문이면 띠로 알린다. 되돌리기(처음 질문으로)는 조 준비에서만 한다 -->
-                <p v-if="interview?.agent" class="border-b border-line px-4 py-2 text-[0.82rem] text-faint">{{ agentLabel(interview.agent) }} 에이전트의 질문 유형으로 {{ regen ? '다시 만든 질문입니다. 같은 조의 다른 면접위원에게는 처음 질문이 보입니다' : '미리 만든 질문입니다' }}</p>
+                <p v-if="interview?.agent" class="border-b border-line px-4 py-2 text-[0.82rem] text-faint">{{ agentLabel(interview.agent) }} 에이전트의 질문 유형으로 미리 만든 질문입니다{{ regen ? '. 내가 다시 만든 질문은 내 화면에만 보이고, 같은 조의 다른 면접위원에게는 처음 질문이 보입니다' : '' }}</p>
                 <RegenBand v-if="regen" :regen="regen" :can-reset="false" />
                 <EmptyState v-if="!interview?.agent" title="맞는 면접 종류가 없습니다" hint="이 지원자의 유형에 맞는 면접 종류를 찾지 못했습니다. 관리자에게 알려 주세요.">
                   <template #icon><ListChecks :size="22" /></template>
@@ -277,6 +278,8 @@ async function finish() {
                       <span class="min-w-0 flex-1">
                         <span class="block text-[1.05rem] font-semibold leading-snug">{{ q.text }}</span>
                         <span class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.82rem] text-faint">
+                          <!-- 내가 페르소나를 골라 다시 만든 질문에는 그 페르소나의 배지(조 준비와 같은 자리. 2026-12-09) -->
+                          <PersonaBadge v-if="q.persona" :persona="q.persona" />
                           <span class="badge tone-neutral">{{ q.typeName }}</span>
                           <span v-if="q.priority">우선순위 {{ q.priority }}</span>
                           <span v-if="q.basis.length">· 참고한 지원자 정보: {{ q.basis.join(', ') }}</span>
@@ -289,7 +292,7 @@ async function finish() {
                       <li v-for="(fu, i) in q.followUps" :key="i">
                         <label class="flex cursor-pointer items-start gap-1.5 border-l-2 border-line px-2 py-1 text-[0.93rem] leading-snug" :title="asked[key(q)] ? undefined : '체크하면 위 질문도 함께 물었음이 됩니다'">
                           <input type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[rgb(var(--ok))]" :checked="!!asked[fkey(q, i)]" :aria-label="`${q.order}번 질문의 예상 꼬리 ${i + 1} 물었음`" @change="toggleFollow(q, i)" />
-                          <span class="min-w-0 flex-1"><span class="mr-1.5 text-[0.8rem] font-semibold text-faint">예상 꼬리 {{ i + 1 }}</span>{{ fu }}</span>
+                          <span class="min-w-0 flex-1"><span class="mr-1.5 text-[0.8rem] font-semibold text-faint">예상 꼬리 {{ i + 1 }}</span><PersonaBadge v-if="q.followPersonas?.[i]" :persona="q.followPersonas[i]" class="mr-1.5 align-middle" />{{ fu }}</span>
                         </label>
                       </li>
                     </ul>

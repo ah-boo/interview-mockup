@@ -17,6 +17,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { ListTree, Sparkles } from 'lucide-vue-next'
 import { flattenBranches, questionTree } from './room-state.js'
+import PersonaBadge from '@/components/PersonaBadge.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { FOLLOW_UP_ORIGIN } from '@/lib/labels.js'
 
@@ -93,6 +94,8 @@ watch(
           <span class="min-w-0 flex-1">
             <span class="block leading-snug" :class="n.q.id === tree.currentId ? 'text-[1.2rem] font-bold tracking-[-0.01em]' : 'text-[1.08rem] font-semibold'">{{ n.q.text }}</span>
             <span class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.82rem] text-faint">
+              <!-- 내가 페르소나를 골라 다시 만든 질문에는 그 페르소나의 배지(사전 리포트와 같은 자리. 2026-12-09) -->
+              <PersonaBadge v-if="n.q.persona" :persona="n.q.persona" />
               <span v-if="n.q.category" class="badge tone-neutral">{{ n.q.category }}</span>
               <span v-if="n.q.priority">우선순위 {{ n.q.priority }}</span>
               <span v-if="n.q.intent">· {{ n.q.intent }}</span>
@@ -116,7 +119,7 @@ watch(
             <label v-if="c.kind === 'question'" class="flex w-full items-start gap-2 rounded-md px-2 py-1.5" :class="readonly ? '' : 'cursor-pointer hover:bg-sunken'">
               <input type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[rgb(var(--ok))] disabled:cursor-default" :checked="c.q.asked" :disabled="readonly" :aria-label="`${n.no}번 질문의 꼬리 질문 물었음`" @change="emit('toggle', c.q)" />
               <span class="min-w-0">
-                <span class="block text-[0.97rem] font-medium leading-snug">{{ c.q.text }}</span>
+                <span class="block text-[0.97rem] font-medium leading-snug"><PersonaBadge v-if="c.q.persona" :persona="c.q.persona" class="mr-1.5 align-middle" />{{ c.q.text }}</span>
                 <span v-if="c.spoken" class="mt-0.5 block text-[0.76rem] font-semibold text-ok">말로 물어 자동으로 채택됨</span>
               </span>
             </label>
