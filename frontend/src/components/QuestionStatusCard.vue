@@ -41,7 +41,7 @@ const rows = computed(() => codeOrder(QUESTION_RESULT, ['OK', 'SHORT', 'FALLBACK
         <template v-else-if="summary.check"><TriangleAlert :size="17" class="text-bad" />확인이 필요한 지원자가 {{ summary.check }}명 있습니다</template>
         <template v-else><CircleCheckBig :size="17" class="text-ok" />모든 지원자의 질문이 정상입니다</template>
       </p>
-      <p class="text-[0.86rem] leading-relaxed text-sub">면접 질문은 정해진 때에 시스템이 한꺼번에 만듭니다. 이 화면에서는 지원자마다 질문이 제대로 만들어졌는지 보고, 필요한 지원자만 다시 만듭니다. 질문을 다시 만들면 사전 리포트도 함께 다시 만듭니다. 지원자를 누르면 사전 리포트와 만들어진 질문을 볼 수 있습니다.</p>
+      <p class="text-[0.86rem] leading-relaxed text-sub">면접 질문은 정해진 때에 시스템이 한꺼번에 만듭니다. 이 화면에서는 지원자마다 질문이 제대로 만들어졌는지 보고, 필요한 지원자만 다시 만듭니다. 지원자를 누르면 사전 리포트와 만들어진 질문을 보고, 사전 리포트와 질문을 따로 다시 만들 수 있습니다.</p>
       <ul v-if="summary?.total" class="divide-y divide-line rounded-md bg-sunken text-[0.88rem]">
         <li v-for="x in rows" :key="x.key" class="flex items-center justify-between gap-3 px-3 py-2">
           <span class="font-semibold">{{ x.label }}</span><span class="tabular-nums text-sub">{{ x.count.toLocaleString() }}건</span>

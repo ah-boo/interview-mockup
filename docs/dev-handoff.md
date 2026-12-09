@@ -3,6 +3,7 @@
 - 기준: 브랜치 `feature-change-3`, 커밋 `e423fe7` (2026-11-27)의 목업과 문서
 - **2026-11-30 알림**: 이 문서는 2026-11-27의 목업을 기준으로 쓴 것이다. 그 뒤 개발팀이 이 목업을 받아 고친 화면(`interview-frontend-v2`)을 목업에 다시 가져와, 화면과 API가 일부 달라졌다(API 87개, 화면 코드 파일 106개). 달라진 것은 `docs/dev-reference-v2.md` 23절에 있고, API의 기준은 개발팀 공통 문서 저장소 `interview-docs-v2` 의 `03-api-contract.md` 다.
 - **2026-12-09 알림**: 면접위원의 질문 다시 만들기가 **질문마다 페르소나를 적용**하는 방식으로 바뀌었다(커밋 `84aaf03`). 질문 전부를 한 페르소나로 새로 만드는 "페르소나 적용하기"와 다시 만드는 이유(2026-12-04)는 없다. 고른 질문 · 예상 꼬리 질문만 그때 고른 페르소나(또는 페르소나 없이)로 다시 만들고, 페르소나는 질문 줄마다 남는다. 화면과 API는 `docs/dev-reference-v2.md` 22절 3 · 5 · 7, DB는 `db-review-20261204` 브랜치의 `docs/20261204/new-grad-generation-db.md` 3.3 · `experienced-db.md` 3.16 · `persona-db.md` 에 있다. 이 문서에서는 아래의 흐름 · 만들 것 · 데이터 · 면접위원 API 경로 · 페르소나 오류 코드만 그에 맞춰 고쳤다(다른 곳은 2026-11-27 기준 그대로다).
+- **2026-12-09 알림(2)**: 관리자의 지원자 팝업에서 **사전 리포트 다시 만들기와 질문 다시 만들기를 나눴다.** 사전 리포트만 다시 만드는 API가 생겼고(`…/pre-interview-report/regenerate`. 신입 · 경력), 팝업의 "전체 다시 만들기"는 **없앴다**(정상인 질문은 체크 칸으로 골라 다시 만들고, 모두 바꾸려면 "전체 선택" 뒤 "고른 질문 다시 만들기"). 질문이 없거나 확인이 필요한(개수 부족 · 대체 질문) 면접 종류에만 "질문 만들기" · "질문 다시 만들기"(`{ interviewType }`)가 남고, 이 길은 질문만 만든다. 줄의 "다시 만들기" · 한꺼번에 다시 만들기 · 다시 추출 뒤의 자동 생성 · 밤 작업은 전처럼 사전 리포트와 질문을 함께 만든다. 상세 명세 18절 9, 10절의 2026-12-09 줄.
 - 읽는 사람: 실제 시스템을 만드는 개발자, 그리고 그 개발자가 쓰는 AI 코딩 도구
 - 이 문서의 역할: **시작 문서**다. 무엇을 받았고, 무엇부터 읽고, 어떤 순서로 만들고, 어디서 자주 틀리는지를 적는다. 화면 · API · 데이터의 상세는 `docs/dev-reference-v2.md`(상세 명세)에 있고, 이 문서는 그 절 번호를 가리킨다.
 - 낱말: 이 서비스는 **지원자** · **면접위원**이라고 쓴다("면접자" · "면접관" · "후보자"는 쓰지 않는다). 화면 글자, 코드 주석, 문서, 커밋 메시지 모두 같다. 전체 표는 7절.
@@ -31,7 +32,7 @@ DSInterview는 면접을 돕는 서비스다. 면접 전에 지원자마다 사�
 | 관리자 메뉴 | 신입, 경력, 에이전트 관리, 페르소나, 시스템 관리 |
 | 면접위원 메뉴 | 신입, 경력 |
 | 화면 주소 | 13개(3절의 표) |
-| API | 85개(부록 A). 이 가운데 대부분이 개발팀 API 명세에 아직 없는 **제안**이다 |
+| API | 87개(부록 A). 이 가운데 대부분이 개발팀 API 명세에 아직 없는 **제안**이다 |
 | 화면 코드 | Vue 3 프로젝트 `frontend/`(파일 95개). 실제 화면 코드로 그대로 옮기도록 만들었다 |
 
 만들 때 가장 중요한 세 가지:
@@ -174,7 +175,7 @@ npm run check      # 규칙 검사(eslint) + 목업 파일 다시 만들기
 | 신입 면접 일정 | 조의 면접위원 · 지원자 고치기를 저장하고 고친 기록을 남긴다 | 18절 4 |
 | 경력 가져오기 | 채용 시스템에서 지원자 정보(테이블 7개)와 면접 일정을 받는다. **받는 방식이 정해지지 않았다**(10절) | 19절 2 · 3 |
 | 첨부파일 글자 추출 | 원본 파일을 받아 워드 · PPT · PDF는 텍스트 추출, 이미지와 스캔한 PDF는 OCR. 상태(정상 · 글자 적음 · 실패 · 추출 중), 다시 추출 | 19절 11 |
-| 사전 리포트 | AI가 지원자 정보로 만든다. 저장하고 만든 때를 남긴다 | 18절 9, 22절 |
+| 사전 리포트 | AI가 지원자 정보로 만든다. 저장하고 만든 때를 남긴다. 관리자가 지원자 팝업에서 **사전 리포트만** 다시 만들 수 있다(질문은 그대로. 면접일부터 잠김. 2026-12-09) | 18절 9, 22절 |
 | 면접 질문 만들기 | 지원자 × 사용 중인 면접 종류마다, 에이전트의 질문 유형 · 대상 조건 · 생성 설정으로 만든다. 결과 상태를 남긴다. 정해진 때에 도는 작업 + 관리자의 다시 만들기 | 15절 5 · 6, 18절 9 |
 | 면접위원의 질문 다시 만들기 | 면접위원마다 따로 저장한다. **고른 질문 · 예상 꼬리 질문만** 다시 만들고(질문 전부를 한꺼번에 바꾸는 요청은 없다), 그때 고른 페르소나(없으면 페르소나 없이)를 AI에 준다. 페르소나는 **질문 줄마다** 남기고 화면은 질문마다 배지로 보인다. 고르지 않은 질문은 그대로 옮긴다. "처음 질문으로" 되돌리기(모두) | 22절 3 · 5 |
 | 꼬리 질문 테스트 | 에이전트 설정 화면에서 샘플 답변으로 실제 꼬리 질문을 만들어 본다 | 15절 7 |
@@ -513,6 +514,7 @@ AI 코딩 도구가 작업마다 읽는 규칙 파일(`AGENTS.md` 나 `CLAUDE.md
 | 경력(관리자) | `experiencedApi.applicants` | GET | `/experienced/applicants` |
 | 경력(관리자) | `experiencedApi.applicant` | GET | `/experienced/applicants/:applicantId` |
 | 경력(관리자) | `experiencedApi.regenerateQuestions` | POST | `/experienced/applicants/:applicantId/questions/regenerate` |
+| 경력(관리자) | `experiencedApi.regenerateBrief` | POST | `/experienced/applicants/:applicantId/pre-interview-report/regenerate` |
 | 경력(관리자) | `experiencedApi.regenerateCheckQuestions` | POST | `/experienced/questions/regenerate-check` |
 | 경력(관리자) | `experiencedApi.reextractAttachments` | POST | `/experienced/applicants/:applicantId/attachments/re-extract` |
 | 경력(관리자) | `experiencedApi.reextractCheckAttachments` | POST | `/experienced/attachments/re-extract-check` |
@@ -524,6 +526,7 @@ AI 코딩 도구가 작업마다 읽는 규칙 파일(`AGENTS.md` 나 `CLAUDE.md
 | 신입(관리자) | `newGradApi.applicants` | GET | `/new-grad/applicants` |
 | 신입(관리자) | `newGradApi.applicant` | GET | `/new-grad/applicants/:applicantNo` |
 | 신입(관리자) | `newGradApi.regenerateQuestions` | POST | `/new-grad/applicants/:applicantNo/questions/regenerate` |
+| 신입(관리자) | `newGradApi.regenerateBrief` | POST | `/new-grad/applicants/:applicantNo/pre-interview-report/regenerate` |
 | 신입(관리자) | `newGradApi.regenerateCheckQuestions` | POST | `/new-grad/questions/regenerate-check` |
 | 신입(관리자) | `newGradApi.questionExport` | GET | `/new-grad/questions/export` |
 | 신입(관리자) | `newGradApi.scheduleFiles` | GET | `/new-grad/schedule-files` |
@@ -557,7 +560,7 @@ AI 코딩 도구가 작업마다 읽는 규칙 파일(`AGENTS.md` 나 `CLAUDE.md
 | 면접위원 화면 | `myApi.resetExperiencedQuestions` | POST | `/me/experienced/interviews/:id/questions/reset` |
 | 시스템 상태 | `systemApi.status` | GET | `/system/status` |
 
-모두 85개다.
+모두 87개다(2026-12-09에 사전 리포트만 다시 만들기 둘을 더함).
 
 ### 부록 B. 오류 코드
 
@@ -605,6 +608,8 @@ AI 코딩 도구가 작업마다 읽는 규칙 파일(`AGENTS.md` 나 `CLAUDE.md
 | 409 | `AGENT_LAST` | 유형마다 면접 종류가 하나는 있어야 합니다. |
 | 409 | `AGENT_NAME_DUPLICATE` | 같은 유형에 같은 이름의 면접 종류가 있습니다. |
 | 409 | `APPLICANT_CLOSED` | 면접일이 지난 지원자의 정보는 고칠 수 없습니다. |
+| 409 | `BRIEF_LOCKED` | 면접일부터는 사전 리포트를 다시 만들 수 없습니다. |
+| 409 | `BRIEF_RUNNING` | 이미 사전 리포트를 만드는 중입니다. |
 | 409 | `EXTRACT_NOTHING` | 다시 추출할 첨부파일이 없습니다. |
 | 409 | `EXTRACT_RUNNING` | 이미 추출하는 중입니다. |
 | 409 | `GROUP_CLOSED` | 면접일이 지난 조에서는 질문을 다시 만들 수 없습니다. |

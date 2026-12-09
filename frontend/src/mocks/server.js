@@ -76,6 +76,7 @@ const db = {
   expEval: new Map(),
   // 질문 다시 만들기 작업: "구분:지원자 번호:면접 종류" → { round(몇 번째 다시 만들기), startedAt, runMs, by }. 끝나는 때(startedAt + runMs)가 지나면 다시 만든 질문이 나온다
   questionJobs: new Map(),
+  briefJobs: new Map(), // 사전 리포트만 다시 만드는 작업: "구분:지원자" → { startedAt, runMs, by }(2026-12-09)
   frozenQuestions: new Map(), // 잠긴 질문(면접일부터)을 굳힌 것: questionKey → 질문 목록
   // 경력 첨부파일 다시 추출 작업: "지원자ID:순번" → { round, startedAt, runMs, by }. 끝나는 때가 지나면 다시 추출된 것으로 본다. 지원자 정보를 다시 가져오면 비운다
   extractJobs: new Map(),
@@ -836,19 +837,30 @@ function myExpInterview(id) {
 }
 const ym = (d) => String(d || '').slice(0, 7)
 const monthsBetween = (a, b) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7))
+const BRIEF_RUN_MS = 3000 // 사전 리포트만 다시 만드는 데 걸리는 시간(견본)
 /**
- * 사전 리포트를 마지막으로 다시 만든 기록. 관리자가 질문을 다시 만들면 사전 리포트도 함께 다시 만든다(2026-11-27 사용자 결정).
- * 그 지원자의 질문 다시 만들기 작업 가운데 가장 늦게 끝난 것을 본다. 없으면 null(처음 만든 그대로).
+ * 사전 리포트를 마지막으로 다시 만든 기록. 없으면 null(처음 만든 그대로).
+ * 2026-12-09 사용자 결정 "1안"으로 사전 리포트와 질문 다시 만들기를 나눴다: 팝업의 "사전 리포트 다시 만들기"(db.briefJobs)와,
+ * 사전 리포트를 함께 만드는 질문 작업(withBrief: 줄의 "다시 만들기" · 한꺼번에 다시 만들기 · 다시 추출 뒤의 자동 생성) 가운데 가장 늦게 끝난 것을 본다.
+ * 팝업에서 면접 종류 하나를 골라 만드는 것("질문 만들기" · "질문 다시 만들기")은 질문만 만들므로 여기에 들지 않는다.
  */
 function briefRedo(track, id) {
   const now = Date.now()
   let last = null
-  ;[...db.questionJobs].forEach(([key, job]) => {
-    if (!key.startsWith(`${track}:${id}:`)) return
+  const see = (job) => {
     const doneAt = job.startedAt + job.runMs
     if (doneAt <= now && (!last || doneAt > last.doneAt)) last = { doneAt, by: job.by }
-  })
+  }
+  ;[...db.questionJobs].forEach(([key, job]) => key.startsWith(`${track}:${id}:`) && job.withBrief && see(job))
+  const own = db.briefJobs.get(`${track}:${id}`)
+  if (own) see(own)
   return last
+}
+/** 사전 리포트를 다시 만드는 중인가(따로 다시 만드는 작업, 또는 사전 리포트를 함께 만드는 질문 작업) */
+function briefRunning(track, id) {
+  const now = Date.now()
+  const on = (job) => !!job && job.startedAt + job.runMs > now
+  return on(db.briefJobs.get(`${track}:${id}`)) || [...db.questionJobs].some(([key, job]) => key.startsWith(`${track}:${id}:`) && job.withBrief && on(job))
 }
 /** 팝업에 붙이는 사전 리포트의 기록. stale: 사전 리포트를 만든 뒤에 다시 추출된 첨부파일이 있다(경력) */
 function briefInfo(track, id) {
@@ -856,7 +868,7 @@ function briefInfo(track, id) {
   const at = redo ? redo.doneAt : 0
   const now = Date.now()
   const changed = track === 'EXPERIENCED' ? exOf('exp_attachment', id).filter((row) => { const s = extractStateAt(row, now); return s.redone && s.doneAt > at && s.status !== 'FAILED' }).map((row) => row.doc_type) : []
-  return { regeneratedAt: redo ? iso(redo.doneAt) : null, regeneratedBy: redo ? redo.by : '', changedAttachments: changed, stale: changed.length > 0 }
+  return { regeneratedAt: redo ? iso(redo.doneAt) : null, regeneratedBy: redo ? redo.by : '', changedAttachments: changed, stale: changed.length > 0, running: briefRunning(track, id) }
 }
 /** 경력 지원자 정보(테이블 7개)로 만든 사전 리포트 */
 function expBrief(applicantId) {
@@ -1838,6 +1850,7 @@ function applyPartial(key, questions, base) {
   if (!running && p.pending) {
     p.pending.forEach((k) => {
       p.done[k] = (p.done[k] || 0) + 1
+      if (!k.includes('#f')) (p.doneAt ||= {})[k] = p.until // 질문을 다시 만든 때(사전 리포트보다 먼저 만든 질문인지 볼 때 쓴다)
       // 질문을 다시 만들면 그 꼬리 질문도 새로 나오므로 꼬리 질문 따로의 표시는 지운다
       if (!k.includes('#f')) Object.keys(p.done).forEach((x) => x.startsWith(`${k}#f`) && delete p.done[x])
     })
@@ -1906,13 +1919,14 @@ function questionSummary(track, people) {
   return sum
 }
 /** 다시 만들기 작업을 건다. delay: 여러 명을 한꺼번에 걸 때 조금씩 늦게 끝나게 */
-function startQuestionJob(track, id, interviewType, delay = 0, agentId = null) {
+// withBrief: 사전 리포트도 함께 다시 만드는가. 팝업에서 면접 종류 하나를 골라 만드는 것만 false 다(2026-12-09 사용자 결정 "1안")
+function startQuestionJob(track, id, interviewType, delay = 0, agentId = null, withBrief = true) {
   const key = questionKey(track, id, interviewType)
   // 다시 만들 때의 에이전트 설정(최대 질문 수 · 예상 꼬리 질문 수)을 적어 둔다. 그 뒤에 설정을 바꿔도 이 질문은 바뀌지 않는다
   const a = agentId ? db.agents.find((x) => x.id === agentId) : null
   const s = a ? prepSetting(a) : PREP_DEFAULT
   db.partialRegen.delete(key) // 전체를 다시 만들면 고른 질문의 기록은 새 묶음과 상관없다
-  db.questionJobs.set(key, { round: (db.questionJobs.get(key)?.round || 0) + 1, startedAt: Date.now(), runMs: QUESTION_RUN_MS + delay, by: me().name, setting: { maxQuestions: s.maxQuestions, maxFollowUps: s.maxFollowUps } })
+  db.questionJobs.set(key, { round: (db.questionJobs.get(key)?.round || 0) + 1, startedAt: Date.now(), runMs: QUESTION_RUN_MS + delay, by: me().name, withBrief, setting: { maxQuestions: s.maxQuestions, maxFollowUps: s.maxFollowUps } })
 }
 /**
  * 지원자 한 명의 질문을 다시 만든다. interviewType 을 주면 그 면접 종류(정상이어도), 안 주면 확인이 필요한 면접 종류 모두.
@@ -1944,13 +1958,43 @@ function regenerateQuestions(track, id, applicantType, interviewType) {
     if (s.locked) throw new ApiError(409, 'QUESTION_LOCKED', '면접일부터는 질문을 다시 만들 수 없습니다.')
     if (s.status === 'SKIPPED' || !s.agent || s.kindOff) throw new ApiError(409, 'QUESTION_NO_AGENT', '이 면접 종류는 없거나 사용하지 않아 질문을 다시 만들 수 없습니다.')
     if (s.status === 'RUNNING') throw new ApiError(409, 'QUESTION_RUNNING', '이미 질문을 만드는 중입니다.')
-    startQuestionJob(track, id, interviewType, 0, s.agent.id)
+    startQuestionJob(track, id, interviewType, 0, s.agent.id, false) // 질문만. 사전 리포트는 그대로 둔다
     return 1
   }
   const targets = sets.filter((s) => needsCheck(s) && s.agent)
   if (!targets.length) throw new ApiError(409, 'QUESTION_NOTHING', '다시 만들 질문이 없습니다.')
   targets.forEach((s) => startQuestionJob(track, id, s.interviewType, 0, s.agent.id))
   return targets.length
+}
+/**
+ * 사전 리포트만 다시 만든다(2026-12-09 사용자 결정 "1안". 팝업의 "사전 리포트 다시 만들기"). 질문은 그대로 둔다.
+ * 면접일이 지난 지원자는 409 APPLICANT_CLOSED, 잠긴(면접일이 된) 면접 종류가 하나라도 있으면 409 BRIEF_LOCKED, 이미 만드는 중이면 409 BRIEF_RUNNING.
+ */
+function regenerateBrief(track, id, applicantType) {
+  if (applicantClosed(track, id).closed) throw new ApiError(409, 'APPLICANT_CLOSED', '면접일이 지난 지원자의 정보는 고칠 수 없습니다.')
+  const sets = kindsFor(track, applicantType).map((type) => questionSet(track, id, applicantType, type))
+  if (sets.some((s) => s.locked)) throw new ApiError(409, 'BRIEF_LOCKED', '면접일부터는 사전 리포트를 다시 만들 수 없습니다.')
+  if (briefRunning(track, id)) throw new ApiError(409, 'BRIEF_RUNNING', '이미 사전 리포트를 만드는 중입니다.')
+  db.briefJobs.set(`${track}:${id}`, { startedAt: Date.now(), runMs: BRIEF_RUN_MS, by: me().name })
+}
+/**
+ * 팝업의 면접 종류 한 줄에 붙이는 값. briefChanged: 관리자가 사전 리포트만 따로 다시 만든 때보다 먼저 만든 질문이 하나라도 있다(그 전의 사전 리포트로 만든 질문이다).
+ * 질문마다 본다: 고른 질문만 다시 만들었으면 그 질문은 그때 만든 것이다(전체 선택으로 모두 다시 만들면 거짓이 된다. 2026-12-09 "전체 다시 만들기"를 없애며).
+ * 사전 리포트를 함께 만드는 질문 작업(줄의 다시 만들기 등)으로 바뀐 사전 리포트는 알리지 않는다(관리자가 사전 리포트를 바꾸려고 한 일이 아니다)
+ */
+function withBriefState(track, id, sets) {
+  const info = briefInfo(track, id)
+  const own = db.briefJobs.get(`${track}:${id}`)
+  const ownAt = own && own.startedAt + own.runMs <= Date.now() ? iso(own.startedAt + own.runMs) : ''
+  const locked = sets.find((s) => s.locked)
+  const madeAt = (s, q) => {
+    const at = db.partialRegen.get(questionKey(track, id, s.interviewType))?.doneAt?.[q.id]
+    return at ? iso(at) : s.generatedAt
+  }
+  return {
+    briefInfo: { ...info, locked: !!locked, lockedDate: locked?.interviewDate || null },
+    interviews: sets.map((s) => ({ ...s, check: needsCheck(s), briefChanged: !!ownAt && !!s.generatedAt && s.status !== 'RUNNING' && s.questions.some((q) => madeAt(s, q) < ownAt) })),
+  }
 }
 /** 확인이 필요한 지원자 모두의 질문을 다시 만든다. 돌려주는 값 { applicants, sets } */
 function regenerateCheckQuestions(track, people) {
@@ -2046,13 +2090,13 @@ function applicantDetail(track, id) {
     const r = ngRows('applicant').find((x) => x.applicant_no === id)
     if (!r) throw new ApiError(404, 'APPLICANT_NOT_FOUND', '지원자를 찾을 수 없습니다.')
     const sets = kindsFor(track, r.applicant_type || 'OPEN').map((type) => questionSet(track, id, r.applicant_type || 'OPEN', type))
-    return { applicant: applicantRow(r), brief: ngBrief(id), briefInfo: briefInfo(track, id), interviews: sets.map((s) => ({ ...s, check: needsCheck(s) })), questionState: questionStateOf(sets) }
+    return { applicant: applicantRow(r), brief: ngBrief(id), ...withBriefState(track, id, sets), questionState: questionStateOf(sets) }
   }
   const r = exRows('exp_applicant').find((x) => x.applicant_id === id)
   if (!r) throw new ApiError(404, 'APPLICANT_NOT_FOUND', '지원자를 찾을 수 없습니다.')
   const sets = kindsFor(track, r.applicant_type).map((type) => questionSet(track, id, r.applicant_type, type))
   const files = attachmentsOf(id)
-  return { applicant: expApplicantRow(r), brief: expBrief(id), briefInfo: briefInfo(track, id), interviews: sets.map((s) => ({ ...s, check: needsCheck(s) })), questionState: questionStateOf(sets), attachments: files, attachmentState: attachmentBrief(files).state }
+  return { applicant: expApplicantRow(r), brief: expBrief(id), ...withBriefState(track, id, sets), questionState: questionStateOf(sets), attachments: files, attachmentState: attachmentBrief(files).state }
 }
 /** 면접위원 화면에서 질문이 비어 있을 때 보여 줄 까닭 */
 const questionNote = (s) => (s.questions.length ? '' : s.status === 'RUNNING' ? '관리자가 질문을 다시 만드는 중입니다. 잠시 뒤에 다시 열어 주세요.' : s.status === 'NONE' ? '아직 이 지원자의 질문을 만들지 않았습니다. 다음 자동 생성 때 만들어집니다.' : s.reason ? `${s.reason} 관리자가 질문을 다시 만들면 여기에 나옵니다.` : '')
@@ -2641,6 +2685,13 @@ const routes = [
   }],
   // 그 지원자의 질문을 다시 만든다. { interviewType } 을 주면 그 면접 종류(정상이어도), 안 주면 확인이 필요한 면접 종류 모두.
   // { interviewType, questionIds } 를 주면 그 면접 종류에서 고른 질문 · 예상 꼬리 질문만(2026-12-03 사용자 지시. regeneratePicked)
+  // 사전 리포트만 다시 만든다(질문은 그대로. 2026-12-09). 답은 지원자 팝업과 같은 모양
+  ['POST', '/new-grad/applicants/:no/pre-interview-report/regenerate', ([no]) => {
+    adminOnly()
+    const d = applicantDetail('NEW_GRAD', no)
+    regenerateBrief('NEW_GRAD', no, d.applicant.applicantType || 'OPEN')
+    return applicantDetail('NEW_GRAD', no)
+  }],
   ['POST', '/new-grad/applicants/:no/questions/regenerate', ([no], { body }) => {
     adminOnly()
     const d = applicantDetail('NEW_GRAD', no)
@@ -2835,6 +2886,13 @@ const routes = [
   }],
   ['GET', '/experienced/applicants/:id', ([id]) => {
     adminOnly()
+    return applicantDetail('EXPERIENCED', id)
+  }],
+  // 사전 리포트만 다시 만든다(질문은 그대로. 2026-12-09). 답은 지원자 팝업과 같은 모양
+  ['POST', '/experienced/applicants/:id/pre-interview-report/regenerate', ([id]) => {
+    adminOnly()
+    const d = applicantDetail('EXPERIENCED', id)
+    regenerateBrief('EXPERIENCED', id, d.applicant.applicantType)
     return applicantDetail('EXPERIENCED', id)
   }],
   ['POST', '/experienced/applicants/:id/questions/regenerate', ([id], { body }) => {
