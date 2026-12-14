@@ -54,11 +54,13 @@ export const agentApi = {
   // 질문 준비: 공통 금지 질문과 질문 유형(우선순위 순)
   // 질문 유형: { name, description, criteria, target(RULE · ALL), rule(「지원자 정보.항목」을 넣은 대상 조건 글), unsure(SKIP · ASK), testedRule, examples, fallback, ban, enabled }
   //   target · rule · unsure · testedRule 은 명세에 없는 제안 값이다(2026-12-02 참고 목업 방식. 새 문서 8절). 예전 conditionMode · conditions 는 쓰지 않는다
+  //   2026-12-14(참고 목업 v4): purpose(확인하려는 것) · rank(순위. 같은 묶음은 같은 수) · group(묶음 이름) · onlyFill(모자랄 때만)도 제안 값이다
   questionTypes: (id) => http.get(`/agents/${id}/question-types`),
   addQuestionType: (id, body) => http.post(`/agents/${id}/question-types`, body),
   saveQuestionType: (id, questionTypeId, body) => http.put(`/agents/${id}/question-types/${questionTypeId}`, body),
   removeQuestionType: (id, questionTypeId) => http.del(`/agents/${id}/question-types/${questionTypeId}`),
-  orderQuestionTypes: (id, ids) => http.post(`/agents/${id}/question-types/order`, { ids }),
+  // ranks(2026-12-14 참고 목업 v4의 같은 순위 묶음): { 질문 유형 id: 순위 }. 같은 묶음은 같은 수. 없으면 한 줄에 한 순위
+  orderQuestionTypes: (id, ids, ranks) => http.post(`/agents/${id}/question-types/order`, { ids, ranks }),
   // 대상 조건을 실제 지원자로 테스트(제안): { rule, tokens[{ source, field, L, c }], asks, seed, extra[번호] } → { rows[{ id, name, result(HIT · MISS · UNKNOWN), reason }], total, testedRule }
   // 대상 조건에서 고를 수 있는 지원자 정보와 항목(제안. 2026-12-04 DB 대조 점검 C-8): { items[{ key, name, rows, fields[{ key, name, type, hint }] }] }
   applicantSources: (id) => http.get(`/agents/${id}/applicant-sources`),
