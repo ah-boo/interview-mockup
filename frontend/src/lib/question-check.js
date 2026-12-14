@@ -74,11 +74,12 @@ export function useQuestionCheck({ list, loadList, idOf, api }) {
       busy.value = false
     }
   }
-  /** 줄의 "다시 만들기": 그 지원자의 확인이 필요한 면접 종류 모두 */
-  const regenerateRow = (a) => run(async () => {
-    questionWithBrief = true
-    await api.regenerate(idOf(a))
-    ui.toast(`${a.name} 지원자의 질문과 사전 리포트를 다시 만들기 시작했습니다.`)
+  /** 줄의 "다시 만들기": 그 지원자의 확인이 필요한 면접 종류 모두.
+   * interviewType 을 주면 그 면접 종류만(신입 질문 탭의 면접 종류 탭. 2026-12-14). 면접 종류를 준 다시 만들기는 질문만 만든다(2026-12-09 규칙) */
+  const regenerateRow = (a, interviewType, kindLabel) => run(async () => {
+    questionWithBrief = !interviewType
+    await api.regenerate(idOf(a), interviewType || undefined)
+    ui.toast(interviewType ? `${a.name} 지원자의 ${kindLabel || ''} 질문을 다시 만들기 시작했습니다. 사전 리포트는 그대로입니다.` : `${a.name} 지원자의 질문과 사전 리포트를 다시 만들기 시작했습니다.`)
   })
   /** 팝업의 "질문 다시 만들기": 보고 있는 면접 종류(정상이어도). 배열로 주면 그 면접 종류들을 차례로 접수한다(처음 만들 때 질문이 없는 다른 면접 종류도 같이) */
   const regenerateOne = (interviewType) => run(async () => {

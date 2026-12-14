@@ -1900,10 +1900,11 @@ const questionBrief = (s) => ({ interviewType: s.interviewType, interviewTypeNam
 /** 지원자 한 명의 상태: RUNNING(만드는 중인 것이 있다) · CHECK(확인이 필요한 것이 있다) · OK */
 const questionStateOf = (sets) => (sets.some((s) => s.status === 'RUNNING') ? 'RUNNING' : sets.some(needsCheck) ? 'CHECK' : 'OK')
 /** 지원자 전체의 요약. people: [{ id, applicantType }] */
-function questionSummary(track, people) {
+// onlyType: 면접 종류 하나만 센다(신입 질문 탭의 면접 종류 탭. 2026-12-14). 없으면 모두
+function questionSummary(track, people, onlyType = '') {
   const sum = { total: people.length, ok: 0, check: 0, running: 0, byStatus: { OK: 0, SHORT: 0, FALLBACK: 0, FAILED: 0, NONE: 0, RUNNING: 0, SKIPPED: 0 }, locked: 0, lastBatchAt: iso(lastBatchAt()), nextBatchAt: iso(lastBatchAt() + 86400000) }
   people.forEach((p) => {
-    const sets = kindsFor(track, p.applicantType).map((type) => questionSet(track, p.id, p.applicantType, type))
+    const sets = kindsFor(track, p.applicantType).filter((type) => !onlyType || type === onlyType).map((type) => questionSet(track, p.id, p.applicantType, type))
     sets.forEach((s) => { sum.byStatus[s.status] += 1 })
     if (sets.some((s) => s.locked)) sum.locked += 1
     sum[{ OK: 'ok', CHECK: 'check', RUNNING: 'running' }[questionStateOf(sets)]] += 1
@@ -1989,11 +1990,11 @@ function withBriefState(track, id, sets) {
   }
 }
 /** 확인이 필요한 지원자 모두의 질문을 다시 만든다. 돌려주는 값 { applicants, sets } */
-function regenerateCheckQuestions(track, people) {
+function regenerateCheckQuestions(track, people, onlyType = '') {
   let applicants = 0
   let count = 0
   people.forEach((p) => {
-    const targets = kindsFor(track, p.applicantType).map((type) => questionSet(track, p.id, p.applicantType, type)).filter((s) => needsCheck(s) && s.agent)
+    const targets = kindsFor(track, p.applicantType).filter((type) => !onlyType || type === onlyType).map((type) => questionSet(track, p.id, p.applicantType, type)).filter((s) => needsCheck(s) && s.agent)
     if (!targets.length) return
     targets.forEach((s) => startQuestionJob(track, p.id, s.interviewType, Math.min(applicants, 20) * 350, s.agent.id))
     applicants += 1
@@ -2003,6 +2004,19 @@ function regenerateCheckQuestions(track, people) {
   return { applicants, sets: count }
 }
 const ngPeople = () => ngRows('applicant').map((r) => ({ id: r.applicant_no, applicantType: r.applicant_type || 'OPEN' }))
+/**
+ * 신입 질문 탭의 면접 종류 탭(2026-12-14 사용자 결정 "질문탭은 인성과 직무 면접이 따로 보이도록" → 시안 Ⓐ).
+ * 그 시즌 유형의 면접 종류(에이전트 관리의 순서)마다 이름과, 지원자 전체에서 그 면접 종류가 확인 필요 · 만드는 중인 지원자 수
+ */
+function ngInterviewKinds(season) {
+  const type = season?.applicantType || ngPeople()[0]?.applicantType || 'OPEN'
+  const people = ngPeople()
+  return kindsFor('NEW_GRAD', type).map((k) => {
+    const sets = people.map((p) => questionSet('NEW_GRAD', p.id, p.applicantType, k))
+    const ag = db.agents.find((a) => a.track === 'NEW_GRAD' && a.applicantType === type && a.interviewType === k)
+    return { interviewType: k, name: ag?.name || ngKindName(k), check: sets.filter((s) => s.status !== 'RUNNING' && needsCheck(s)).length, running: sets.filter((s) => s.status === 'RUNNING').length }
+  })
+}
 
 // ---- 신입 면접 질문 엑셀 내려받기(2026-11-27 사용자 결정) ----
 // 정상(OK)으로 만들어진 지원자 × 면접 종류의 질문만 넣는다. 대체 질문 · 개수 부족 · 실패 · 만들기 전 · 만드는 중 · 만들지 않음은 뺀다(면접 종류 단위).
@@ -2072,9 +2086,12 @@ const exPeople = () => exRows('exp_applicant').map((r) => ({ id: r.applicant_id,
 /** 목록 응답에 질문 요약을 붙이고, questionState=CHECK 면 확인이 필요한 지원자만 남긴다 */
 function applicantsWithQuestions(track, rows, idOf, typeOf, toRow, params, people) {
   const withSets = rows.map((r) => ({ r, sets: kindsFor(track, typeOf(r)).map((type) => questionSet(track, idOf(r), typeOf(r), type)) }))
-  const kept = params?.questionState === 'CHECK' ? withSets.filter((x) => questionStateOf(x.sets) === 'CHECK') : withSets
+  // interviewType(신입 질문 탭의 면접 종류 탭. 2026-12-14): "확인 필요만"은 그 면접 종류가 확인 필요인 지원자, 요약도 그 면접 종류만 센다
+  const only = params?.interviewType || ''
+  const setsFor = (x) => (only ? x.sets.filter((s) => s.interviewType === only) : x.sets)
+  const kept = params?.questionState === 'CHECK' ? withSets.filter((x) => questionStateOf(setsFor(x)) === 'CHECK') : withSets
   const res = paged(kept, params)
-  return { ...res, items: res.items.map((x) => ({ ...toRow(x.r), questions: x.sets.map(questionBrief), questionState: questionStateOf(x.sets), ...(track === 'NEW_GRAD' ? ngApplicantState(idOf(x.r), x.sets) : {}) })), questionSummary: questionSummary(track, people) }
+  return { ...res, items: res.items.map((x) => ({ ...toRow(x.r), questions: x.sets.map(questionBrief), questionState: questionStateOf(x.sets), ...(track === 'NEW_GRAD' ? ngApplicantState(idOf(x.r), x.sets) : {}) })), questionSummary: questionSummary(track, people, only) }
 }
 /**
  * 신입 지원자 탭의 지원자 상태 세 칸(2026-12-14 사용자 결정. 명세에 없는 제안 값)
@@ -2661,7 +2678,7 @@ const routes = [
     deleteSeason(season)
     return { id: season.id }
   }],
-  ['GET', '/new-grad/applicants', (_, { params }) => {
+  ['GET', '/new-grad/applicants', (_, { params, season }) => {
     adminOnly()
     const k = txt(params?.q).toLowerCase()
     let rows = ngRows('applicant')
@@ -2670,7 +2687,7 @@ const routes = [
     if (params?.applicantType) rows = rows.filter((r) => r.applicant_type === params.applicantType)
     if (params?.applyDivision) rows = rows.filter((r) => r.apply_division === params.applyDivision)
     if (k) rows = rows.filter((r) => r.name.toLowerCase().includes(k) || r.applicant_no.toLowerCase().includes(k))
-    return { ...applicantsWithQuestions('NEW_GRAD', rows, (r) => r.applicant_no, (r) => r.applicant_type || 'OPEN', applicantRow, params, ngPeople()), applyDivisions }
+    return { ...applicantsWithQuestions('NEW_GRAD', rows, (r) => r.applicant_no, (r) => r.applicant_type || 'OPEN', applicantRow, params, ngPeople()), applyDivisions, interviewKinds: ngInterviewKinds(season) }
   }],
   // 지원자 한 명: 사전 리포트와 면접 종류마다 만들어진 질문(팝업)
   ['GET', '/new-grad/applicants/:no', ([no], { season }) => {
@@ -2701,8 +2718,9 @@ const routes = [
   ['POST', '/new-grad/questions/regenerate-check', (_, { body }) => {
     adminOnly()
     const at = txt(body?.startAt)
+    const only = txt(body?.interviewType) // 면접 종류 하나만(2026-12-14). 없으면 모두
     if (!at) {
-      const r = regenerateCheckQuestions('NEW_GRAD', ngPeople())
+      const r = regenerateCheckQuestions('NEW_GRAD', ngPeople(), only)
       db.ngRegenPlan = null
       return { ...r, startAt: null }
     }
@@ -2711,7 +2729,7 @@ const routes = [
     let applicants = 0
     let sets = 0
     ngPeople().forEach((p) => {
-      const n = kindsFor('NEW_GRAD', p.applicantType).map((type) => questionSet('NEW_GRAD', p.id, p.applicantType, type)).filter((s) => needsCheck(s) && s.agent).length
+      const n = kindsFor('NEW_GRAD', p.applicantType).filter((type) => !only || type === only).map((type) => questionSet('NEW_GRAD', p.id, p.applicantType, type)).filter((s) => needsCheck(s) && s.agent).length
       if (n) applicants += 1
       sets += n
     })
@@ -2720,12 +2738,12 @@ const routes = [
     const start = new Date(now)
     start.setHours(Number(at.split(':')[0]), Number(at.split(':')[1]), 0, 0)
     if (start <= now) start.setDate(start.getDate() + 1)
-    db.ngRegenPlan = { startAt: start.toISOString(), requestedAt: now.toISOString(), requestedBy: me().name }
+    db.ngRegenPlan = { startAt: start.toISOString(), requestedAt: now.toISOString(), requestedBy: me().name, interviewType: only || null }
     return { applicants, sets, startAt: db.ngRegenPlan.startAt }
   }],
   ['GET', '/new-grad/questions/regenerate-plan', () => {
     adminOnly()
-    return db.ngRegenPlan ? { ...db.ngRegenPlan, started: new Date(db.ngRegenPlan.startAt) <= new Date() } : { startAt: null, requestedAt: null, requestedBy: null, started: null }
+    return db.ngRegenPlan ? { ...db.ngRegenPlan, started: new Date(db.ngRegenPlan.startAt) <= new Date() } : { startAt: null, requestedAt: null, requestedBy: null, interviewType: null, started: null }
   }],
   ['DELETE', '/new-grad/questions/regenerate-plan', () => {
     adminOnly()

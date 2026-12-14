@@ -6,7 +6,8 @@
 import { Lock } from 'lucide-vue-next'
 import { QUESTION_RESULT, kindName, labelOf, toneOf } from '@/lib/labels.js'
 
-defineProps({ items: { type: Array, required: true } })
+// bare: 면접 종류 이름을 빼고 결과만(칸 머리에 면접 종류가 적힌 곳. 신입 질문 탭의 면접 종류 탭. 2026-12-14)
+defineProps({ items: { type: Array, required: true }, bare: Boolean })
 
 const name = (q) => kindName(q.interviewType, q.interviewTypeName)
 // 배지의 글: 정상은 개수, 개수 부족은 "3/5", 그 밖은 결과 이름
@@ -17,6 +18,6 @@ const tip = (q) => [`${name(q)}: ${labelOf(QUESTION_RESULT, q.status)}${q.count 
 <template>
   <span class="flex flex-wrap items-center gap-1.5">
     <!-- 자물쇠가 혼자 다음 줄로 떨어지지 않게 마지막 배지와 묶는다 -->
-    <span v-for="(q, i) in items" :key="q.interviewType" class="inline-flex items-center gap-1.5"><span class="badge max-w-[13em]" :class="[`tone-${toneOf(QUESTION_RESULT, q.status)}`, q.kindOff ? 'opacity-60' : '']" :title="tip(q)"><span class="min-w-0 truncate">{{ name(q) }}</span><span class="-ml-1 shrink-0">{{ text(q) }}</span></span><Lock v-if="i === items.length - 1 && items.some((x) => x.locked)" :size="13" class="shrink-0 text-faint" aria-label="잠김" /></span>
+    <span v-for="(q, i) in items" :key="q.interviewType" class="inline-flex items-center gap-1.5"><span class="badge max-w-[13em]" :class="[`tone-${toneOf(QUESTION_RESULT, q.status)}`, q.kindOff ? 'opacity-60' : '']" :title="tip(q)"><span v-if="!bare" class="min-w-0 truncate">{{ name(q) }}</span><span class="shrink-0" :class="bare ? '' : '-ml-1'">{{ text(q) }}</span></span><Lock v-if="i === items.length - 1 && items.some((x) => x.locked)" :size="13" class="shrink-0 text-faint" aria-label="잠김" /></span>
   </span>
 </template>

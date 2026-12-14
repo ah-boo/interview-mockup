@@ -45,6 +45,7 @@ const props = defineProps({
   canPrev: Boolean,
   canNext: Boolean,
   busy: Boolean, // 다시 만들기를 요청하는 중
+  firstType: { type: String, default: '' }, // 처음 보일 면접 종류(신입 질문 탭에서 고른 면접 종류. 2026-12-14). 없으면 확인이 필요한 면접 종류부터
 })
 const emit = defineEmits(['close', 'prev', 'next', 'regenerate', 'regenerate-picked', 'regenerate-brief', 'reextract'])
 // (2026-12-03 사용자 지시) 고른 질문만 다시 만들기: 고른 질문 id 와 "질문 id#f순번"(예상 꼬리 질문)
@@ -75,7 +76,7 @@ const ownerId = computed(() => props.detail?.applicant.applicantNo || props.deta
 // 지원자가 바뀌면 확인이 필요한 면접 종류부터 보여 준다
 watch(() => props.detail?.applicant, (a, old) => {
   if (!a || (old && (old.applicantNo || old.applicantId) === (a.applicantNo || a.applicantId))) return
-  type.value = (props.detail.interviews.find((x) => x.check) || props.detail.interviews[0]).interviewType
+  type.value = (props.detail.interviews.find((x) => x.interviewType === props.firstType) || props.detail.interviews.find((x) => x.check) || props.detail.interviews[0]).interviewType
   confirming.value = false
   confirmingBrief.value = false
   picked.value = []

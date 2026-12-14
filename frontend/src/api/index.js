@@ -126,15 +126,16 @@ export const newGradApi = {
   applicantFiles: () => http.get(ng('/applicant-files')),
   // 올릴 범위는 보내지 않는다(2026-12-03 사용자 결정). 2026-12-14부터 지원자의 유형은 시즌의 유형이다(파일의 유형 값은 보지 않는다). 다시 올리면 그 정보 전체가 바뀐다(면접일이 지난 지원자의 줄은 그대로, 답의 kept)
   uploadApplicantFile: (table, file) => http.upload(ng('/applicant-files'), fileForm({ table }, file)),
-  applicants: (params) => http.get(ng('/applicants'), params), // { q, applicantType, applyDivision(지원부문. 같은 값만), questionState(CHECK 면 확인이 필요한 지원자만), page, size } → 줄마다 questions[] · questionState · briefState(READY · RUNNING · NONE) · scheduleState(ALL · PARTIAL · NONE) · schedules[{ interviewType, name, date }](2026-12-14 지원자 상태 세 칸. 제안 값), 응답에 questionSummary · applyDivisions[지원부문 셀렉트 박스에 넣을 값. 지원자 전체에서 모은 것]
+  applicants: (params) => http.get(ng('/applicants'), params), // { q, applicantType, applyDivision(지원부문. 같은 값만), questionState(CHECK 면 확인이 필요한 지원자만), interviewType(2026-12-14: 주면 "확인 필요만"과 questionSummary 가 그 면접 종류만), page, size } → 줄마다 questions[] · questionState · briefState(READY · RUNNING · NONE) · scheduleState(ALL · PARTIAL · NONE) · schedules[{ interviewType, name, date }](2026-12-14 지원자 상태 세 칸. 제안 값), 응답에 questionSummary · applyDivisions[지원부문 셀렉트 박스에 넣을 값. 지원자 전체에서 모은 것] · interviewKinds[{ interviewType, name, check, running }](질문 탭의 면접 종류 탭. 2026-12-14)
   applicant: (applicantNo) => http.get(ng(`/applicants/${applicantNo}`)), // 지원자 팝업: { applicant, brief, interviews[면접 종류마다 생성 결과와 질문], questionState }
   // 그 지원자의 질문을 다시 만든다. interviewType 을 주면 그 면접 종류(정상이어도), 안 주면 확인이 필요한 면접 종류 모두. 답은 applicant 와 같은 모양
   // questionIds 를 주면 고른 질문 · 예상 꼬리 질문만 다시 만든다(사전 리포트는 그대로. 2026-12-03 사용자 지시)
   // (2026-12-09 사용자 결정) interviewType 을 준 다시 만들기는 질문만 만든다(사전 리포트는 그대로). 주지 않은 다시 만들기 · 한꺼번에 다시 만들기는 전처럼 사전 리포트도 함께 만든다
   regenerateBrief: (applicantNo) => http.post(ng(`/applicants/${applicantNo}/pre-interview-report/regenerate`)), // 사전 리포트만 다시 만든다(질문은 그대로). 답은 applicant 와 같은 모양
   regenerateQuestions: (applicantNo, interviewType, questionIds) => http.post(ng(`/applicants/${applicantNo}/questions/regenerate`), interviewType ? { interviewType, ...(questionIds?.length ? { questionIds } : {}) } : {}),
-  regenerateCheckQuestions: (startAt) => http.post(ng('/questions/regenerate-check'), startAt ? { startAt } : undefined), // 확인이 필요한 지원자 모두 → { applicants, sets, startAt }. startAt("HH:mm")을 주면 그 시각으로 예약한다
-  regeneratePlan: () => http.get(ng('/questions/regenerate-plan')), // 예약한 "모두 다시 만들기" → { startAt, requestedAt, requestedBy }(없으면 모두 null)
+  // interviewType(2026-12-14. 질문 탭의 면접 종류 탭)을 주면 그 면접 종류가 확인 필요인 것만
+  regenerateCheckQuestions: (startAt, interviewType) => http.post(ng('/questions/regenerate-check'), startAt || interviewType ? { ...(startAt ? { startAt } : {}), ...(interviewType ? { interviewType } : {}) } : undefined), // 확인이 필요한 지원자 모두 → { applicants, sets, startAt }. startAt("HH:mm")을 주면 그 시각으로 예약한다
+  regeneratePlan: () => http.get(ng('/questions/regenerate-plan')), // 예약한 "모두 다시 만들기" → { startAt, requestedAt, requestedBy, interviewType(면접 종류 하나만 예약했으면. 2026-12-14) }(없으면 모두 null)
   cancelRegeneratePlan: () => http.del(ng('/questions/regenerate-plan')),
   // 면접 질문 엑셀 내려받기(정상으로 만들어진 질문만, 한 줄에 질문 하나). { date(없으면 전체), interviewTypes('PERSONALITY,JOB'), followUps('Y'|'N'), countOnly('Y' 면 줄 없이 수만) }
   // → { date, days[{ date, applicants }], applicants, questions, excluded{ check, running, other }, fileName, sheetName, columns, rows, widths }. 목업은 줄을 받아 화면에서 엑셀 파일로 만든다(실제로는 서버가 파일을 준다)

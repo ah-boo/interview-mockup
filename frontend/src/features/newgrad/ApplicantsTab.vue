@@ -3,6 +3,10 @@
 //   - 지원자(view 'applicants', 처음 탭): 단추 "지원자 파일 올리기", 파일 경고, 목록 열 지원자 · 지원 직군 · 전공계열 · 사전 리포트 · 질문 · 면접 일정, 거르기 지원부문 · 검색.
 //     2026-12-14 사용자 결정: "올라온 정보"를 빼고 지원자의 상태 세 칸(사전 리포트 · 질문 · 면접 일정)을 글 배지로 보인다(시안 Ⓐ, "Y/N보다는 생성/미생성 같은 텍스트로").
 //     "지원자 파일" 카드는 같은 날 지웠다.
+//   - 2026-12-14 사용자 결정("질문탭은 인성과 직무 면접이 따로 보이도록 수정하자" → 시안 Ⓐ): 질문 탭 안에 면접 종류 밑줄 탭(면접 일정 탭과 같은 모양)을 둔다.
+//     "전체"는 없고 처음에는 첫 면접 종류(에이전트 관리의 순서). 주소의 ?kind= 에 남긴다. 고른 면접 종류의 것만 보인다:
+//     숫자 줄 · "확인 필요만" · 목록의 질문 칸(이름 없이 결과) · 줄의 "다시 만들기"(그 면접 종류의 질문만. 사전 리포트는 그대로) · 제목 줄의 "{면접 종류} 질문 n명 다시 만들기" · 오른쪽 "면접 질문" 카드의 건수.
+//     지원자 팝업은 고른 면접 종류부터 연다.
 //   - 질문(view 'questions', ?tab=questions): 단추 "질문 n명 다시 만들기" · "질문 엑셀 내려받기", 다시 만들기 예약 줄, 숫자 줄(질문 확인 필요 크게), 목록 열 지원자 · 지원 직군 · 질문(다시 만들기),
 //     거르기 지원부문 · 검색 · 확인 필요만, 오른쪽 "면접 질문" 카드. 확인이 필요한 줄의 왼쪽 빨간 세로선은 질문 탭에만 둔다.
 //   - 열이 줄어 오른쪽 카드를 1024px 이상에서 목록 옆에 둔다(그전에는 1400px 미만이면 목록 아래로 내려가 1366 화면의 첫 화면에 없었다).
@@ -90,16 +94,25 @@ const kinds = computed(() => (files.value?.items || []).map((t) => ({ key: t.tab
 async function loadFiles() {
   files.value = await newGradApi.applicantFiles()
 }
+// ---- 질문 탭의 면접 종류 탭(2026-12-14): 고를 값은 서버가 목록 응답에 준다(interviewKinds). 주소의 ?kind= 가 없거나 모르는 값이면 첫 면접 종류 ----
+const qKinds = computed(() => list.value.interviewKinds || [])
+const kind = computed(() => (qKinds.value.find((k) => k.interviewType === String(route.query.kind || '')) || qKinds.value[0])?.interviewType || '')
+const kindLabel = computed(() => qKinds.value.find((k) => k.interviewType === kind.value)?.name || '')
+const setKind = (k) => router.replace({ query: { ...route.query, kind: k } })
+const kindNote = (k) => (k.check ? `확인 필요 ${k.check}명` : k.running ? `만드는 중 ${k.running}명` : total.value ? '모두 정상' : '')
+const myQ = (a) => a.questions.filter((x) => x.interviewType === kind.value)
+const rowCheck = (a) => (isQ.value ? !!myQ(a)[0]?.check : false)
+const planKind = computed(() => qKinds.value.find((k) => k.interviewType === plan.value?.interviewType)?.name || '')
 // ---- 면접 질문: 제대로 만들어졌는지 보고, 필요한 지원자만 다시 만든다(lib/question-check.js) ----
 const { summary, onlyCheck, busy, openId, detail, openIndex, open, close, prev, next, regenerateRow, regenerateOne, regeneratePicked, regenerateBrief, regenerateCheck } = useQuestionCheck({
   list, loadList, idOf: (a) => a.applicantNo,
-  api: { detail: newGradApi.applicant, regenerate: newGradApi.regenerateQuestions, regenerateBrief: newGradApi.regenerateBrief, regenerateCheck: newGradApi.regenerateCheckQuestions },
+  api: { detail: newGradApi.applicant, regenerate: newGradApi.regenerateQuestions, regenerateBrief: newGradApi.regenerateBrief, regenerateCheck: (startAt) => newGradApi.regenerateCheckQuestions(startAt, isQ.value ? kind.value : '') },
 })
 // 글자를 칠 때마다 읽으므로, 늦게 온 앞 요청의 답은 버린다(실제 서버는 답이 온 순서가 보낸 순서와 다를 수 있다)
 let listSeq = 0
 async function loadList() {
   const my = ++listSeq
-  const r = await newGradApi.applicants({ q: q.value.trim(), applyDivision: division.value, questionState: onlyCheck.value ? 'CHECK' : '', page: page.value, size: SIZE })
+  const r = await newGradApi.applicants({ q: q.value.trim(), applyDivision: division.value, questionState: onlyCheck.value ? 'CHECK' : '', interviewType: isQ.value ? kind.value : '', page: page.value, size: SIZE })
   if (my === listSeq) list.value = r
 }
 async function reload() {
@@ -183,6 +196,12 @@ watch([q, division, () => onlyCheck.value], () => {
   readList()
 })
 watch(page, readList)
+// 면접 종류를 바꾸면(처음 목록을 읽어 면접 종류를 알게 될 때도) 첫 쪽부터 그 면접 종류로 다시 읽는다
+watch(kind, (k, old) => {
+  if (!isQ.value || k === old) return
+  if (page.value) page.value = 0
+  else readList()
+})
 
 // 질문 엑셀 내려받기(2026-11-27 사용자 요청): 정상으로 만들어진 지원자 × 면접 종류가 하나라도 있어야 켜진다
 const exportOpen = ref(false)
@@ -225,11 +244,11 @@ const stateCells = (a) => [
 const checkCount = computed(() => summary.value?.check ?? 0)
 const stats = computed(() => [
   { label: '지원자', value: summary.value?.total ?? 0, unit: '명' },
-  { label: '질문 정상', value: summary.value?.ok ?? 0, unit: '명' },
-  ...(summary.value?.running ? [{ label: '질문 만드는 중', value: summary.value.running, unit: '명', tone: 'text-brand' }] : []),
+  { label: `${kindLabel.value ? `${kindLabel.value} ` : ''}질문 정상`, value: summary.value?.ok ?? 0, unit: '명' },
+  ...(summary.value?.running ? [{ label: `${kindLabel.value ? `${kindLabel.value} ` : ''}질문 만드는 중`, value: summary.value.running, unit: '명', tone: 'text-brand' }] : []),
 ])
 // 확인이 필요한 면접 종류의 까닭(첫 번째 것)
-const reasonOf = (a) => a.questions.find((x) => x.check)?.reason || ''
+const reasonOf = (a) => (isQ.value ? myQ(a)[0]?.reason : a.questions.find((x) => x.check)?.reason) || ''
 </script>
 
 <template>
@@ -238,7 +257,7 @@ const reasonOf = (a) => a.questions.find((x) => x.check)?.reason || ''
       <template #actions>
         <div class="flex flex-wrap items-center justify-end gap-2">
         <template v-if="isQ">
-        <button v-if="summary?.check && !closed" type="button" class="btn" :disabled="busy" title="질문이 정상적으로 만들어지지 않은 지원자 모두의 질문을 다시 만듭니다. 지금 바로 만들지, 시각을 정할지 고릅니다" @click="regenOpen = true"><RefreshCw :size="16" />질문 {{ summary.check }}명 다시 만들기</button>
+        <button v-if="summary?.check && !closed" type="button" class="btn" :disabled="busy" :title="`${kindLabel} 질문이 정상적으로 만들어지지 않은 지원자 모두의 ${kindLabel} 질문을 다시 만듭니다. 지금 바로 만들지, 시각을 정할지 고릅니다`" @click="regenOpen = true"><RefreshCw :size="16" />{{ kindLabel }} 질문 {{ summary.check }}명 다시 만들기</button>
         <button v-if="total" type="button" class="btn" :disabled="!okSets" :title="okSets ? '정상적으로 만들어진 면접 질문을 엑셀 파일로 받습니다' : '정상적으로 만들어진 질문이 없습니다'" @click="exportOpen = true"><Download :size="16" />질문 엑셀 내려받기</button>
         <!-- 신규 채용: 주석 처리(2026-12-03) <button v-if="total" type="button" class="btn" :disabled="recruitReading || failed" title="지금 있는 지원자의 정보를 모두 지우고 새 채용의 지원자를 받습니다" @click="openRecruit"><ListRestart :size="16" />신규 채용</button> -->
         </template>
@@ -247,17 +266,27 @@ const reasonOf = (a) => a.questions.find((x) => x.check)?.reason || ''
       </template>
     </NewGradHead>
 
+    <!-- 면접 종류 탭(질문 탭. 2026-12-14): 면접 일정 탭과 같은 밑줄 탭. 면접 종류마다 확인 필요 · 만드는 중인 지원자 수 -->
+    <div v-if="isQ && qKinds.length" class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line">
+      <nav class="flex" role="tablist" aria-label="면접 종류">
+        <button v-for="k in qKinds" :key="k.interviewType" type="button" role="tab" :aria-selected="kind === k.interviewType" class="tab" :class="{ 'tab-on': kind === k.interviewType }" @click="setKind(k.interviewType)">
+          {{ k.name }}<span class="text-[0.82rem] font-medium tabular-nums" :class="k.check ? 'text-bad' : k.running ? 'text-brand' : 'text-faint'">{{ kindNote(k) }}</span>
+        </button>
+      </nav>
+      <span class="ml-auto text-[0.82rem] text-faint">면접 종류마다 질문을 따로 만듭니다. 고른 면접 종류의 질문만 보입니다.</span>
+    </div>
+
     <!-- "모두 다시 만들기": 차례로 만드는 중이거나(지금 바로), 시각을 정해 예약해 둔 것. 남은 것을 취소할 수 있다 -->
     <p v-if="isQ && plan?.startAt" class="flex flex-wrap items-center gap-x-3 gap-y-1 border-l-2 border-brand pl-3.5 text-[0.9rem]" role="status">
-      <span v-if="plan.started">확인이 필요한 지원자의 질문을 <b class="font-semibold">차례로 다시 만드는 중</b>입니다. 면접일이 가까운 지원자부터 만듭니다<template v-if="plan.requestedBy"> · {{ plan.requestedBy }}</template></span>
-      <span v-else><b class="font-semibold">{{ mdhm(plan.startAt) }}</b>부터 확인이 필요한 지원자의 질문을 다시 만들도록 예약되어 있습니다<template v-if="plan.requestedBy"> · {{ plan.requestedBy }}</template></span>
+      <span v-if="plan.started">확인이 필요한 지원자의 {{ planKind ? `${planKind} ` : '' }}질문을 <b class="font-semibold">차례로 다시 만드는 중</b>입니다. 면접일이 가까운 지원자부터 만듭니다<template v-if="plan.requestedBy"> · {{ plan.requestedBy }}</template></span>
+      <span v-else><b class="font-semibold">{{ mdhm(plan.startAt) }}</b>부터 확인이 필요한 지원자의 {{ planKind ? `${planKind} ` : '' }}질문을 다시 만들도록 예약되어 있습니다<template v-if="plan.requestedBy"> · {{ plan.requestedBy }}</template></span>
       <button type="button" class="btn btn-sm" @click="cancelPlan">{{ plan.started ? '남은 것 취소' : '예약 취소' }}</button>
     </p>
 
     <!-- 숫자 줄: 이 화면에서 먼저 알아야 하는 것은 "질문 확인 필요"다. 그것만 크게, 나머지는 작은 한 줄 -->
     <div v-if="isQ && total" class="flex flex-wrap items-end gap-x-8 gap-y-2">
       <div class="border-l-2 pl-3.5" :class="checkCount ? 'border-bad' : 'border-line'">
-        <p class="text-[0.86rem] font-semibold" :class="checkCount ? 'text-bad' : 'text-sub'">질문 확인 필요</p>
+        <p class="text-[0.86rem] font-semibold" :class="checkCount ? 'text-bad' : 'text-sub'">{{ kindLabel }} 질문 확인 필요</p>
         <p class="text-[1.6rem] font-bold leading-tight tabular-nums tracking-[-0.02em]" :class="checkCount ? '' : 'text-faint'">{{ checkCount }}명</p>
       </div>
       <dl class="flex flex-wrap gap-y-1 pb-1">
@@ -300,14 +329,14 @@ const reasonOf = (a) => a.questions.find((x) => x.check)?.reason || ''
                   <th class="th w-[112px] whitespace-nowrap">질문</th>
                   <th class="th whitespace-nowrap">면접 일정</th>
                 </template>
-                <th v-else class="th whitespace-nowrap">질문</th>
+                <th v-else class="th whitespace-nowrap">{{ kindLabel }} 질문</th>
                 <th class="th w-9" />
               </tr>
             </thead>
             <tbody>
               <tr v-for="a in list.items" :key="a.applicantNo" class="row-line cursor-pointer" tabindex="0" :title="a.closed ? `${closedTip(a)} · 눌러서 사전 리포트와 면접 질문 보기` : '눌러서 사전 리포트와 면접 질문 보기'" @click="open(a)" @keydown.enter="open(a)">
                 <!-- 확인이 필요한 줄은 왼쪽 세로선으로 표시한다(정상인 줄은 선이 없다) -->
-                <td class="td border-l-2" :class="isQ && a.questionState === 'CHECK' ? 'border-l-bad' : 'border-l-transparent'">
+                <td class="td border-l-2" :class="rowCheck(a) ? 'border-l-bad' : 'border-l-transparent'">
                   <span class="flex items-center gap-1 whitespace-nowrap font-semibold">{{ a.name }}<Lock v-if="a.closed" :size="12" class="shrink-0 text-faint" :aria-label="closedTip(a)" /></span>
                   <span class="block whitespace-nowrap text-[0.84rem] tabular-nums text-faint">{{ a.applicantNo }}</span>
                 </td>
@@ -324,9 +353,9 @@ const reasonOf = (a) => a.questions.find((x) => x.check)?.reason || ''
                 <td v-for="([map, v, tip], i) in stateCells(a)" :key="i" class="td"><span class="badge" :class="`tone-${toneOf(map, v)}`" :title="tip">{{ labelOf(map, v) }}</span></td>
                 </template>
                 <td v-else class="td">
-                  <QuestionResultBadges :items="a.questions" />
-                  <span v-if="a.questionState === 'CHECK'" class="mt-1 flex items-start gap-2">
-                    <button v-if="!closed" type="button" class="btn btn-sm h-7 shrink-0 px-2 text-[0.82rem]" :disabled="busy" :title="`${reasonOf(a)} 눌러서 확인이 필요한 면접 종류의 질문을 다시 만듭니다`" @click.stop="regenerateRow(a)"><RefreshCw :size="13" />다시 만들기</button>
+                  <QuestionResultBadges :items="myQ(a)" bare />
+                  <span v-if="rowCheck(a)" class="mt-1 flex items-start gap-2">
+                    <button v-if="!closed" type="button" class="btn btn-sm h-7 shrink-0 px-2 text-[0.82rem]" :disabled="busy" :title="`${reasonOf(a)} 눌러서 ${kindLabel} 질문을 다시 만듭니다(사전 리포트는 그대로)`" @click.stop="regenerateRow(a, kind, kindLabel)"><RefreshCw :size="13" />다시 만들기</button>
                     <span v-if="reasonOf(a)" class="min-w-0 pt-1 text-[0.82rem] leading-snug text-sub">{{ reasonOf(a) }}</span>
                   </span>
                 </td>
@@ -337,7 +366,7 @@ const reasonOf = (a) => a.questions.find((x) => x.check)?.reason || ''
           <Pager v-model:page="page" :size="SIZE" :total="list.total" unit="명" />
         </template>
         <template v-else-if="loaded">
-          <EmptyState v-if="total && onlyCheck && !q && !division" title="확인이 필요한 지원자가 없습니다" hint="모든 지원자의 질문이 정상적으로 만들어졌습니다.">
+          <EmptyState v-if="total && onlyCheck && !q && !division" title="확인이 필요한 지원자가 없습니다" :hint="`모든 지원자의 ${kindLabel ? `${kindLabel} ` : ''}질문이 정상적으로 만들어졌습니다.`">
             <template #icon><CircleCheckBig :size="22" /></template>
           </EmptyState>
           <EmptyState v-else-if="total" title="찾는 지원자가 없습니다" hint="지원부문과 지원자명을 다시 확인해 주세요.">
@@ -353,7 +382,7 @@ const reasonOf = (a) => a.questions.find((x) => x.check)?.reason || ''
           </EmptyState>
         </template>
         <p v-if="!failed && list.items.length" class="border-t border-line px-4 py-2.5 text-[0.8rem] leading-snug text-faint">
-          <template v-if="isQ">‘질문’은 면접 종류마다 만들어진 질문의 수입니다. 확인이 필요한 지원자는 왼쪽에 빨간 선이 있고, 그 줄에서 바로 다시 만들 수 있습니다. 지원자를 누르면 사전 리포트와 질문이 보입니다.</template>
+          <template v-if="isQ">‘{{ kindLabel }} 질문’은 만들어진 질문의 수입니다. {{ kindLabel }} 질문의 확인이 필요한 지원자는 왼쪽에 빨간 선이 있고, 그 줄에서 바로 {{ kindLabel }} 질문만 다시 만들 수 있습니다(사전 리포트는 그대로). 지원자를 누르면 사전 리포트와 질문이 보입니다.</template>
           <template v-else>기본사항 파일에 있는 지원자가 목록에 나옵니다. ‘사전 리포트’ · ‘질문’은 밤 자동 생성이 만든 것이고, ‘질문’과 ‘면접 일정’은 면접 종류를 모두 합쳐 보입니다(마우스를 올리면 면접 종류마다 보입니다). 지원자를 누르면 사전 리포트와 질문이 보입니다.</template>
         </p>
       </section>
@@ -378,7 +407,7 @@ const reasonOf = (a) => a.questions.find((x) => x.check)?.reason || ''
 
     <QuestionExportDialog v-if="exportOpen" @close="exportOpen = false" />
     <!-- 신규 채용: 주석 처리(2026-12-03) <NewRecruitmentDialog v-if="recruit" :info="recruit" :submit="startRecruit" @close="recruit = null" /> -->
-    <RegenerateAllDialog v-if="regenOpen" :count="summary?.check || 0" :submit="regenerateAll" @close="regenOpen = false" />
+    <RegenerateAllDialog v-if="regenOpen" :count="summary?.check || 0" :kind-label="kindLabel" :submit="regenerateAll" @close="regenOpen = false" />
 
     <ApplicantQuestionDialog
       v-if="openId"
@@ -389,6 +418,7 @@ const reasonOf = (a) => a.questions.find((x) => x.check)?.reason || ''
       :can-prev="openIndex > 0"
       :can-next="openIndex >= 0 && openIndex < list.items.length - 1"
       :busy="busy"
+      :first-type="isQ ? kind : ''"
       @prev="prev"
       @next="next"
       @regenerate="regenerateOne"
