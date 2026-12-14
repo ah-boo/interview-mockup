@@ -8,13 +8,14 @@
 // 2026-12-03 사용자 결정: 마지막 면접일 다음 날 자동으로 마감되고(서버), 마감 후 30일이 지나면 이 목록에서 빠진다(서버가 빼고 준다).
 //   마감한 줄의 상태 아래에 목록에 보이는 마지막 날을, 자동 마감이면 "수정" 칸의 사람 자리에 "자동 마감"을 적는다.
 // 2026-12-14 사용자 결정: 시즌마다 유형이 하나다(등록 팝업에서 고른다). 이름 아래 줄의 유형은 파일에서 모은 것 대신 시즌의 유형을 적는다.
+// 2026-12-14 사용자 지시("목록의 검색 상태값을 셀렉트 박스로 바꾸자"): 도구 줄의 상태 탭(전체 · 준비 중 · 진행 중 · 마감)을 셀렉트 박스로 바꿨다.
+//   다른 목록(신입 지원자의 지원부문, 경력 지원자의 유형)과 같이 검색 칸 앞에 두고, 첫 값은 "상태 전체"다.
 // 이전 화면의 "신규 채용"(지원자를 모두 지우고 새로 받기)은 이 구조로 바뀌어 주석 처리했다(ApplicantsTab.vue).
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { CalendarRange, ChevronRight, Plus } from 'lucide-vue-next'
 import SeasonCreateDialog from './SeasonCreateDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import FilterTabs from '@/components/FilterTabs.vue'
 import LoadFailed from '@/components/LoadFailed.vue'
 import SearchBox from '@/components/SearchBox.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
@@ -31,8 +32,8 @@ const failed = ref(false)
 const q = ref('')
 const status = ref('')
 const creating = ref(false)
-// 상태 탭: 코드 표의 이름 · 순서 · 사용 여부를 따른다(2026-12-06 codes.md 0.1절)
-const TABS = computed(() => [{ value: '', label: '전체' }, ...codeOptions(SEASON_STATUS, { keys: ['READY', 'OPEN', 'CLOSED'], keep: status.value })])
+// 상태 고르기: 코드 표의 이름 · 순서 · 사용 여부를 따른다(2026-12-06 codes.md 0.1절). '' 이면 전체
+const STATUSES = computed(() => codeOptions(SEASON_STATUS, { keys: ['READY', 'OPEN', 'CLOSED'], keep: status.value }))
 
 async function load() {
   try {
@@ -72,8 +73,11 @@ function created(s) {
 
     <section class="card min-w-0">
       <div class="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
+        <select v-model="status" class="input h-9 w-[124px] shrink-0" aria-label="상태">
+          <option value="">상태 전체</option>
+          <option v-for="t in STATUSES" :key="t.value" :value="t.value">{{ t.label }}</option>
+        </select>
         <SearchBox v-model="q" placeholder="채용 시즌 이름" />
-        <FilterTabs v-model="status" :options="TABS" label="상태" />
         <span v-if="!failed" class="ml-auto pr-1 text-[0.88rem] tabular-nums text-faint">{{ shown.length }}개</span>
       </div>
 

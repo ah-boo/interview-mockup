@@ -9,11 +9,12 @@
 // 2026-12-09 사용자 결정("마감이나 지우기 버튼이.. 누가 봐도 버튼이라기 보단 상태를 나타내는 거 같지 않아?" → "시안 ②로"):
 //   제목 옆(상태 배지 바로 옆)의 테두리 없는 회색 글자 단추 "마감" · "지우기"를 떼어, 맨 윗줄("← 채용 시즌 목록" 줄)의 오른쪽 끝에
 //   테두리 있는 작은 단추 "시즌 마감" · "시즌 지우기"로 둔다. 제목 옆에는 상태 배지만 남는다.
+// 2026-12-14 사용자 결정: 탭을 셋으로 나눴다(지원자 · 질문 · 면접 일정. 그전에는 "지원자 · 질문" 하나와 면접 일정).
 // 2026-12-14 사용자 결정: 시즌마다 유형이 하나다. 제목 아래 설명 줄을 "공채 지원자 정보를 올려 …"처럼 시즌의 유형으로 시작한다.
 // 2026-12-05 사용자 결정: "다시 열기"를 없앴다(마감은 되돌리지 않는다). 손으로 마감한 사람은 수정아이디(updatedBy)로 보인다.
 import { inject } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, CalendarDays, Lock, Trash2, Users } from 'lucide-vue-next'
+import { ArrowLeft, CalendarDays, ListChecks, Lock, Trash2, Users } from 'lucide-vue-next'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { APPLICANT_TYPE, SEASON_STATUS, labelOf } from '@/lib/labels.js'
 import { md, mdhm } from '@/lib/format.js'
@@ -24,7 +25,8 @@ const router = useRouter()
 const { season, closed, ask } = inject('ngSeason')
 
 const TABS = [
-  { key: 'applicants', label: '지원자 · 질문', icon: Users },
+  { key: 'applicants', label: '지원자', icon: Users },
+  { key: 'questions', label: '질문', icon: ListChecks },
   { key: 'schedule', label: '면접 일정', icon: CalendarDays },
 ]
 const go = (key) => {
