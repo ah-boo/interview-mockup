@@ -340,28 +340,16 @@ function excelName(form) {
 const uploadView = (u) => (u ? { uploadedAt: u.uploadedAt, uploadedBy: u.uploadedBy } : null)
 const uploadResult = (u) => ({ ...uploadView(u), fileName: u.fileName, rows: u.rows.length, kept: u.kept || 0, keptGroups: u.keptGroups || 0 })
 const ngRows = (table) => db.newGradTables[table]?.rows || []
-// 신입의 유형 셋. 기본사항 파일의 유형 칸은 한글이나 코드로 적을 수 있고 코드로 맞춰 저장한다
+// 신입의 유형 셋. 채용 시즌마다 하나를 고르고, 그 시즌 지원자 모두의 유형이 된다(2026-12-14)
 const NG_TYPES = ['OPEN', 'INTERN', 'SCHOLARSHIP']
-const NG_TYPE_WORDS = { 공채: 'OPEN', 인턴: 'INTERN', '인턴 전환': 'INTERN', 장학생: 'SCHOLARSHIP' }
 /**
- * 기본사항의 새 줄에서 유형 값을 코드로 맞춘다. 올릴 범위는 고르지 않는다(2026-12-03 사용자 결정): 파일의 유형 값이 곧 바꿀 범위다.
- * 알 수 없는 값(APPLICANT_TYPE_INVALID)과 빈 값(APPLICANT_TYPE_REQUIRED)이 있으면 파일 전체를 거절한다.
- * 목업은 파일 내용을 읽지 않으므로 거절은 파일 이름으로 흉내 낸다: 이름에 "유형오류"가 있으면 둘째 줄의 유형을 알 수 없는 값으로, "유형빈칸"이 있으면 둘째 줄의 유형을 빈 값으로 본다.
+ * 기본사항의 새 줄에 시즌의 유형을 적는다(2026-12-14 사용자 결정 "1번으로 진행").
+ * 올리는 파일이 어느 유형인지 확인할 수 없어(담당자 확인) 파일의 유형 값은 보지 않는다. 그 시즌에 올린 지원자는 모두 시즌의 유형이다.
+ * 그래서 유형이 비었거나 알 수 없는 값이라 파일을 거절하던 것(APPLICANT_TYPE_REQUIRED · APPLICANT_TYPE_INVALID, 2026-12-03)은 없앴다.
  */
-function ngTypedRows(rows, fileName) {
-  const out = rows.map((r) => ({ ...r }))
-  if (fileName.includes('유형오류') && out[1]) out[1].applicant_type = '수시'
-  if (fileName.includes('유형빈칸') && out[1]) out[1].applicant_type = ''
-  out.forEach((r, i) => {
-    const raw = txt(r.applicant_type).replace(/\s+/g, ' ')
-    // 줄 번호는 엑셀의 행 번호(첫 행은 열 이름)
-    if (!raw) throw new ApiError(400, 'APPLICANT_TYPE_REQUIRED', `${i + 2}행의 유형이 비어 있습니다. 공채 · 인턴 · 인턴 전환 · 장학생 가운데 하나로 적어 주세요.`)
-    const code = NG_TYPES.includes(raw.toUpperCase()) ? raw.toUpperCase() : NG_TYPE_WORDS[raw]
-    if (!code) throw new ApiError(400, 'APPLICANT_TYPE_INVALID', `${i + 2}행의 유형 "${raw}"는 알 수 없는 값입니다. 공채 · 인턴 · 인턴 전환 · 장학생 가운데 하나로 적어 주세요.`)
-    r.applicant_type = code
-  })
-  return out
-}
+const seasonTypedRows = (rows, applicantType) => rows.map((r) => ({ ...r, applicant_type: applicantType }))
+/** 견본 지원자 파일(정보 하나)의 줄. 기본사항이면 줄마다 시즌의 유형을 적는다 */
+const seasonSampleRows = (table, applicantType) => (table === 'applicant' ? seasonTypedRows(NG.sampleRows(table), applicantType) : NG.sampleRows(table))
 /** 기본사항에 없는 접수번호의 행 수(다른 일곱 테이블을 합쳐서) */
 function orphanRows() {
   const known = new Set(ngRows('applicant').map((r) => r.applicant_no))
@@ -1352,10 +1340,10 @@ const openSeasons = () => liveSeasons().filter((s) => s.status !== 'CLOSED')
 /** 시즌 주소가 없는 요청(에이전트 화면 등)이 쓰는 시즌: 가장 최근에 만든 진행 중 시즌 */
 const defaultSeasonId = () => openSeasons().sort((a, b) => b.id.localeCompare(a.id))[0]?.id ?? null
 const HALF = { H1: '상반기', H2: '하반기' }
-/** 지난 시즌의 견본 데이터: 지원자 여덟 정보와 일정 네 칸. 면접일은 shift 일 옮긴다(7의 배수라 요일이 같다) */
-function pastSeasonData(shift, at, admin) {
+/** 지난 시즌의 견본 데이터: 지원자 여덟 정보와 일정 네 칸. 면접일은 shift 일 옮긴다(7의 배수라 요일이 같다). 지원자의 유형은 시즌의 유형이다 */
+function pastSeasonData(shift, at, admin, applicantType) {
   const past = freshSeasonData()
-  NG.APPLICANT_TABLES.forEach((t) => { past.newGradTables[t.key] = { fileName: `${t.name}.xlsx`, rows: NG.sampleRows(t.key), uploadedAt: at, uploadedBy: admin } })
+  NG.APPLICANT_TABLES.forEach((t) => { past.newGradTables[t.key] = { fileName: `${t.name}.xlsx`, rows: seasonSampleRows(t.key, applicantType), uploadedAt: at, uploadedBy: admin } })
   NG_KINDS.forEach((k) => {
     const short = k.name.replace(' 면접', '')
     past.newGradSchedule[slotKey(k.code, 'APPLICANT')] = { fileName: `면접일정_${short}_지원자.xlsx`, rows: NG.scheduleApplicantRows(k.code).map((r) => ({ ...r, interview_date: r.interview_date ? ymdAdd(r.interview_date, shift) : r.interview_date })), uploadedAt: at, uploadedBy: admin }
@@ -1367,7 +1355,7 @@ function pastSeasonData(shift, at, admin) {
  * 처음 한 번: 견본 시즌 셋(2026-12-03).
  *  1 지난 상반기: 면접일을 26주 앞으로 옮긴 견본. 마지막 면접일 다음 날 자동 마감, 마감 후 30일이 지나 목록에서 빠진다(주소로는 열린다)
  *  2 이번 하반기: 진행 중. 지금 db 에 있는 신입 데이터(면접위원 화면의 조도 이 시즌)
- *  3 하반기 추가 채용: 면접일을 3주 앞으로 옮긴 견본. 자동 마감했고 아직 30일이 안 되어 목록에 "마감"으로 보인다
+ *  3 하반기 인턴 채용(2026-12-14 전 이름 "하반기 추가 채용"): 면접일을 3주 앞으로 옮긴 견본. 자동 마감했고 아직 30일이 안 되어 목록에 "마감"으로 보인다
  * 1 · 3 은 진행 중으로 넣고 autoCloseSeasons 가 마감한다(마감 일시 = 마지막 면접일 다음 날 0시, 마감한 사람 없음)
  */
 function ensureSeasons() {
@@ -1376,13 +1364,14 @@ function ensureSeasons() {
   const base = { isDeleted: false, deletedAt: null, deletedBy: null, status: 'OPEN', closedAt: null, createdBy: admin, updatedBy: admin }
   // 시즌 ID는 NGR + 만든 날짜 + 신입용 시퀀스 번호(2026-12-05 DB 설계에 맞춤)
   const [past, cur, extra] = [newId('NGR', '2026-03-02'), newId('NGR', '2026-09-01'), newId('NGR', '2026-09-15')]
-  db.ngSeasons.push({ ...base, id: past, name: '2026년 상반기 신입 채용', year: 2026, half: 'H1', createdAt: '2026-03-02T09:00:00', updatedAt: '2026-05-20T10:00:00' })
+  // 시즌마다 유형이 하나다(2026-12-14). 견본: 상반기 · 하반기는 공채, 하반기 추가는 인턴(임의). 이름도 등록 팝업이 채우는 모양으로 바꿨다
+  db.ngSeasons.push({ ...base, id: past, name: '2026년 상반기 신입 공채 채용', year: 2026, half: 'H1', applicantType: 'OPEN', createdAt: '2026-03-02T09:00:00', updatedAt: '2026-05-20T10:00:00' })
   // 지금 시즌은 지원자 파일을 올리기 전이라 준비 중이다(2026-12-05). 면접위원 견본을 채우면(seedForInterviewer) 진행 중이 된다
-  db.ngSeasons.push({ ...base, id: cur, status: 'READY', name: '2026년 하반기 신입 채용', year: 2026, half: 'H2', createdAt: '2026-09-01T09:00:00', updatedAt: '2026-09-01T09:00:00' })
-  db.ngSeasons.push({ ...base, id: extra, name: '2026년 하반기 신입 추가 채용', year: 2026, half: 'H2', createdAt: '2026-09-15T09:00:00', updatedAt: '2026-10-20T10:00:00' })
+  db.ngSeasons.push({ ...base, id: cur, status: 'READY', name: '2026년 하반기 신입 공채 채용', year: 2026, half: 'H2', applicantType: 'OPEN', createdAt: '2026-09-01T09:00:00', updatedAt: '2026-09-01T09:00:00' })
+  db.ngSeasons.push({ ...base, id: extra, name: '2026년 하반기 신입 인턴 채용', year: 2026, half: 'H2', applicantType: 'INTERN', createdAt: '2026-09-15T09:00:00', updatedAt: '2026-10-20T10:00:00' })
   db.ngActive = cur
-  db.ngSeasonData.set(past, pastSeasonData(-182, '2026-05-20T10:00:00', admin))
-  db.ngSeasonData.set(extra, pastSeasonData(-21, '2026-10-20T10:00:00', admin))
+  db.ngSeasonData.set(past, pastSeasonData(-182, '2026-05-20T10:00:00', admin, 'OPEN'))
+  db.ngSeasonData.set(extra, pastSeasonData(-21, '2026-10-20T10:00:00', admin, 'INTERN'))
   autoCloseSeasons()
 }
 /** 시즌의 마지막 면접일(인성 · 직무 합쳐서). 일정이 없으면 null */
@@ -1414,7 +1403,7 @@ const ymdOf = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${S
 const listUntil = (s) => (s.status === 'CLOSED' && s.closedAt ? ymdAdd(ymdOf(s.closedAt), LIST_DAYS_AFTER_CLOSE) : null)
 const listed = (s) => !listUntil(s) || todayYmd() <= listUntil(s)
 // 마감한 사람은 수정아이디(updatedBy)로 본다(2026-12-05 사용자 결정. 마감한 뒤에는 고칠 수 없어 수정아이디가 곧 마감한 사람이다). 비었으면 자동 마감
-const seasonView = (s) => ({ id: s.id, name: s.name, year: s.year, half: s.half, halfName: HALF[s.half] || '', status: s.status, closedAt: s.closedAt, autoClosed: s.status === 'CLOSED' && !s.updatedBy, listUntil: listUntil(s), createdAt: s.createdAt, createdBy: s.createdBy, updatedAt: s.updatedAt, updatedBy: s.updatedBy })
+const seasonView = (s) => ({ id: s.id, name: s.name, year: s.year, half: s.half, halfName: HALF[s.half] || '', applicantType: s.applicantType, status: s.status, closedAt: s.closedAt, autoClosed: s.status === 'CLOSED' && !s.updatedBy, listUntil: listUntil(s), createdAt: s.createdAt, createdBy: s.createdBy, updatedAt: s.updatedAt, updatedBy: s.updatedBy })
 /** 목록 · 시즌 화면 머리에 보일 것: 지원자 수(유형), 조 · 면접위원 수, 면접 기간, 면접이 남은 지원자 수(지울 때 알린다) */
 function seasonSummary(s) {
   return withSeason(s.id, () => {
@@ -1425,7 +1414,6 @@ function seasonSummary(s) {
     return {
       ...seasonView(s),
       applicants: rows.length,
-      applicantTypes: NG_TYPES.filter((t) => rows.some((r) => (r.applicant_type || 'OPEN') === t)),
       groups: groups.length,
       interviewers: new Set(groups.flatMap((g) => g.interviewers.map((m) => m.employeeNo))).size,
       firstDate: dates[0] || null,
@@ -1447,11 +1435,14 @@ function createSeason(body) {
   if (name.length > 60) throw new ApiError(400, 'SEASON_NAME_TOO_LONG', '채용 시즌 이름은 60자까지 적을 수 있습니다.')
   if (!(year >= 2000 && year <= 2100)) throw new ApiError(400, 'SEASON_YEAR_INVALID', '연도를 골라 주세요.')
   if (!HALF[half]) throw new ApiError(400, 'SEASON_HALF_INVALID', '상반기 · 하반기를 골라 주세요.')
+  // 유형 하나(2026-12-14 사용자 결정 "중복선택이 불가하게"). 신입 유형이어야 한다. 사용을 끈 유형인지는 실제 서버가 코드 표로 본다(목업은 보지 않는다)
+  const applicantType = String(body?.applicantType || '')
+  if (!NG_TYPES.includes(applicantType)) throw new ApiError(400, 'SEASON_TYPE_INVALID', '유형을 골라 주세요.')
   const same = liveSeasons().find((s) => s.name === name)
   if (same) throw new ApiError(409, 'SEASON_NAME_TAKEN', listed(same) ? `"${name}"은 이미 있는 채용 시즌 이름입니다. 다른 이름을 적어 주세요.` : `"${name}"은 목록에서 빠진 지난 채용 시즌(마감 후 30일이 지남)의 이름입니다. 다른 이름을 적어 주세요.`)
   const now = new Date().toISOString()
   // 처음 상태는 준비 중(2026-12-05 사용자 결정). 지원자 파일을 처음 올리면 진행 중이 된다
-  const s = { id: newId('NGR'), name, year, half, status: 'READY', closedAt: null, isDeleted: false, deletedAt: null, deletedBy: null, createdAt: now, createdBy: me().name, updatedAt: now, updatedBy: me().name }
+  const s = { id: newId('NGR'), name, year, half, applicantType, status: 'READY', closedAt: null, isDeleted: false, deletedAt: null, deletedBy: null, createdAt: now, createdBy: me().name, updatedAt: now, updatedBy: me().name }
   db.ngSeasons.push(s)
   return s
 }
@@ -1480,7 +1471,8 @@ function seedForInterviewer() {
   }
   if (!db.ngDeletedApplicants.length && !NG.APPLICANT_TABLES.some((t) => db.newGradTables[t.key])) {
     const at = new Date().toISOString()
-    NG.APPLICANT_TABLES.forEach((t) => { db.newGradTables[t.key] = { fileName: `${t.name}.xlsx`, rows: NG.sampleRows(t.key), uploadedAt: at, uploadedBy: admin } })
+    const typ = db.ngSeasons.find((x) => x.id === db.ngActive)?.applicantType || 'OPEN'
+    NG.APPLICANT_TABLES.forEach((t) => { db.newGradTables[t.key] = { fileName: `${t.name}.xlsx`, rows: seasonSampleRows(t.key, typ), uploadedAt: at, uploadedBy: admin } })
     // 지원자 파일을 올린 것과 같으므로 준비 중이면 진행 중이 된다(2026-12-05)
     const sn = db.ngSeasons.find((x) => x.id === db.ngActive)
     if (sn?.status === 'READY') sn.status = 'OPEN'
@@ -2593,30 +2585,17 @@ const routes = [
     if (!meta) throw new ApiError(400, 'VALIDATION', '어느 정보의 파일인지 골라 주세요.')
     // 같은 정보를 다시 올리면 그 테이블이 새 파일의 내용으로 바뀐다. 다만 면접일이 지난 지원자의 줄은 앞의 것을 그대로 둔다(2026-11-27 사용자 결정)
     const closed = new Set(ngRows('applicant').map((r) => r.applicant_no).filter((no) => applicantClosed('NEW_GRAD', no).closed))
-    // 올릴 범위는 고르지 않는다(2026-12-03 사용자 결정): 파일의 유형 값을 읽어 **파일에 든 유형의 지원자 줄만** 바꾸고, 파일에 없는 유형의 앞 줄은 그대로 둔다
-    const old = db.newGradTables[table]?.rows || []
-    // 목업은 파일을 읽지 않는다: 파일 이름에 유형 이름(공채 · 인턴 · 장학생)이 하나만 있으면 그 유형의 지원자만 든 파일로, 아니면 세 유형이 모두 든 파일로 본다
-    const named = NG_TYPES.filter((t) => fileName.includes(labelOf(APPLICANT_TYPE, t)))
-    const fileTypes = named.length === 1 ? named : [...NG_TYPES]
-    let fresh = NG.sampleRows(table, named.length === 1 ? named[0] : '')
-    if (table === 'applicant') fresh = ngTypedRows(fresh, fileName)
-    // 그대로 둘 앞 줄: 파일에 없는 유형인 지원자의 줄. 기본사항은 줄의 유형으로, 나머지 정보는 지금 기본사항에서 그 지원자의 유형으로 가린다(기본사항에 없는 접수번호의 줄도 그대로 둔다)
-    const partial = fileTypes.length < NG_TYPES.length
-    let others = []
-    if (partial) {
-      const mine = new Set((table === 'applicant' ? old : ngRows('applicant')).filter((r) => fileTypes.includes(r.applicant_type || 'OPEN')).map((r) => r.applicant_no))
-      const coming = new Set(fresh.map((r) => r.applicant_no)) // 새 줄과 접수번호가 겹치는 앞 줄은 두 번 들어가지 않게 뺀다
-      others = old.filter((r) => !mine.has(r.applicant_no) && !coming.has(r.applicant_no))
-    }
-    const kept = keepClosedRows(fresh, partial ? old.filter((r) => !others.includes(r)) : old, 'applicant_no', closed)
-    // 다른 유형의 줄을 남겼을 때는 접수번호 순으로 다시 놓는다(목록의 순서가 올릴 때마다 달라지지 않게)
-    const rows = partial ? [...others, ...kept.rows].sort((a, b) => a.applicant_no.localeCompare(b.applicant_no)) : kept.rows
-    db.newGradTables[table] = { fileName, rows, uploadedAt: new Date().toISOString(), uploadedBy: me().name, kept: kept.kept }
-    // applicantTypes: 파일에 들어 있던 유형. keptOtherRows: 파일에 없는 유형이라 그대로 둔 앞 줄 수
-    // 준비 중인 시즌에 지원자 파일을 처음 올리면 진행 중이 된다(2026-12-05 사용자 결정. 어느 정보의 파일이든 처음 한 번)
+    // 시즌의 유형이 지원자 모두의 유형이다(2026-12-14 사용자 결정). 파일의 유형 값은 보지 않고, 다시 올리면 그 정보 전체가 새 파일의 내용으로 바뀐다.
+    // ("파일에 든 유형의 줄만 바꾸기"(2026-12-03)는 시즌에 유형이 하나뿐이라 없앴다.) 면접일이 지난 지원자의 줄은 앞의 것을 그대로 둔다
     const sn = db.ngSeasons.find((x) => x.id === db.ngActive)
+    const old = db.newGradTables[table]?.rows || []
+    const fresh = seasonSampleRows(table, sn?.applicantType || 'OPEN') // 목업은 파일을 읽지 않는다: 견본 줄을 올린 것으로 본다
+    const kept = keepClosedRows(fresh, old, 'applicant_no', closed)
+    const rows = kept.rows
+    db.newGradTables[table] = { fileName, rows, uploadedAt: new Date().toISOString(), uploadedBy: me().name, kept: kept.kept }
+    // 준비 중인 시즌에 지원자 파일을 처음 올리면 진행 중이 된다(2026-12-05 사용자 결정. 어느 정보의 파일이든 처음 한 번)
     if (sn?.status === 'READY') sn.status = 'OPEN'
-    return { table, name: meta.name, ...uploadResult(db.newGradTables[table]), applicantTypes: fileTypes, keptOtherRows: others.length }
+    return { table, name: meta.name, ...uploadResult(db.newGradTables[table]) }
   }],
   // ---- 신규 채용: 2026-12-03 사용자 지시로 주석 처리했다(채용 시즌으로 바꿈. 나중에 필요하면 지운다) ----
   /*
@@ -2754,32 +2733,8 @@ const routes = [
     // 면접 종류는 파일을 넣은 칸이 정한다(2026-12-03 사용자 결정). 파일 안에 면접 종류 열은 없다
     const type = ngKindOf(String(form.get('interviewType') || ''))
     const slot = slotKey(type, kind)
-    // 올릴 범위는 고르지 않는다(2026-12-03 사용자 지시). 파일에 든 지원자의 유형의 줄만 바꾸고, 파일에 없는 유형의 앞 줄은 그대로 둔다.
-    // 일정 파일에는 유형 칸이 없어 유형은 저장된 기본사항에서 읽는다(지원자 일정: 접수번호, 면접위원: 그 조에 든 지원자).
-    // 목업은 파일을 읽지 않는다: 파일 이름에 유형 이름(공채 · 인턴 · 장학생)이 하나만 있으면 그 유형의 지원자만 든 파일로, 아니면 세 유형이 모두 든 파일로 본다
-    const named = NG_TYPES.filter((t) => fileName.includes(labelOf(APPLICANT_TYPE, t)))
-    const applicantType = named.length === 1 ? named[0] : ''
+    // 다시 올리면 그 칸의 일정 전체가 새 파일의 내용으로 바뀐다(2026-12-14: 시즌에 유형이 하나뿐이라 "파일에 든 유형의 줄만 바꾸기"(2026-12-03)를 없앴다)
     let fresh = kind === 'APPLICANT' ? NG.scheduleApplicantRows(type) : NG.scheduleInterviewerRows(type)
-    let others = []
-    // 조의 유형을 알 수 없으면(지원자 일정이 아직 없다) 면접위원 파일은 표 전체를 바꾼다(임시)
-    if (applicantType && (kind === 'APPLICANT' || schedRows(type, 'APPLICANT').length)) {
-      const old = db.newGradSchedule[slot]?.rows || []
-      const typeOf = new Map(ngRows('applicant').map((r) => [r.applicant_no, r.applicant_type || 'OPEN']))
-      // 목업은 파일을 읽지 않는다: 견본에서 그 유형인 지원자의 줄(면접위원은 그 지원자가 든 조의 줄)만 새 줄로 본다
-      const sampleNos = new Set(NG.sampleRows('applicant', applicantType).map((r) => r.applicant_no))
-      if (kind === 'APPLICANT') {
-        fresh = fresh.filter((r) => sampleNos.has(r.applicant_no))
-        const coming = new Set(fresh.map((r) => r.applicant_no))
-        others = old.filter((r) => !coming.has(r.applicant_no) && typeOf.get(r.applicant_no) !== applicantType)
-      } else {
-        const sampleCodes = new Set(NG.scheduleApplicantRows(type).filter((r) => sampleNos.has(r.applicant_no)).map((r) => r.group_code))
-        fresh = fresh.filter((r) => sampleCodes.has(r.group_code))
-        // 조의 유형: 저장된 지원자 일정에서 그 조에 든 지원자의 유형
-        const mine = new Set(schedRows(type, 'APPLICANT').filter((r) => typeOf.get(r.applicant_no) === applicantType).map((r) => r.group_code))
-        const coming = new Set(fresh.map((r) => r.group_code))
-        others = old.filter((r) => !coming.has(r.group_code) && !mine.has(r.group_code))
-      }
-    }
     // 면접일이 지난 조는 그대로 둔다(2026-12-04 DB 대조 점검 C-3. 지원자 파일이 면접일이 지난 지원자를 남기는 것과 같다).
     // 앞 줄에서 그 조의 줄을 남기고, 새 파일의 그 조 줄과 그 조에 든 지원자의 줄은 버린다. 남긴 조 수는 올린 기록에 적는다(keptGroups)
     // 앞 줄이 없는 조(이 파일을 처음 올린다)는 남길 것이 없으므로 새 파일의 줄을 그대로 쓴다
@@ -2788,18 +2743,15 @@ const routes = [
     const keepCodes = new Set(keptPast.map((r) => r.group_code))
     const pastNos = new Set(schedRows(type, 'APPLICANT').filter((r) => keepCodes.has(r.group_code)).map((r) => r.applicant_no))
     fresh = fresh.filter((r) => !keepCodes.has(r.group_code) && !(kind === 'APPLICANT' && pastNos.has(r.applicant_no)))
-    others = others.filter((r) => !keepCodes.has(r.group_code))
     const keptGroups = keepCodes.size
-    const rows = [...keptPast, ...others, ...fresh]
+    const rows = [...keptPast, ...fresh]
     db.newGradSchedule[slot] = { fileName, rows, uploadedAt: new Date().toISOString(), uploadedBy: me().name, keptGroups }
-    // 파일을 다시 올리면 화면에서 고친 내용은 새 파일의 내용으로 바뀐다(한 유형만 든 파일이면 새 파일에 든 조만). 면접일이 지난 조는 그대로 둔다
+    // 파일을 다시 올리면 화면에서 고친 내용은 새 파일의 내용으로 바뀐다. 면접일이 지난 조는 그대로 둔다
     if (kind === 'APPLICANT') {
-      if (applicantType) new Set(fresh.map((r) => r.group_code)).forEach((code) => db.ngGroupMeta.delete(slotKey(type, code)))
-      else [...db.ngGroupMeta.keys()].filter((k) => k.startsWith(`${type}:`) && !keepCodes.has(k.slice(type.length + 1))).forEach((k) => db.ngGroupMeta.delete(k))
+      [...db.ngGroupMeta.keys()].filter((k) => k.startsWith(`${type}:`) && !keepCodes.has(k.slice(type.length + 1))).forEach((k) => db.ngGroupMeta.delete(k))
     }
     db.ngScheduleRev += 1
-    // applicantTypes: 파일에 들어 있던 유형. keptOtherRows: 파일에 없는 유형이라 그대로 둔 앞 줄 수
-    return { interviewType: type, interviewTypeName: ngKindName(type), kind, name: meta.name, ...uploadResult(db.newGradSchedule[slot]), applicantTypes: applicantType ? [applicantType] : [...NG_TYPES], keptOtherRows: others.length }
+    return { interviewType: type, interviewTypeName: ngKindName(type), kind, name: meta.name, ...uploadResult(db.newGradSchedule[slot]) }
   }],
   // 경력: 지원자 정보는 채용 시스템에서 API로 가져온다(엑셀을 올리지 않는다)
   ['GET', '/experienced/applicant-sync', () => {

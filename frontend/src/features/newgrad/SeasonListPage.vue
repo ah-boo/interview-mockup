@@ -7,6 +7,7 @@
 //   - 경력은 이번에 바꾸지 않는다(채용 시스템에서 자동으로 넘어온다).
 // 2026-12-03 사용자 결정: 마지막 면접일 다음 날 자동으로 마감되고(서버), 마감 후 30일이 지나면 이 목록에서 빠진다(서버가 빼고 준다).
 //   마감한 줄의 상태 아래에 목록에 보이는 마지막 날을, 자동 마감이면 "수정" 칸의 사람 자리에 "자동 마감"을 적는다.
+// 2026-12-14 사용자 결정: 시즌마다 유형이 하나다(등록 팝업에서 고른다). 이름 아래 줄의 유형은 파일에서 모은 것 대신 시즌의 유형을 적는다.
 // 이전 화면의 "신규 채용"(지원자를 모두 지우고 새로 받기)은 이 구조로 바뀌어 주석 처리했다(ApplicantsTab.vue).
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -94,7 +95,7 @@ function created(s) {
           <tr v-for="s in shown" :key="s.id" class="row-line cursor-pointer" tabindex="0" title="눌러서 이 채용 시즌의 지원자와 면접 일정 보기" @click="open(s)" @keydown.enter="open(s)">
             <td class="td">
               <span class="block max-w-[420px] truncate font-semibold" :title="s.name">{{ s.name }}</span>
-              <span class="block text-[0.84rem] text-faint">{{ s.year }}년 {{ labelOf(RECRUITMENT_HALF, s.half) }}<template v-if="s.applicantTypes.length"> · {{ s.applicantTypes.map((t) => labelOf(APPLICANT_TYPE, t)).join(' · ') }}</template></span>
+              <span class="block text-[0.84rem] text-faint">{{ s.year }}년 {{ labelOf(RECRUITMENT_HALF, s.half) }}<template v-if="s.applicantType"> · {{ labelOf(APPLICANT_TYPE, s.applicantType) }}</template></span>
             </td>
             <td class="td whitespace-nowrap tabular-nums">
               <template v-if="s.firstDate">{{ day(s.firstDate) }} ~ {{ day(s.lastDate) }}</template>

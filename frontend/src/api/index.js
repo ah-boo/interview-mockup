@@ -116,16 +116,15 @@ let ngSeason = null
 export const setNewGradSeason = (id) => (ngSeason = id)
 const ng = (path) => `/new-grad/seasons/${ngSeason}${path}`
 export const seasonApi = {
-  list: () => http.get('/new-grad/seasons'), // { items[{ id, name, year, half, halfName, status(READY 준비 중 · OPEN 진행 중 · CLOSED 마감), applicants, applicantTypes[], groups, interviewers, firstDate, lastDate, upcomingApplicants, closedAt, autoClosed, listUntil, createdAt, createdBy, updatedAt, updatedBy }] }(최근에 만든 것부터)
-  create: (body) => http.post('/new-grad/seasons', body), // { name(60자까지), year, half(H1 · H2) } → 시즌 하나(준비 중. 지원자 파일을 처음 올리면 진행 중). 이름이 겹치면 409 SEASON_NAME_TAKEN
+  list: () => http.get('/new-grad/seasons'), // { items[{ id, name, year, half, halfName, applicantType(시즌의 유형 하나: OPEN · INTERN · SCHOLARSHIP), status(READY 준비 중 · OPEN 진행 중 · CLOSED 마감), applicants, groups, interviewers, firstDate, lastDate, upcomingApplicants, closedAt, autoClosed, listUntil, createdAt, createdBy, updatedAt, updatedBy }] }(최근에 만든 것부터)
+  create: (body) => http.post('/new-grad/seasons', body), // { name(60자까지), year, half(H1 · H2), applicantType(신입 유형 하나. 2026-12-14) } → 시즌 하나. 유형이 없거나 신입 유형이 아니면 400 SEASON_TYPE_INVALID.(준비 중. 지원자 파일을 처음 올리면 진행 중). 이름이 겹치면 409 SEASON_NAME_TAKEN
   get: (id) => http.get(`/new-grad/seasons/${id}`), // 시즌 하나(목록의 한 줄과 같은 모양). 지웠으면 404 SEASON_NOT_FOUND
   close: (id) => http.post(`/new-grad/seasons/${id}/close`), // 마감: 그 시즌은 보기만 된다(올리기 · 고치기 · 다시 만들기는 409 SEASON_CLOSED). 면접위원 화면에서 빠진다. 되돌리지 않는다(다시 열기는 2026-12-05에 없앴다)
   remove: (id) => http.del(`/new-grad/seasons/${id}`), // 지우기(삭제 표시. 그 아래 지원자 · 일정 · 질문도 함께) → { id }
 }
 export const newGradApi = {
   applicantFiles: () => http.get(ng('/applicant-files')),
-  // 올릴 범위는 보내지 않는다(2026-12-03 사용자 결정). 서버가 파일의 유형 값을 읽어 파일에 든 유형의 지원자 줄만 바꾸고, 파일에 없는 유형의 줄은 그대로 둔다.
-  // 답에 applicantTypes(파일에 들어 있던 유형) · keptOtherRows(파일에 없는 유형이라 그대로 둔 앞 줄 수). 유형이 빈 줄은 400 APPLICANT_TYPE_REQUIRED, 알 수 없는 값은 400 APPLICANT_TYPE_INVALID
+  // 올릴 범위는 보내지 않는다(2026-12-03 사용자 결정). 2026-12-14부터 지원자의 유형은 시즌의 유형이다(파일의 유형 값은 보지 않는다). 다시 올리면 그 정보 전체가 바뀐다(면접일이 지난 지원자의 줄은 그대로, 답의 kept)
   uploadApplicantFile: (table, file) => http.upload(ng('/applicant-files'), fileForm({ table }, file)),
   applicants: (params) => http.get(ng('/applicants'), params), // { q, applicantType, applyDivision(지원부문. 같은 값만), questionState(CHECK 면 확인이 필요한 지원자만), page, size } → 줄마다 questions[] · questionState, 응답에 questionSummary · applyDivisions[지원부문 셀렉트 박스에 넣을 값. 지원자 전체에서 모은 것]
   applicant: (applicantNo) => http.get(ng(`/applicants/${applicantNo}`)), // 지원자 팝업: { applicant, brief, interviews[면접 종류마다 생성 결과와 질문], questionState }
@@ -145,7 +144,7 @@ export const newGradApi = {
   // startNewRecruitment: () => http.post(ng('/new-recruitment')), // → { deleted, deletedDate('YYYYMMDD'), groups(지운 조의 수) }. 면접 일정(조 · 조의 지원자 · 조의 면접위원)도 모두 지운다(일정도 실제로 지우지 않고 삭제 유무 · 삭제일을 적는다). 지울 지원자가 없으면 409 NO_APPLICANTS
   // 일정 파일은 칸 넷이다: 면접 종류(인성 PERSONALITY · 직무 JOB) × 파일(지원자 일정 APPLICANT · 면접위원 INTERVIEWER)(2026-12-03 사용자 결정)
   scheduleFiles: () => http.get(ng('/schedule-files')), // { items[{ interviewType, interviewTypeName, kind, name, upload }] }(4개)
-  // 면접 종류는 파일을 넣은 칸이 정한다(파일 안의 열이 아니다). 올릴 범위는 보내지 않는다: 서버가 파일에 든 지원자의 유형으로 바꿀 줄을 정한다
+  // 면접 종류는 파일을 넣은 칸이 정한다(파일 안의 열이 아니다). 올릴 범위는 보내지 않는다. 다시 올리면 그 칸의 일정 전체가 바뀐다(면접일이 지난 조는 그대로. 2026-12-14부터 유형마다 바꾸기는 없다)
   uploadScheduleFile: (interviewType, kind, file) => http.upload(ng('/schedule-files'), fileForm({ interviewType, kind }, file)),
   // 면접 종류 하나의 조. { interviewType, kinds[{ interviewType, name, groups }], grantedInterviewers(두 면접 종류를 합친 권한 받은 사람), items[조: interviewType, groupCode, date, locked, applicants, interviewers], unassigned[그 면접 종류에서 조가 없는 지원자], summary }
   schedule: (interviewType) => http.get(ng('/schedule'), { interviewType }), // interviewType: PERSONALITY · JOB · ALL(두 면접 종류를 함께. 2026-12-03). unassigned[].missingKinds = 그 지원자가 조가 없는 면접 종류

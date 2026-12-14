@@ -9,6 +9,8 @@
 //   (3) 파일 올리기 창에 유형별 지원자 수를 넘겼다(범위 "전체"로 다시 올리기 전에 묻는 데 썼다). 범위를 뺀 2026-12-03에 없앴다.
 // 2026-12-03 사용자 지시: 목록의 검색 줄을 "유형 셀렉트 박스 - 지원부문 셀렉트 박스 - 지원자명 입력 - 확인 필요만" 순서로 바꿨다. 유형은 탭이었고, 지원부문으로 거르는 것은 새로 생겼다.
 //   지원부문의 고를 값은 서버가 목록 응답에 함께 준다(applyDivisions. 지원자 전체에서 모은 값).
+// 2026-12-14 사용자 결정: 시즌마다 유형이 하나라 목록의 유형 고르기와 유형 칸을 뺐다(유형은 시즌 머리에 보인다).
+//   지원자 파일의 유형 값은 보지 않는다(올리는 파일이 어느 유형인지 확인할 수 없다). 다시 올리면 그 정보 전체가 바뀐다. 올리기 팝업 맨 위에 시즌의 유형을 한 줄로 알린다.
 // 2026-12-03 사용자 지시: 파일 올리기 창에서 "올릴 범위"를 뺐다. 올리는 파일에 유형 값이 있어, 서버가 그 값을 읽어 파일에 든 유형의 줄만 바꾼다(위 (3)의 유형별 지원자 수도 더는 넘기지 않는다).
 // 2026-12-03 사용자 지시: "신규 채용" 단추를 더했다. 지원자가 있을 때만 보이고, 누르면 안내 창(NewRecruitmentDialog.vue)을 띄운 뒤 지금 있는 지원자를 모두 지운다(실제로는 삭제 유무 Y · 삭제일을 적는다). 면접 일정(조 · 면접위원)도 함께 모두 지운다.
 // 질문 확인 부분은 기존 목업의 "질문 생성" 탭(생성 결과, 확인 필요, 줄의 다시 만들기, 확인 필요 n명 다시 만들기)과 "면접자 팝업"의 질문 탭을 본보기로 썼다. 경력 탭과 같은 부품을 쓴다.
@@ -34,7 +36,7 @@ import { newGradApi, systemApi } from '@/api/index.js'
 import { useQuestionCheck } from '@/lib/question-check.js'
 import { useUi } from '@/stores/ui.js'
 import { md, mdhm } from '@/lib/format.js'
-import { APPLICANT_TYPE, codeOptions, labelOf } from '@/lib/labels.js'
+import { APPLICANT_TYPE, labelOf } from '@/lib/labels.js'
 
 const ui = useUi()
 const files = ref(null) // { items[{ table, name, upload }], applicantCount, orphanRows }
@@ -42,7 +44,6 @@ const list = ref({ items: [], total: 0 })
 const loaded = ref(false)
 const failed = ref(false) // 파일 목록이나 지원자 목록을 읽지 못했다
 const q = ref('')
-const type = ref('')
 const division = ref('') // 지원부문(기본사항의 apply_division). '' 이면 전체
 const page = ref(0)
 const SIZE = 50
@@ -72,8 +73,6 @@ const KEYWORDS = {
   applicant_award: ['수상'], applicant_activity: ['활동'], applicant_career: ['경력사항', '경력'], applicant_essay: ['에세이'],
 }
 const kinds = computed(() => (files.value?.items || []).map((t) => ({ key: t.table, name: t.name, keywords: KEYWORDS[t.table] || [t.name], existing: t.upload })))
-// 유형 고르기: 신입 유형 셋(값은 고정), 코드 표의 이름 · 순서 · 사용 여부를 따른다(2026-12-06 codes.md 0.1절)
-const TYPE_TABS = computed(() => [{ value: '', label: '전체' }, ...codeOptions(APPLICANT_TYPE, { keys: ['OPEN', 'INTERN', 'SCHOLARSHIP'], keep: type.value })])
 
 async function loadFiles() {
   files.value = await newGradApi.applicantFiles()
@@ -87,7 +86,7 @@ const { summary, onlyCheck, busy, openId, detail, openIndex, open, close, prev, 
 let listSeq = 0
 async function loadList() {
   const my = ++listSeq
-  const r = await newGradApi.applicants({ q: q.value.trim(), applicantType: type.value, applyDivision: division.value, questionState: onlyCheck.value ? 'CHECK' : '', page: page.value, size: SIZE })
+  const r = await newGradApi.applicants({ q: q.value.trim(), applyDivision: division.value, questionState: onlyCheck.value ? 'CHECK' : '', page: page.value, size: SIZE })
   if (my === listSeq) list.value = r
 }
 async function reload() {
@@ -145,7 +144,6 @@ async function startRecruit() {
     recruit.value = null
     // 거르던 것을 풀고 처음부터 다시 읽는다
     q.value = ''
-    type.value = ''
     division.value = ''
     onlyCheck.value = false
     page.value = 0
@@ -166,8 +164,8 @@ const divisions = computed(() => list.value.applyDivisions || [])
 watch(divisions, (d) => {
   if (division.value && !d.includes(division.value)) division.value = ''
 })
-// 유형 · 지원부문 · 검색 · "확인 필요만"을 바꾸면 첫 쪽부터 다시 읽는다
-watch([q, type, division, () => onlyCheck.value], () => {
+// 지원부문 · 검색 · "확인 필요만"을 바꾸면 첫 쪽부터 다시 읽는다
+watch([q, division, () => onlyCheck.value], () => {
   page.value = 0
   readList()
 })
@@ -189,7 +187,10 @@ const fileWarnings = computed(() => [
   ...(!baseMissing.value && files.value?.orphanRows ? [`기본사항에 없는 접수번호의 줄이 ${files.value.orphanRows}개 있습니다. 그 줄은 어느 지원자에게도 붙지 않습니다.`] : []),
 ])
 
-// 올릴 범위는 고르지 않는다(2026-12-03 사용자 결정). 파일의 유형 값으로 바꿀 줄이 정해진다
+// 올린 지원자는 모두 시즌의 유형이다(2026-12-14). 팝업 맨 위에 알린다
+const typeName = computed(() => labelOf(APPLICANT_TYPE, season.value?.applicantType))
+// 받침에 맞춘 "으로 · 로"(받침이 없거나 ㄹ이면 "로")
+const ro = (w) => { const c = (w || '').charCodeAt(w.length - 1) - 0xac00; const f = c >= 0 && c < 11172 ? c % 28 : 0; return f === 0 || f === 8 ? '로' : '으로' }
 const upload = (table, file) => newGradApi.uploadApplicantFile(table, file)
 function uploaded({ ok = 1, failed = 0 } = {}) {
   reload()
@@ -261,9 +262,6 @@ const infoSummary = (a) => {
     <div class="grid items-start gap-4 min-[1400px]:grid-cols-[minmax(0,1fr)_380px]">
       <section class="card min-w-0">
         <div class="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
-          <select v-model="type" class="input h-9 w-[124px] shrink-0" aria-label="유형">
-            <option v-for="t in TYPE_TABS" :key="t.value || 'all'" :value="t.value">{{ t.value ? t.label : '유형 전체' }}</option>
-          </select>
           <select v-model="division" class="input h-9 w-[176px] shrink-0" aria-label="지원부문">
             <option value="">지원부문 전체</option>
             <option v-for="d in divisions" :key="d" :value="d">{{ d }}</option>
@@ -280,7 +278,6 @@ const infoSummary = (a) => {
             <thead>
               <tr class="border-b border-line">
                 <th class="th w-[140px] whitespace-nowrap">지원자</th>
-                <th class="th w-[70px] whitespace-nowrap">유형</th>
                 <th class="th w-[160px] whitespace-nowrap">지원 직군</th>
                 <th class="th w-[100px] whitespace-nowrap">전공계열</th>
                 <th class="th w-[96px] whitespace-nowrap">올라온 정보</th>
@@ -295,7 +292,6 @@ const infoSummary = (a) => {
                   <span class="flex items-center gap-1 whitespace-nowrap font-semibold">{{ a.name }}<Lock v-if="a.closed" :size="12" class="shrink-0 text-faint" :aria-label="closedTip(a)" /></span>
                   <span class="block whitespace-nowrap text-[0.84rem] tabular-nums text-faint">{{ a.applicantNo }}</span>
                 </td>
-                <td class="td whitespace-nowrap">{{ labelOf(APPLICANT_TYPE, a.applicantType) }}</td>
                 <td class="td">
                   <span class="block max-w-[150px] truncate" :title="a.jobCategory">{{ a.jobCategory }}</span>
                   <span class="block max-w-[150px] truncate text-[0.84rem] text-faint" :title="`${a.applyDivision} · ${a.jobGroup}`">{{ a.applyDivision }} · {{ a.jobGroup }}</span>
@@ -326,10 +322,10 @@ const infoSummary = (a) => {
           <Pager v-model:page="page" :size="SIZE" :total="list.total" unit="명" />
         </template>
         <template v-else-if="loaded">
-          <EmptyState v-if="total && onlyCheck && !q && !type && !division" title="확인이 필요한 지원자가 없습니다" hint="모든 지원자의 질문이 정상적으로 만들어졌습니다.">
+          <EmptyState v-if="total && onlyCheck && !q && !division" title="확인이 필요한 지원자가 없습니다" hint="모든 지원자의 질문이 정상적으로 만들어졌습니다.">
             <template #icon><CircleCheckBig :size="22" /></template>
           </EmptyState>
-          <EmptyState v-else-if="total" title="찾는 지원자가 없습니다" hint="유형과 지원부문, 지원자명을 다시 확인해 주세요.">
+          <EmptyState v-else-if="total" title="찾는 지원자가 없습니다" hint="지원부문과 지원자명을 다시 확인해 주세요.">
             <template #icon><Users :size="22" /></template>
           </EmptyState>
           <EmptyState v-else title="등록된 지원자가 없습니다" :hint="closed ? '마감한 채용 시즌이라 지원자 파일을 올릴 수 없습니다.' : baseMissing ? '기본사항 파일을 올려야 지원자가 목록에 나옵니다.' : '지원자 파일 올리기를 눌러 엑셀 파일 8개를 올려 주세요.'">
@@ -360,7 +356,7 @@ const infoSummary = (a) => {
           </ul>
           <p v-if="baseMissing" class="flex items-start gap-2 text-[0.84rem] leading-snug text-warn"><TriangleAlert :size="15" class="mt-0.5 shrink-0" />기본사항 파일이 없어 지원자가 목록에 나오지 않습니다. 기본사항을 올려 주세요.</p>
           <p v-else-if="files.orphanRows" class="flex items-start gap-2 text-[0.84rem] leading-snug text-warn"><TriangleAlert :size="15" class="mt-0.5 shrink-0" />기본사항에 없는 접수번호의 줄이 {{ files.orphanRows }}개 있습니다. 그 줄은 어느 지원자에게도 붙지 않습니다.</p>
-          <p class="text-[0.78rem] leading-snug text-faint">같은 정보의 파일을 다시 올리면 파일에 든 유형(공채 · 인턴 · 장학생)의 지원자 줄이 새 파일의 내용으로 바뀝니다. 파일에 없는 유형의 줄과 다른 정보는 그대로입니다.</p>
+          <p class="text-[0.78rem] leading-snug text-faint">같은 정보의 파일을 다시 올리면 그 정보 전체가 새 파일의 내용으로 바뀝니다(면접일이 지난 지원자는 그대로). 다른 정보는 그대로입니다.</p>
         </div>
       </section>
       </div>
@@ -371,8 +367,8 @@ const infoSummary = (a) => {
       title="지원자 파일 올리기"
       :kinds="kinds"
       hint="파일 8개를 한 번에 고를 수 있습니다 · 파일 하나가 정보 하나 · 첫 행은 열 이름"
-      :notes="['모든 파일은 접수번호로 이어집니다. 기본사항에 있는 지원자가 목록에 나옵니다.', '파일의 유형 값(공채 · 인턴 · 장학생)을 읽어 그 유형 지원자의 줄만 바꿉니다. 파일에 없는 유형의 줄은 그대로 둡니다.', '여덟 개를 한 번에 올리지 않아도 됩니다. 빠진 정보는 나중에 그 파일만 올리면 됩니다.']"
-      by-file-type
+      :notes="['모든 파일은 접수번호로 이어집니다. 기본사항에 있는 지원자가 목록에 나옵니다.', '여덟 개를 한 번에 올리지 않아도 됩니다. 빠진 정보는 나중에 그 파일만 올리면 됩니다.']"
+      :lead="typeName ? `이 채용 시즌은 ${typeName} 시즌입니다. 올린 지원자는 모두 ${typeName}${ro(typeName)} 보고, ${typeName} 에이전트로 질문을 만듭니다.` : ''"
       :upload="upload"
       @uploaded="uploaded"
       @close="dialog = false"
