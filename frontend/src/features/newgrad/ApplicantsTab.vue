@@ -1,6 +1,8 @@
 <script setup>
 // 신입 > 지원자 탭 · 질문 탭(view). 2026-12-14 사용자 결정으로 "지원자 · 질문" 탭 하나를 둘로 나눴다. 목록 읽기와 지원자 팝업은 같고, 보이는 것만 다르다:
-//   - 지원자(view 'applicants', 처음 탭): 단추 "지원자 파일 올리기", 파일 경고, 목록 열 지원자 · 지원 직군 · 전공계열 · 올라온 정보, 거르기 지원부문 · 검색, 오른쪽 "지원자 파일" 카드.
+//   - 지원자(view 'applicants', 처음 탭): 단추 "지원자 파일 올리기", 파일 경고, 목록 열 지원자 · 지원 직군 · 전공계열 · 사전 리포트 · 질문 · 면접 일정, 거르기 지원부문 · 검색.
+//     2026-12-14 사용자 결정: "올라온 정보"를 빼고 지원자의 상태 세 칸(사전 리포트 · 질문 · 면접 일정)을 글 배지로 보인다(시안 Ⓐ, "Y/N보다는 생성/미생성 같은 텍스트로").
+//     "지원자 파일" 카드는 같은 날 지웠다.
 //   - 질문(view 'questions', ?tab=questions): 단추 "질문 n명 다시 만들기" · "질문 엑셀 내려받기", 다시 만들기 예약 줄, 숫자 줄(질문 확인 필요 크게), 목록 열 지원자 · 지원 직군 · 질문(다시 만들기),
 //     거르기 지원부문 · 검색 · 확인 필요만, 오른쪽 "면접 질문" 카드. 확인이 필요한 줄의 왼쪽 빨간 세로선은 질문 탭에만 둔다.
 //   - 열이 줄어 오른쪽 카드를 1024px 이상에서 목록 옆에 둔다(그전에는 1400px 미만이면 목록 아래로 내려가 1366 화면의 첫 화면에 없었다).
@@ -25,11 +27,10 @@
 //   지원자 질문 창에는 다시 만들기 단추가 없다(서버가 면접 종류마다 locked 로 준다).
 import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ChevronRight, CircleCheckBig, CircleOff, Download, ListChecks, Lock, RefreshCw, TriangleAlert, Upload, Users } from 'lucide-vue-next'
+import { ChevronRight, CircleCheckBig, Download, ListChecks, Lock, RefreshCw, TriangleAlert, Upload, Users } from 'lucide-vue-next'
 import NewGradHead from './NewGradHead.vue'
 import ExcelUploadDialog from './ExcelUploadDialog.vue'
 import QuestionExportDialog from './QuestionExportDialog.vue'
-import CardHead from '@/components/CardHead.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import LoadFailed from '@/components/LoadFailed.vue'
 import SearchBox from '@/components/SearchBox.vue'
@@ -43,7 +44,7 @@ import { newGradApi, systemApi } from '@/api/index.js'
 import { useQuestionCheck } from '@/lib/question-check.js'
 import { useUi } from '@/stores/ui.js'
 import { md, mdhm } from '@/lib/format.js'
-import { APPLICANT_TYPE, labelOf } from '@/lib/labels.js'
+import { APPLICANT_QUESTION_STATE, APPLICANT_TYPE, BRIEF_STATE, QUESTION_RESULT, SCHEDULE_STATE, kindName, labelOf, toneOf } from '@/lib/labels.js'
 
 const props = defineProps({ view: { type: String, default: 'applicants' } }) // 'applicants' 지원자 탭 | 'questions' 질문 탭
 const isQ = computed(() => props.view === 'questions')
@@ -191,7 +192,7 @@ const total = computed(() => files.value?.applicantCount || 0)
 // 면접일이 지난 지원자: 정보를 고칠 수 없다(이름 옆 자물쇠의 도움말. 2026-11-27 사용자 결정). 엑셀을 다시 올려도 그 지원자의 줄은 바뀌지 않는다
 const closedTip = (a) => `면접일(${md(`${a.lastInterviewDate}T00:00:00`)})이 지나 고칠 수 없습니다`
 const baseMissing = computed(() => uploadedCount.value > 0 && !files.value.items.find((t) => t.table === 'applicant')?.upload)
-// 목록 위에 적는 파일 경고(오른쪽 카드와 같은 내용. 1366 화면에서는 카드가 목록 아래에 있다)
+// 목록 위에 적는 파일 경고(2026-12-14 "지원자 파일" 카드를 지운 뒤로는 파일 상태를 알리는 곳이 여기뿐이다)
 const missingFiles = computed(() => (uploadedCount.value ? (files.value?.items || []).filter((t) => !t.upload).map((t) => t.name) : []))
 const fileWarnings = computed(() => [
   ...(baseMissing.value ? ['기본사항 파일이 없어 지원자가 목록에 나오지 않습니다. 기본사항을 올려 주세요.'] : []),
@@ -210,8 +211,14 @@ function uploaded({ ok = 1, failed = 0 } = {}) {
   if (failed) ui.toast(`지원자 파일 ${ok}개를 올렸고 ${failed}개는 올리지 못했습니다. 팝업에서 다시 올릴 수 있습니다. 목록을 새로 읽었습니다.`)
   else ui.toast('지원자 파일을 올렸습니다. 목록을 새로 읽었습니다.', 'ok')
 }
-// 지원자마다 올라온 정보: [이름, 줄 수]
-const infoOf = (a) => [['학력', a.counts.education], ['과목', a.counts.course], ['어학 · 자격', a.counts.certificate], ['수상', a.counts.award], ['활동', a.counts.activity], ['경력', a.counts.career], ['에세이', a.counts.essay ? 1 : 0]]
+// 지원자 상태 세 칸(지원자 탭. 2026-12-14): [표, 값, 도움말]
+const qStateOf = (a) => (a.questions.length && a.questions.every((q) => q.status === 'NONE') ? 'NONE' : a.questionState)
+const kindShort = (q) => kindName(q.interviewType, q.interviewTypeName).replace(/ 면접$/, '')
+const stateCells = (a) => [
+  [BRIEF_STATE, a.briefState, { READY: '사전 리포트가 있습니다', RUNNING: '사전 리포트를 다시 만드는 중입니다', NONE: '밤 자동 생성이 아직 만들지 않았습니다' }[a.briefState]],
+  [APPLICANT_QUESTION_STATE, qStateOf(a), a.questions.map((q) => `${kindShort(q)} ${labelOf(QUESTION_RESULT, q.status)}`).join(' · ')],
+  [SCHEDULE_STATE, a.scheduleState, (a.schedules || []).map((s) => `${s.name.replace(/ 면접$/, '')} ${s.date ? md(`${s.date}T00:00:00`) : '일정 없음'}`).join(' · ')],
+]
 
 // 위쪽 숫자: "질문 확인 필요"만 크게 따로 그리고(checkCount), 나머지는 작은 한 줄이다
 // 이름은 경력 탭과 같게 쓴다(2026-11-27 전체 점검: 같은 단추 · 숫자의 이름이 신입과 경력에서 달랐다)
@@ -223,12 +230,6 @@ const stats = computed(() => [
 ])
 // 확인이 필요한 면접 종류의 까닭(첫 번째 것)
 const reasonOf = (a) => a.questions.find((x) => x.check)?.reason || ''
-// 정보 가운데 줄이 있는 것의 수와 없는 것의 이름
-const infoSummary = (a) => {
-  const all = infoOf(a)
-  const missing = all.filter((x) => !x[1]).map((x) => x[0])
-  return { have: all.length - missing.length, all: all.length, missing, title: `${all.map((x) => `${x[0]} ${x[1]}`).join(' · ')}${missing.length ? ` (없음: ${missing.join(', ')})` : ''}` }
-}
 </script>
 
 <template>
@@ -267,13 +268,13 @@ const infoSummary = (a) => {
       </dl>
     </div>
 
-    <!-- 파일 경고: 오른쪽 카드가 목록 아래로 내려가는 화면(1400px 미만)에서도 첫 화면에 보이게 목록 위에 적는다 -->
+    <!-- 파일 경고: 빠진 파일 · 기본사항 없음 · 기본사항에 없는 접수번호(지원자 탭에서만) -->
     <ul v-if="!isQ && !failed && fileWarnings.length" class="space-y-0.5 border-l-2 border-warn pl-3.5 text-[0.9rem] leading-snug text-warn" role="status">
       <li v-for="w in fileWarnings" :key="w" class="flex items-start gap-2"><TriangleAlert :size="15" class="mt-0.5 shrink-0" />{{ w }}</li>
     </ul>
 
-    <!-- 탭을 나눠 열이 줄었으므로 1024px 이상이면 오른쪽 카드를 목록 옆에 둔다(2026-12-14. 그전에는 1400px 미만이면 목록 아래로 내렸다) -->
-    <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+    <!-- 질문 탭: 1024px 이상이면 오른쪽 카드(면접 질문)를 목록 옆에 둔다(2026-12-14. 그전에는 1400px 미만이면 목록 아래로 내렸다). 지원자 탭은 오른쪽 카드가 없어 목록이 폭을 다 쓴다(2026-12-14) -->
+    <div class="grid items-start gap-4" :class="isQ ? 'lg:grid-cols-[minmax(0,1fr)_380px]' : ''">
       <section class="card min-w-0">
         <div class="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
           <select v-model="division" class="input h-9 w-[176px] shrink-0" aria-label="지원부문">
@@ -295,7 +296,9 @@ const infoSummary = (a) => {
                 <th class="th w-[160px] whitespace-nowrap">지원 직군</th>
                 <template v-if="!isQ">
                   <th class="th w-[100px] whitespace-nowrap">전공계열</th>
-                  <th class="th whitespace-nowrap">올라온 정보</th>
+                  <th class="th w-[112px] whitespace-nowrap">사전 리포트</th>
+                  <th class="th w-[112px] whitespace-nowrap">질문</th>
+                  <th class="th whitespace-nowrap">면접 일정</th>
                 </template>
                 <th v-else class="th whitespace-nowrap">질문</th>
                 <th class="th w-9" />
@@ -317,14 +320,8 @@ const infoSummary = (a) => {
                   <span class="block whitespace-nowrap">{{ a.majorField }}</span>
                   <span class="block text-[0.84rem] text-faint">{{ a.finalEducation }}</span>
                 </td>
-                <td class="td whitespace-nowrap text-[0.86rem] tabular-nums" :title="infoSummary(a).title">
-                  <!-- 모두 있는 줄(대부분)은 한 줄로 조용히. 빠진 것이 있는 줄만 두 줄 -->
-                  <span v-if="!infoSummary(a).missing.length" class="block text-faint">모두 있음</span>
-                  <template v-else>
-                    <span class="block text-sub">{{ infoSummary(a).have }} / {{ infoSummary(a).all }}가지</span>
-                    <span class="block text-[0.82rem] text-faint">{{ infoSummary(a).missing.length }}가지 없음</span>
-                  </template>
-                </td>
+                <!-- 지원자 상태 세 칸(2026-12-14): 글 배지. 마우스를 올리면 면접 종류마다의 내용 -->
+                <td v-for="([map, v, tip], i) in stateCells(a)" :key="i" class="td"><span class="badge" :class="`tone-${toneOf(map, v)}`" :title="tip">{{ labelOf(map, v) }}</span></td>
                 </template>
                 <td v-else class="td">
                   <QuestionResultBadges :items="a.questions" />
@@ -357,33 +354,13 @@ const infoSummary = (a) => {
         </template>
         <p v-if="!failed && list.items.length" class="border-t border-line px-4 py-2.5 text-[0.8rem] leading-snug text-faint">
           <template v-if="isQ">‘질문’은 면접 종류마다 만들어진 질문의 수입니다. 확인이 필요한 지원자는 왼쪽에 빨간 선이 있고, 그 줄에서 바로 다시 만들 수 있습니다. 지원자를 누르면 사전 리포트와 질문이 보입니다.</template>
-          <template v-else>기본사항 파일에 있는 지원자가 목록에 나옵니다. ‘올라온 정보’는 나머지 일곱 파일 가운데 그 지원자의 줄이 있는 파일의 수입니다(마우스를 올리면 줄 수가 보입니다). 지원자를 누르면 사전 리포트와 질문이 보입니다.</template>
+          <template v-else>기본사항 파일에 있는 지원자가 목록에 나옵니다. ‘사전 리포트’ · ‘질문’은 밤 자동 생성이 만든 것이고, ‘질문’과 ‘면접 일정’은 면접 종류를 모두 합쳐 보입니다(마우스를 올리면 면접 종류마다 보입니다). 지원자를 누르면 사전 리포트와 질문이 보입니다.</template>
         </p>
       </section>
 
       <div class="flex flex-col gap-4">
       <QuestionStatusCard v-if="isQ" :summary="summary" :night="night" :night-failed="nightFailed" />
-      <section v-else class="card">
-        <CardHead :icon="Upload" title="지원자 파일"><span v-if="files" class="text-[0.86rem] tabular-nums text-faint">{{ uploadedCount }} / {{ files.items.length }}개</span></CardHead>
-        <div v-if="files" class="space-y-3 p-4">
-          <p class="flex items-center gap-2 text-[0.95rem]">
-            <template v-if="uploadedCount === files.items.length"><CircleCheckBig :size="17" class="text-ok" />파일 8개를 모두 올렸습니다</template>
-            <template v-else-if="uploadedCount"><TriangleAlert :size="17" class="text-warn" />파일 {{ files.items.length - uploadedCount }}개를 아직 올리지 않았습니다</template>
-            <template v-else><CircleOff :size="17" class="text-faint" />아직 올린 파일이 없습니다</template>
-          </p>
-          <p class="text-[0.86rem] leading-relaxed text-sub">신입 지원자 정보는 엑셀 파일 8개로 받습니다. 파일 하나가 정보 하나입니다. 지원자는 접수번호로 찾습니다.</p>
-          <ul class="divide-y divide-line rounded-md bg-sunken text-[0.88rem]">
-            <li v-for="t in files.items" :key="t.table" class="flex items-center justify-between gap-3 px-3 py-2">
-              <span class="font-semibold" :class="t.upload ? '' : 'text-faint'">{{ t.name }}</span>
-              <span v-if="t.upload" class="min-w-0 truncate text-right tabular-nums text-sub">{{ mdhm(t.upload.uploadedAt) }} · {{ t.upload.uploadedBy }}</span>
-              <span v-else class="text-faint">올리지 않음</span>
-            </li>
-          </ul>
-          <p v-if="baseMissing" class="flex items-start gap-2 text-[0.84rem] leading-snug text-warn"><TriangleAlert :size="15" class="mt-0.5 shrink-0" />기본사항 파일이 없어 지원자가 목록에 나오지 않습니다. 기본사항을 올려 주세요.</p>
-          <p v-else-if="files.orphanRows" class="flex items-start gap-2 text-[0.84rem] leading-snug text-warn"><TriangleAlert :size="15" class="mt-0.5 shrink-0" />기본사항에 없는 접수번호의 줄이 {{ files.orphanRows }}개 있습니다. 그 줄은 어느 지원자에게도 붙지 않습니다.</p>
-          <p class="text-[0.78rem] leading-snug text-faint">같은 정보의 파일을 다시 올리면 그 정보 전체가 새 파일의 내용으로 바뀝니다(면접일이 지난 지원자는 그대로). 다른 정보는 그대로입니다.</p>
-        </div>
-      </section>
+      <!-- 지원자 탭의 "지원자 파일" 카드는 2026-12-14 사용자 지시("지원자 파일 설명 박스는 그냥 지우자")로 지웠다. 빠진 파일 · 기본사항 없음 · 접수번호가 안 맞는 줄은 목록 위의 경고 줄에 그대로 적는다 -->
       </div>
     </div>
 

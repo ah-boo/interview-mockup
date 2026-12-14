@@ -2074,7 +2074,25 @@ function applicantsWithQuestions(track, rows, idOf, typeOf, toRow, params, peopl
   const withSets = rows.map((r) => ({ r, sets: kindsFor(track, typeOf(r)).map((type) => questionSet(track, idOf(r), typeOf(r), type)) }))
   const kept = params?.questionState === 'CHECK' ? withSets.filter((x) => questionStateOf(x.sets) === 'CHECK') : withSets
   const res = paged(kept, params)
-  return { ...res, items: res.items.map((x) => ({ ...toRow(x.r), questions: x.sets.map(questionBrief), questionState: questionStateOf(x.sets) })), questionSummary: questionSummary(track, people) }
+  return { ...res, items: res.items.map((x) => ({ ...toRow(x.r), questions: x.sets.map(questionBrief), questionState: questionStateOf(x.sets), ...(track === 'NEW_GRAD' ? ngApplicantState(idOf(x.r), x.sets) : {}) })), questionSummary: questionSummary(track, people) }
+}
+/**
+ * 신입 지원자 탭의 지원자 상태 세 칸(2026-12-14 사용자 결정. 명세에 없는 제안 값)
+ * - briefState: 사전 리포트. RUNNING(다시 만드는 중) · NONE(모든 면접 종류의 질문이 만들기 전 = 밤 자동 생성이 아직 이 지원자를 만들지 않았다) · READY
+ *   (목업은 사전 리포트를 질문과 함께 만든다고 보고 이렇게 센다. 실제로는 사전 리포트 표에 있는지로 정한다)
+ * - questionState 는 위의 값(OK · CHECK · RUNNING)이고, 화면이 모든 면접 종류가 만들기 전이면 "만들기 전"으로 보인다
+ * - scheduleState: 면접 일정. 일정 파일 칸이 있는 면접 종류(인성 · 직무) 가운데 지원자 일정 파일에 이 지원자의 줄이 있는 것. ALL · PARTIAL · NONE
+ * - schedules: [{ interviewType, name, date|null }] 칸의 도움말에 쓴다
+ */
+function ngApplicantState(no, sets) {
+  const kinds = sets.map((s) => s.interviewType).filter((t) => NG_KINDS.some((k) => k.code === t))
+  const schedules = kinds.map((t) => ({ interviewType: t, name: ngKindName(t), date: ngDateMap(t).get(no) || null }))
+  const have = schedules.filter((x) => x.date).length
+  return {
+    briefState: briefRunning('NEW_GRAD', no) ? 'RUNNING' : sets.length && sets.every((s) => s.status === 'NONE') ? 'NONE' : 'READY',
+    scheduleState: !have ? 'NONE' : have === schedules.length ? 'ALL' : 'PARTIAL',
+    schedules,
+  }
 }
 /** 지원자 팝업: 지원자 한 줄 + 사전 리포트 + 면접 종류마다 질문 */
 function applicantDetail(track, id) {
