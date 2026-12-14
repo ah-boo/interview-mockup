@@ -7,13 +7,15 @@
 //     "전체"는 없고 처음에는 첫 면접 종류(에이전트 관리의 순서). 주소의 ?kind= 에 남긴다. 고른 면접 종류의 것만 보인다:
 //     숫자 줄 · "확인 필요만" · 목록의 질문 칸(이름 없이 결과) · 줄의 "다시 만들기"(그 면접 종류의 질문만. 사전 리포트는 그대로) · 제목 줄의 "{면접 종류} 질문 n명 다시 만들기" · 오른쪽 "면접 질문" 카드의 건수.
 //     지원자 팝업은 고른 면접 종류부터 연다.
+//   - 2026-12-14 사용자 결정(참고 목업을 보고 → 시안 Ⓑ + 짝 모양 ①): 지원자 탭에서 지원자를 누르면 "지원자 상세"(ApplicantDetailDialog.vue. 읽기 위주)가 뜨고,
+//     질문 탭에서는 지금의 지원자 팝업(질문 다시 만들기)이 뜬다. 지원자 상세의 "질문 탭에서 보기"는 팝업을 닫고 질문 탭의 그 면접 종류로 간다.
 //   - 질문(view 'questions', ?tab=questions): 단추 "질문 n명 다시 만들기" · "질문 엑셀 내려받기", 다시 만들기 예약 줄, 숫자 줄(질문 확인 필요 크게), 목록 열 지원자 · 지원 직군 · 질문(다시 만들기),
 //     거르기 지원부문 · 검색 · 확인 필요만, 오른쪽 "면접 질문" 카드. 확인이 필요한 줄의 왼쪽 빨간 세로선은 질문 탭에만 둔다.
 //   - 열이 줄어 오른쪽 카드를 1024px 이상에서 목록 옆에 둔다(그전에는 1400px 미만이면 목록 아래로 내려가 1366 화면의 첫 화면에 없었다).
 // (아래는 나누기 전의 기록이다)
 // 신입 > 지원자 · 질문: 지원자 엑셀 파일 8개(테이블마다 하나)를 올리고, 올라온 지원자를 목록으로 본다.
 // 기존 목업의 "지원자 등록" 탭(왼쪽 목록 + 오른쪽 엑셀 업로드 카드)을 본보기로 썼다.
-// 목록에서 지원자마다 면접 질문이 제대로 만들어졌는지 보고, 필요한 지원자만 다시 만든다. 지원자를 누르면 사전 리포트와 만들어진 질문이 팝업으로 뜬다(2026-11-27 사용자 요청).
+// 목록에서 지원자마다 면접 질문이 제대로 만들어졌는지 보고, 필요한 지원자만 다시 만든다. 지원자를 누르면 지원자 상세(지원자 탭) · 지원자 팝업(질문 탭)이 뜬다(2026-11-27 사용자 요청).
 // 질문은 화면에서 만들지 않는다. 정해진 때에 도는 자동 작업이 한꺼번에 만들고(4차 미팅: 신입은 야간 일괄 생성), 이 화면은 결과만 본다.
 // [디자인 시안 2026-11-29] 위쪽 숫자에서 "질문 확인 필요"만 크게(왼쪽 세로선) 두고 나머지는 작은 한 줄로 낮췄다. 확인이 필요한 줄은 왼쪽 세로선과 까닭 글로 표시하고, 정보가 모두 있는 줄은 한 줄로 조용히 적는다. 동작과 데이터는 그대로다.
 // 2026-11-29 사용자 지시: (1) 목록을 읽지 못했으면 "등록된 지원자가 없습니다" 대신 읽지 못했다는 것과 "다시 읽기"를 보여 주고, 그동안 "지원자 파일 올리기"를 잠근다.
@@ -42,6 +44,7 @@ import Pager from '@/components/Pager.vue'
 import QuestionResultBadges from '@/components/QuestionResultBadges.vue'
 import QuestionStatusCard from '@/components/QuestionStatusCard.vue'
 import ApplicantQuestionDialog from '@/components/ApplicantQuestionDialog.vue'
+import ApplicantDetailDialog from './ApplicantDetailDialog.vue'
 import RegenerateAllDialog from './RegenerateAllDialog.vue'
 // import NewRecruitmentDialog from './NewRecruitmentDialog.vue' // 신규 채용: 주석 처리(2026-12-03)
 import { newGradApi, systemApi } from '@/api/index.js'
@@ -55,6 +58,11 @@ const isQ = computed(() => props.view === 'questions')
 const route = useRoute()
 const router = useRouter()
 const goApplicants = () => router.push({ name: 'newgrad-season', params: route.params })
+// 지원자 상세의 "질문 탭에서 보기": 팝업을 닫고 질문 탭의 그 면접 종류로
+function toQuestions(interviewType) {
+  close()
+  router.push({ name: 'newgrad-season', params: route.params, query: { tab: 'questions', kind: interviewType } })
+}
 const ui = useUi()
 const files = ref(null) // { items[{ table, name, upload }], applicantCount, orphanRows }
 const list = ref({ items: [], total: 0 })
@@ -383,7 +391,7 @@ const reasonOf = (a) => (isQ.value ? myQ(a)[0]?.reason : a.questions.find((x) =>
         </template>
         <p v-if="!failed && list.items.length" class="border-t border-line px-4 py-2.5 text-[0.8rem] leading-snug text-faint">
           <template v-if="isQ">‘{{ kindLabel }} 질문’은 만들어진 질문의 수입니다. {{ kindLabel }} 질문의 확인이 필요한 지원자는 왼쪽에 빨간 선이 있고, 그 줄에서 바로 {{ kindLabel }} 질문만 다시 만들 수 있습니다(사전 리포트는 그대로). 지원자를 누르면 사전 리포트와 질문이 보입니다.</template>
-          <template v-else>기본사항 파일에 있는 지원자가 목록에 나옵니다. ‘사전 리포트’ · ‘질문’은 밤 자동 생성이 만든 것이고, ‘질문’과 ‘면접 일정’은 면접 종류를 모두 합쳐 보입니다(마우스를 올리면 면접 종류마다 보입니다). 지원자를 누르면 사전 리포트와 질문이 보입니다.</template>
+          <template v-else>기본사항 파일에 있는 지원자가 목록에 나옵니다. ‘사전 리포트’ · ‘질문’은 밤 자동 생성이 만든 것이고, ‘질문’과 ‘면접 일정’은 면접 종류를 모두 합쳐 보입니다(마우스를 올리면 면접 종류마다 보입니다). 지원자를 누르면 지원자 상세(지원자 정보 · 사전 리포트 · 확인할 점과 질문)가 보입니다.</template>
         </p>
       </section>
 
@@ -409,8 +417,22 @@ const reasonOf = (a) => (isQ.value ? myQ(a)[0]?.reason : a.questions.find((x) =>
     <!-- 신규 채용: 주석 처리(2026-12-03) <NewRecruitmentDialog v-if="recruit" :info="recruit" :submit="startRecruit" @close="recruit = null" /> -->
     <RegenerateAllDialog v-if="regenOpen" :count="summary?.check || 0" :kind-label="kindLabel" :submit="regenerateAll" @close="regenOpen = false" />
 
+    <ApplicantDetailDialog
+      v-if="openId && !isQ"
+      :detail="detail"
+      :index="page * SIZE + Math.max(0, openIndex)"
+      :total="list.total"
+      :can-prev="openIndex > 0"
+      :can-next="openIndex >= 0 && openIndex < list.items.length - 1"
+      :busy="busy"
+      @prev="prev"
+      @next="next"
+      @regenerate-brief="regenerateBrief"
+      @to-questions="toQuestions"
+      @close="close"
+    />
     <ApplicantQuestionDialog
-      v-if="openId"
+      v-if="openId && isQ"
       :detail="detail"
       :sub="detail ? `${detail.applicant.applicantNo} · ${detail.applicant.jobCategory} · ${detail.applicant.applyDivision}` : ''"
       :index="page * SIZE + Math.max(0, openIndex)"

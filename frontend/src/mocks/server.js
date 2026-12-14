@@ -1695,6 +1695,17 @@ const NO_TYPE_QUESTIONS = [
  *  3. 사용 중이거나 해당하는 질문 유형이 없으면 질문 유형 없이 지원자 정보만 보고 만든다.
  *  4. 그래도 목표보다 적으면 결과를 매기는 쪽(questionSetBase)이 개수 부족 · 대체 질문 · 실패로 가른다.
  */
+/**
+ * 확인할 점(2026-12-14 사용자 결정 "확인할점은 질문유형을 근거로 만들어지면서 질문은 확인할점을 근거로 만들어지도록 할꺼야" → "확인할 점 하나에 질문 하나").
+ * 질문 유형으로 만든 질문마다 하나: { title, detail }. 대체 질문 · 질문 유형 없이 만든 질문은 null.
+ * 견본은 질문 유형의 질문 생성 기준 첫 문장(무엇을 확인하는가)과 대상 설명 · 참고한 지원자 정보로 짓는다. 실제로는 AI가 지원자의 글을 읽고 지원자마다 쓴다.
+ */
+function sampleCheckPoint(t, basis, nth = 1) {
+  const first = String(t.criteria || '').split(/(?<=다\.)\s/)[0].replace(/한다\.$/, '').replace(/다\.$/, '').trim()
+  const title = first || t.name // 문장 그대로("…를 확인")
+  const who = t.target === 'ALL' ? '모든 지원자에게 묻는 질문 유형입니다.' : `${t.description || t.name}에 해당합니다${basis.length ? `(참고한 지원자 정보: ${basis.join(', ')})` : ''}.`
+  return { title: nth > 1 ? `${title} (${nth}번째)` : title, detail: who }
+}
 function sampleQuestions(a, seed, onlyFallback = false, setting = PREP_DEFAULT) {
   // 모든 지원자에게 묻는 질문 유형은 늘 고르고, 조건이 있는 것은 지원자마다 해당하는지를 흉내 낸다
   const types = prepOf(a).items.map((t, i) => ({ ...t, priority: i + 1 })).filter((t) => t.enabled).filter((t) => t.target === 'ALL' || (seed + t.priority) % 4 !== 3)
@@ -1708,16 +1719,16 @@ function sampleQuestions(a, seed, onlyFallback = false, setting = PREP_DEFAULT) 
   const out = types.slice(0, max).map((t, i) => {
     const lines = t.examples.split('\n').map((s) => s.trim()).filter(Boolean)
     const fallback = onlyFallback || !lines.length
-    return { id: `${a.id}-${t.id}`, text: fallback ? t.fallback : lines[0], followUps: fallback ? [] : follows(i, lines.slice(1)), typeName: t.name, priority: t.priority, basis: ruleSources(t), fallback }
+    return { id: `${a.id}-${t.id}`, text: fallback ? t.fallback : lines[0], followUps: fallback ? [] : follows(i, lines.slice(1)), typeName: t.name, priority: t.priority, basis: ruleSources(t), fallback, checkPoint: fallback ? null : sampleCheckPoint(t, ruleSources(t)) }
   }).filter((q) => q.text)
   // 2. 모자라면 우선순위가 높은 유형부터 더 만든다(AI가 응답하지 못한 경우(onlyFallback)는 더 만들지 않는다). id 는 "에이전트-유형x순번"(면접 방이 '-' 뒤를 질문 번호로 쓴다)
   if (!onlyFallback) for (let k = 0; types.length && out.length < max; k++) {
     const t = types[k % types.length]
-    out.push({ id: `${a.id}-${t.id}x${Math.floor(k / types.length) + 2}`, text: ALT_MAIN[(seed + k) % ALT_MAIN.length], followUps: follows(out.length), typeName: t.name, priority: t.priority, basis: ruleSources(t), fallback: false })
+    out.push({ id: `${a.id}-${t.id}x${Math.floor(k / types.length) + 2}`, text: ALT_MAIN[(seed + k) % ALT_MAIN.length], followUps: follows(out.length), typeName: t.name, priority: t.priority, basis: ruleSources(t), fallback: false, checkPoint: sampleCheckPoint(t, ruleSources(t), Math.floor(k / types.length) + 2) })
   }
   // 3. 해당하는 질문 유형이 없으면 지원자 정보만 보고 만든다(질문 유형 칸 NULL)
   if (!types.length && !onlyFallback) for (let k = 0; k < max; k++) {
-    out.push({ id: `${a.id}-n${k + 1}`, text: NO_TYPE_QUESTIONS[(seed + k) % NO_TYPE_QUESTIONS.length], followUps: follows(k), typeName: NO_TYPE_NAME, priority: null, basis: ['지원자 정보'], fallback: false })
+    out.push({ id: `${a.id}-n${k + 1}`, text: NO_TYPE_QUESTIONS[(seed + k) % NO_TYPE_QUESTIONS.length], followUps: follows(k), typeName: NO_TYPE_NAME, priority: null, basis: ['지원자 정보'], fallback: false, checkPoint: null })
   }
   return out.map((q, i) => ({ ...q, order: i + 1 }))
 }
@@ -2101,6 +2112,13 @@ function applicantsWithQuestions(track, rows, idOf, typeOf, toRow, params, peopl
  * - scheduleState: 면접 일정. 일정 파일 칸이 있는 면접 종류(인성 · 직무) 가운데 지원자 일정 파일에 이 지원자의 줄이 있는 것. ALL · PARTIAL · NONE
  * - schedules: [{ interviewType, name, date|null }] 칸의 도움말에 쓴다
  */
+/** 지원자 상세의 면접 일정(2026-12-14): 면접 종류마다 { interviewType, name, date, half(오전 · 오후), groupCode } 또는 일정이 없으면 date null */
+function ngScheduleOf(no, sets) {
+  return sets.map((s) => s.interviewType).filter((t) => NG_KINDS.some((k) => k.code === t)).map((t) => {
+    const r = (db.newGradSchedule[slotKey(t, 'APPLICANT')]?.rows || []).find((x) => x.applicant_no === no)
+    return { interviewType: t, name: ngKindName(t), date: r?.interview_date || null, half: r?.half || '', groupCode: r?.group_code || '' }
+  })
+}
 function ngApplicantState(no, sets) {
   const kinds = sets.map((s) => s.interviewType).filter((t) => NG_KINDS.some((k) => k.code === t))
   const schedules = kinds.map((t) => ({ interviewType: t, name: ngKindName(t), date: ngDateMap(t).get(no) || null }))
@@ -2117,7 +2135,7 @@ function applicantDetail(track, id) {
     const r = ngRows('applicant').find((x) => x.applicant_no === id)
     if (!r) throw new ApiError(404, 'APPLICANT_NOT_FOUND', '지원자를 찾을 수 없습니다.')
     const sets = kindsFor(track, r.applicant_type || 'OPEN').map((type) => questionSet(track, id, r.applicant_type || 'OPEN', type))
-    return { applicant: applicantRow(r), brief: ngBrief(id), ...withBriefState(track, id, sets), questionState: questionStateOf(sets) }
+    return { applicant: applicantRow(r), brief: ngBrief(id), ...withBriefState(track, id, sets), questionState: questionStateOf(sets), ...ngApplicantState(id, sets), schedules: ngScheduleOf(id, sets) }
   }
   const r = exRows('exp_applicant').find((x) => x.applicant_id === id)
   if (!r) throw new ApiError(404, 'APPLICANT_NOT_FOUND', '지원자를 찾을 수 없습니다.')
