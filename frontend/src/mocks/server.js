@@ -2368,7 +2368,8 @@ function testRule(a, body) {
 function importable(a) {
   return db.agents.filter((x) => x.track === a.track && x.id !== a.id).map((x) => ({
     agentId: x.id, label: [labelOf(APPLICANT_TYPE, x.applicantType), x.name || labelOf(INTERVIEW_TYPE, x.interviewType)].join(' · '),
-    items: prepOf(x).items.map((q) => ({ id: q.id, name: q.name, description: q.description, target: q.target, rule: q.rule })),
+    // 2026-12-14: 가져오기도 저장 줄로 저장하므로(화면이 "새로 추가"로 붙였다가 저장할 때 만든다) 고칠 칸을 모두 내려 준다. 예전 가져오기 API(POST …/question-types/import)는 지웠다
+    items: prepOf(x).items.map((q) => ({ id: q.id, name: q.name, description: q.description, criteria: q.criteria, purpose: q.purpose || '', target: q.target, rule: q.rule, unsure: q.unsure, examples: q.examples, fallback: q.fallback, ban: q.ban, enabled: q.enabled, onlyFill: !!q.onlyFill })),
   })).filter((g) => g.items.length)
 }
 
@@ -2528,34 +2529,6 @@ const routes = [
   ['GET', '/agents/:id/question-types/importable', ([id]) => {
     adminOnly()
     return { groups: importable(agent(id)) }
-  }],
-  // { items[{ agentId, id }] } → 맨 아래 순위에 복사한다. 같은 이름이 있으면 " (가져옴)"을 붙이고, 테스트 기록은 지운다
-  ['POST', '/agents/:id/question-types/import', ([id], { body }) => {
-    adminOnly()
-    const a = agent(id)
-    const p = prepOf(a)
-    const picks = Array.isArray(body?.items) ? body.items : []
-    if (!picks.length) throw new ApiError(400, 'VALIDATION', '가져올 질문 유형을 골라 주세요.')
-    const groups = importable(a)
-    const found = picks.map((x) => {
-      const from = db.agents.find((g) => g.id === String(x.agentId) && groups.some((y) => y.agentId === g.id))
-      const item = from && prepOf(from).items.find((q) => q.id === String(x.id))
-      if (!item) throw new ApiError(404, 'QUESTION_TYPE_NOT_FOUND', '가져올 질문 유형을 찾을 수 없습니다.')
-      return item
-    })
-    freezeLocked(a)
-    const now = new Date().toISOString()
-    found.forEach((item) => {
-      // 같은 이름이 있으면 " (가져옴)", 그래도 있으면 " (가져옴 2)" … 를 붙인다. 앞서 붙은 것은 떼고 붙이며, 이름 길이(100자)를 넘으면 앞 이름을 줄인다(2026-12-04 DB 대조 점검 C-9. 전에는 " (가져옴)"이 끝없이 겹쳤다)
-      const base = item.name.replace(/( \(가져옴( \d+)?\))+$/, '')
-      let name = base
-      for (let n = 1; p.items.some((x) => x.name === name); n++) {
-        const tag = n === 1 ? ' (가져옴)' : ` (가져옴 ${n})`
-        name = base.slice(0, TEXT_MAX.typeName - tag.length) + tag
-      }
-      p.items.push({ ...clone(item), id: newId('QTP'), name, testedRule: '', rank: Math.max(0, ...p.items.map((x) => x.rank || 0)) + 1, updatedAt: now, updatedBy: me().name })
-    })
-    return { ...prepView(a), added: found.length }
   }],
   ['POST', '/agents/:id/question-types/order', ([id], { body }) => {
     adminOnly()

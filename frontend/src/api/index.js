@@ -67,7 +67,6 @@ export const agentApi = {
   testQuestionRule: (id, body) => http.post(`/agents/${id}/question-types/test`, body),
   // 다른 면접 종류에서 가져오기(제안): 같은 구분의 다른 면접 종류에 있는 질문 유형 → { groups[{ agentId, label, items[{ id, name, description, target, rule }] }] }
   importableQuestionTypes: (id) => http.get(`/agents/${id}/question-types/importable`),
-  importQuestionTypes: (id, items) => http.post(`/agents/${id}/question-types/import`, { items }), // items[{ agentId, id }] → questionTypes 와 같은 모양 + added
   saveQuestionBan: (id, ban) => http.put(`/agents/${id}/question-ban`, { ban }),
   // 질문 생성 설정: { maxQuestions(1~10), maxFollowUps(0~4. 질문마다 예상 꼬리 질문) }. 기본 페르소나(personaId)는 2026-12-03에 뺐다. 답은 questionTypes 와 같은 모양(setting · limits 가 들어 있다)
   saveQuestionSetting: (id, body) => http.put(`/agents/${id}/question-setting`, body),

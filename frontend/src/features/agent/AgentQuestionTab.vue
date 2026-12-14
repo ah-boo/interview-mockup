@@ -1,19 +1,17 @@
 <script setup>
-// 에이전트 관리 > 질문 유형 · 생성 설정(예전 "질문 준비" 탭을 둘로 나눴다. 같은 고치던 값을 들고 있어 두 탭을 오가도 남는다).
+// 에이전트 관리 > 질문 유형(예전 "질문 준비" 탭을 질문 유형 · 생성 설정 둘로 나눴다. 생성 설정은 AgentSettingTab.vue).
 // 2026-12-14 사용자 결정("참고 목업이랑 에이전트 관리 부분에서 비교해보자" → "전체를 다 가져와서 수정해줘"): 참고 목업 v4의 질문 유형 화면을 가져왔다.
 //   - 왼쪽 "질문 유형 우선순위": 순위 묶음 상자(“n순위”, 같은 순위 k개, 묶음 이름). 묶음마다 ▲▼로 순서를 바꾸고, 줄의 "위와 묶기"로 바로 위 순위와 같은 순위로 묶고,
 //     묶음 안의 둘째 줄부터는 "떼기"로 떼어 바로 아래 순위로 둔다. 같은 순위 묶음 안의 질문 유형은 우선순위가 같다(묶음 안의 순서는 뜻이 없다).
 //     줄마다 사용 스위치, "모자랄 때만" · "금지 질문 있음" · 대상 조건 상태 배지. 줄을 누르면 오른쪽에서 고친다(예전에는 4단계 팝업).
 //     목록 아래에 "질문 유형 추가"와 "모든 질문 유형에 공통 적용"(시스템이 늘 지키는 규칙. 고치지 않는다). 머리의 (i)는 "질문을 만드는 규칙" 창.
 //   - 오른쪽: 고른 질문 유형을 바로 고친다(QuestionTypeForm.vue).
-//   - 생성 설정 탭: 최대 질문 수 · 질문마다 예상 꼬리 질문 수 · 공통 금지 질문(예전에는 질문 준비 탭의 오른쪽 열).
-//   - 저장: 아래 저장 줄 하나로 바꾼 것(새 질문 유형, 고친 질문 유형, 순서 · 순위 묶음 · 사용 스위치, 생성 설정, 공통 금지 질문)을 한 번에 저장한다.
-//     저장하기 전에 쓸 수 없는 항목이나 모호한 표현이 있는 질문 유형이 있으면 한 번 묻는다. 채우지 않은 칸이 있으면 저장을 꺼 두고 까닭을 적는다.
-//     질문 유형 지우기는 한 번 묻고 바로 지운다(새로 추가하고 저장하지 않은 것은 묻지 않고 뺀다). 가져오기는 바로 저장된다(QuestionTypeAddDialog.vue).
+//   - 저장: 이 탭에서 바꾼 것(새로 만들기 · 가져오기 · 고치기 · 지우기 · 순서 · 순위 묶음 · 사용 스위치)은 모두 아래 저장 줄의 "저장"으로 한 번에 저장한다.
+//     2026-12-14 사용자 지시("목업이 뭔가 안 맞는게 있는거 같아" → 저장 방식이 섞인 것부터): 전에는 지우기 · 가져오기만 누르면 바로 저장됐고, 생성 설정도 이 저장 줄로 함께 저장됐다.
+//     저장하기 전에 지울 질문 유형이 있거나, 쓸 수 없는 항목 · 모호한 표현이 있는 질문 유형이 있으면 한 번에 묻는다. 채우지 않은 칸이 있으면 저장을 꺼 두고 까닭을 적는다.
 //   - 참고 목업의 "첫 질문 추천은 적합도 상위 3개"는 가져오지 않았다(평가는 4차 미팅에서 뺐다).
-// 저장하지 않은 값이 있으면 다른 면접 종류 · 유형 · 구분 · 꼬리 질문 탭으로 가기 전에 묻는다(질문 유형 ↔ 생성 설정은 묻지 않는다).
+// 저장하지 않은 값이 있으면 다른 면접 종류 · 유형 · 구분 · 탭으로 가기 전에 묻는다.
 import { computed, ref } from 'vue'
-import { useRoute } from 'vue-router'
 import { ChevronDown, ChevronUp, Info, Link2, ListChecks, Plus, Unlink } from 'lucide-vue-next'
 import QuestionTypeForm from './QuestionTypeForm.vue'
 import QuestionTypeAddDialog from './QuestionTypeAddDialog.vue'
@@ -24,44 +22,39 @@ import Modal from '@/components/Modal.vue'
 import UnsavedDialog from '@/components/UnsavedDialog.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import ToggleSwitch from '@/components/ToggleSwitch.vue'
-import NumberStepper from '@/components/NumberStepper.vue'
 import { checkRule, ruleStatus } from './rule-text.js'
 import { agentApi } from '@/api/index.js'
 import { useUi } from '@/stores/ui.js'
 import { RULE_STATUS, agentLabel, labelOf, toneOf } from '@/lib/labels.js'
-import { ymd } from '@/lib/format.js'
 import { useUnsavedGuard } from '@/lib/unsaved.js'
 
-const props = defineProps({ agent: { type: Object, required: true }, view: { type: String, default: 'types' } })
+const props = defineProps({ agent: { type: Object, required: true } })
 const emit = defineEmits(['changed'])
 const ui = useUi()
-const route = useRoute()
 
 // 질문 유형 한 개에서 고치는 칸(이 칸들이 저장된 값과 다르면 "바뀜")
 const FIELDS = ['name', 'group', 'description', 'criteria', 'purpose', 'target', 'rule', 'unsure', 'testedRule', 'examples', 'fallback', 'ban', 'enabled', 'onlyFill']
 const pick = (x) => Object.fromEntries(FIELDS.map((k) => [k, x[k] ?? (k === 'enabled' ? true : k === 'onlyFill' ? false : k === 'target' ? 'RULE' : k === 'unsure' ? 'SKIP' : '')]))
 const blank = () => ({ ...pick({}), name: '', target: 'RULE' })
 
-const data = ref(null) // 서버의 { ban, banAt, banBy, items, setting, limits }
+const data = ref(null) // 서버의 { items, … }(생성 설정 값은 생성 설정 탭이 쓴다)
 const sources = ref([])
 const failed = ref(false)
 const rows = ref([]) // 고치는 중인 목록(순서대로): { id, rank, isNew, ...FIELDS, updatedAt, updatedBy }
-const form = ref({ maxQuestions: 5, maxFollowUps: 2 })
-const ban = ref('')
+const removed = ref([]) // 지울 질문 유형(저장할 때 지운다): { id, name }
 const selId = ref(null)
 let newSeq = 0
 
 const savedOf = (id) => (data.value?.items || []).find((x) => x.id === id)
 function fillAll() {
   rows.value = (data.value.items || []).map((x, i) => ({ id: x.id, rank: x.rank || i + 1, isNew: false, ...pick(x), updatedAt: x.updatedAt, updatedBy: x.updatedBy }))
-  form.value = { maxQuestions: data.value.setting.maxQuestions, maxFollowUps: data.value.setting.maxFollowUps }
-  ban.value = data.value.ban || ''
+  removed.value = []
   if (!rows.value.some((r) => r.id === selId.value)) selId.value = rows.value[0]?.id || null
 }
-// keep: 고치던 값을 남기고 목록만 다시 읽는다(가져오기 · 지우기 뒤, 저장 실패 뒤). 없어진 것은 빼고 새로 생긴 것은 맨 아래 새 순위로
+// keep: 고치던 값을 남기고 목록만 다시 읽는다(저장이 중간에 실패한 뒤). 없어진 것은 빼고 새로 생긴 것은 맨 아래 새 순위로
 async function load({ keep = false } = {}) {
   failed.value = false
-  const old = keep ? { rows: rows.value, form: { ...form.value }, ban: ban.value } : null
+  const old = keep ? { rows: rows.value, removed: removed.value } : null
   try {
     const [d, s] = await Promise.all([agentApi.questionTypes(props.agent.id), agentApi.applicantSources(props.agent.id)])
     data.value = d
@@ -74,8 +67,10 @@ async function load({ keep = false } = {}) {
       let top = Math.max(0, ...kept.map((r) => r.rank))
       rows.value = [...kept, ...d.items.filter((x) => !known.has(x.id)).map((x) => ({ id: x.id, rank: ++top, isNew: false, ...pick(x), updatedAt: x.updatedAt, updatedBy: x.updatedBy }))]
       renumber()
-      form.value = old.form
-      ban.value = old.ban
+      const left = old.removed.filter((x) => ids.has(x.id))
+      rows.value = rows.value.filter((r) => !left.some((x) => x.id === r.id))
+      renumber()
+      removed.value = left
       if (!rows.value.some((r) => r.id === selId.value)) selId.value = rows.value[0]?.id || null
     }
   } catch (e) {
@@ -134,17 +129,17 @@ function detach(gi, r) {
 // ---- 바뀐 것 ----
 const rowDirty = (r) => r.isNew || JSON.stringify(pick(r)) !== JSON.stringify(pick(savedOf(r.id) || {}))
 const orderDirty = computed(() => {
-  const saved = data.value?.items || []
+  const gone = new Set(removed.value.map((x) => x.id))
+  const saved = (data.value?.items || []).filter((x) => !gone.has(x.id))
   const mine = rows.value.filter((r) => !r.isNew)
-  return mine.length !== saved.length || mine.some((r, i) => r.id !== saved[i].id || r.rank !== (saved[i].rank || i + 1))
+  // 순위 숫자가 아니라 차례와 묶음 모양을 견준다(위 순위를 지워 숫자만 당겨진 것은 바뀐 것으로 치지 않는다)
+  const rk = (x, i) => x.rank || i + 1
+  if (mine.length !== saved.length || mine.some((r, i) => r.id !== saved[i].id)) return true
+  return mine.some((r, i) => i > 0 && (r.rank === mine[i - 1].rank) !== (rk(saved[i], i) === rk(saved[i - 1], i - 1)))
 })
 const newCount = computed(() => rows.value.filter((r) => r.isNew).length)
 const editCount = computed(() => rows.value.filter((r) => !r.isNew && rowDirty(r)).length)
-const setting = computed(() => data.value?.setting || null)
-const limits = computed(() => data.value?.limits || { maxQuestions: { min: 1, max: 10 }, maxFollowUps: { min: 0, max: 4 } })
-const settingDirty = computed(() => !!setting.value && (form.value.maxQuestions !== setting.value.maxQuestions || form.value.maxFollowUps !== setting.value.maxFollowUps))
-const banDirty = computed(() => ban.value !== (data.value?.ban || ''))
-const dirty = computed(() => !!data.value && (newCount.value > 0 || editCount.value > 0 || orderDirty.value || settingDirty.value || banDirty.value))
+const dirty = computed(() => !!data.value && (newCount.value > 0 || editCount.value > 0 || orderDirty.value || removed.value.length > 0))
 // 채우지 않은 칸
 const lack = (r) => (!r.name.trim() ? '질문 유형 이름을' : !r.description.trim() ? '설명을' : !r.criteria.trim() ? '질문 생성 기준을' : r.target !== 'ALL' && !r.rule.trim() ? '대상 조건을' : '')
 const firstLack = computed(() => rows.value.filter(rowDirty).map((r) => [r, lack(r)]).find(([, l]) => l) || null)
@@ -156,7 +151,7 @@ const ok = computed(() => !firstLack.value && !dupName.value)
 const note = computed(() => {
   if (firstLack.value) return `‘${firstLack.value[0].name.trim() || '새 질문 유형'}’의 ${firstLack.value[1]} 채워 주세요`
   if (dupName.value) return `‘${dupName.value}’ 이름이 두 번 있습니다. 이름을 바꿔 주세요`
-  const parts = [newCount.value && `새 질문 유형 ${newCount.value}개`, editCount.value && `고친 질문 유형 ${editCount.value}개`, orderDirty.value && '순서 · 순위 묶음', settingDirty.value && '생성 설정', banDirty.value && '공통 금지 질문'].filter(Boolean)
+  const parts = [newCount.value && `새 질문 유형 ${newCount.value}개`, editCount.value && `고친 질문 유형 ${editCount.value}개`, removed.value.length && `지울 질문 유형 ${removed.value.length}개`, orderDirty.value && '순서 · 순위 묶음'].filter(Boolean)
   return `저장하지 않은 변경: ${parts.join(' · ')}`
 })
 const enabledCount = computed(() => rows.value.filter((r) => r.enabled).length)
@@ -165,27 +160,30 @@ function resetAll() {
   rows.value = []
   fillAll()
 }
-// 질문 유형 ↔ 생성 설정(같은 면접 종류)은 묻지 않고 옮긴다. 고치던 값이 그대로 남는다
-const guard = useUnsavedGuard(dirty, { reset: resetAll, allow: (to) => to.name === route.name && to.query.id === props.agent.id && ['types', 'setting'].includes(String(to.query.sub)) })
+const guard = useUnsavedGuard(dirty, { reset: resetAll })
 
 // ---- 저장 ----
 const saving = ref(false)
-const askRule = ref(null) // { bad: [이름], asks: [이름] }
+const ask = ref(null) // 저장 전에 묻기: { gone: [이름], bad: [이름], asks: [이름] }
 function save() {
   if (!ok.value || saving.value) return
   const ch = rows.value.filter((r) => rowDirty(r) && r.target !== 'ALL').map((r) => [r, checkRule(r.rule, sources.value)])
   const bad = ch.filter(([, c]) => c.bad.length).map(([r]) => r.name)
   const asks = ch.filter(([, c]) => c.asks.length).map(([r]) => r.name)
-  if (bad.length || asks.length) return void (askRule.value = { bad, asks })
+  const gone = removed.value.map((x) => x.name)
+  if (gone.length || bad.length || asks.length) return void (ask.value = { gone, bad, asks })
   write()
 }
 async function write() {
-  askRule.value = null
+  ask.value = null
   saving.value = true
   const id = props.agent.id
   // 새로 만들면 서버가 맨 아래 순위에 붙이므로, 새 것이 있거나 순서 · 묶음을 바꿨으면 마지막에 순서와 순위를 한 번 더 보낸다
-  const sendOrder = orderDirty.value || newCount.value > 0
+  const goneCount = removed.value.length
+  const sendOrder = orderDirty.value || newCount.value > 0 || goneCount > 0
   try {
+    for (const x of removed.value) await agentApi.removeQuestionType(id, x.id)
+    removed.value = []
     const body = (r) => ({ ...pick(r), rule: r.target === 'ALL' ? '' : r.rule, testedRule: r.target === 'ALL' ? '' : r.testedRule })
     for (const r of rows.value.filter((x) => !x.isNew && rowDirty(x))) await agentApi.saveQuestionType(id, r.id, body(r))
     for (const r of rows.value.filter((x) => x.isNew)) {
@@ -194,11 +192,9 @@ async function write() {
       Object.assign(r, { id: made.id, isNew: false })
     }
     if (sendOrder) await agentApi.orderQuestionTypes(id, rows.value.map((r) => r.id), Object.fromEntries(rows.value.map((r) => [r.id, r.rank])))
-    if (settingDirty.value) await agentApi.saveQuestionSetting(id, { ...form.value })
-    if (banDirty.value) await agentApi.saveQuestionBan(id, ban.value)
     await load()
     emit('changed')
-    ui.toast(`${agentLabel(props.agent)}의 질문 유형과 생성 설정을 저장했습니다. 이제부터 만드는 질문에 적용됩니다.`, 'ok')
+    ui.toast(`${agentLabel(props.agent)}의 질문 유형을 저장했습니다.${goneCount ? ` ${goneCount}개를 지웠고, 이미 만든 질문은 그대로 남습니다.` : ''} 이제부터 만드는 질문에 적용됩니다.`, 'ok')
   } catch (e) {
     ui.fail(e)
     load({ keep: true })
@@ -215,37 +211,28 @@ function startNew() {
   rows.value = [...rows.value, r]
   selId.value = r.id
 }
-function imported() {
+// 가져오기: 고른 질문 유형을 맨 아래 새 순위에 "새로 추가"로 붙인다(저장할 때 만든다). 같은 이름이 있으면 " (가져옴)" … 을 붙이고, 테스트 기록은 지운다
+function imported(items) {
   adding.value = false
-  load({ keep: true })
-  emit('changed')
+  let top = Math.max(0, ...rows.value.map((x) => x.rank))
+  const taken = new Set(rows.value.map((x) => x.name.trim()))
+  const made = items.map((x) => {
+    const base = x.name.replace(/( \(가져옴( \d+)?\))+$/, '')
+    let name = base
+    for (let n = 1; taken.has(name); n++) name = `${base.slice(0, 90)}${n === 1 ? ' (가져옴)' : ` (가져옴 ${n})`}`
+    taken.add(name)
+    return { id: `new-${++newSeq}`, rank: ++top, isNew: true, ...pick({ ...x, name, group: '', testedRule: '' }), updatedAt: null, updatedBy: null }
+  })
+  rows.value = [...rows.value, ...made]
+  if (made.length) selId.value = made[0].id
 }
-const removing = ref(null)
-const removeBusy = ref(false)
+// 지우기: 목록에서 빼고 저장할 때 지운다(저장 전에 한 번 묻는다). 새로 추가하고 저장하지 않은 것은 그냥 뺀다
 function askRemove(r) {
-  if (r.isNew) {
-    rows.value = rows.value.filter((x) => x !== r)
-    renumber()
-    selId.value = rows.value[0]?.id || null
-    return
-  }
-  removing.value = r
+  if (!r.isNew) removed.value = [...removed.value, { id: r.id, name: savedOf(r.id)?.name || r.name }]
+  rows.value = rows.value.filter((x) => x !== r)
+  renumber()
+  selId.value = rows.value[0]?.id || null
 }
-async function removeType() {
-  removeBusy.value = true
-  try {
-    await agentApi.removeQuestionType(props.agent.id, removing.value.id)
-    ui.toast(`‘${removing.value.name}’ 질문 유형을 지웠습니다. 이미 만든 질문은 그대로 남습니다.`, 'ok')
-    removing.value = null
-    await load({ keep: true })
-    emit('changed')
-  } catch (e) {
-    ui.fail(e)
-  } finally {
-    removeBusy.value = false
-  }
-}
-
 const sel = computed({ get: () => rows.value.find((r) => r.id === selId.value) || null, set: () => {} })
 const rankOf = (r) => `${groups.value.findIndex((g) => g.items.includes(r)) + 1}순위`
 const statusOf = (r) => ruleStatus(r, sources.value)
@@ -264,11 +251,11 @@ const COMMON = ['같은 경험이나 영역에 질문이 몰리지 않게 한다
 </script>
 
 <template>
-  <section v-if="failed && !data" class="p-4"><LoadFailed title="질문 유형과 설정을 불러오지 못했습니다" @retry="load()" /></section>
+  <section v-if="failed && !data" class="p-4"><LoadFailed title="질문 유형을 불러오지 못했습니다" @retry="load()" /></section>
   <div v-else-if="!data" class="space-y-2 p-4"><div v-for="n in 3" :key="n" class="h-14 animate-pulse rounded-md bg-sunken" /></div>
   <template v-else>
-    <!-- 질문 유형 -->
-    <div v-if="view === 'types'" class="grid items-start gap-4 p-4 lg:grid-cols-[420px_minmax(0,1fr)]">
+    <p v-if="removed.length" class="mx-4 mt-4 border-l-2 border-warn pl-3.5 text-[0.86rem] leading-snug text-warn" role="status">저장하면 지웁니다: {{ removed.map((x) => x.name).join(', ') }}. 되돌리려면 아래 ‘되돌리기’를 누르세요.</p>
+    <div class="grid items-start gap-4 p-4 lg:grid-cols-[420px_minmax(0,1fr)]">
       <section class="min-w-0">
         <header class="flex items-center gap-2 pb-1">
           <h2 class="h-sec">질문 유형 우선순위</h2>
@@ -333,29 +320,6 @@ const COMMON = ['같은 경험이나 영역에 질문이 몰리지 않게 한다
       <section v-else class="card"><EmptyState title="질문 유형을 고르세요" hint="왼쪽 목록에서 고르면 여기에서 고칩니다." /></section>
     </div>
 
-    <!-- 생성 설정 -->
-    <div v-else class="max-w-[760px] space-y-6 p-4">
-      <p class="border-l-2 border-brand pl-3.5 text-[0.95rem] font-semibold leading-snug">지금 저장된 설정: 지원자 한 명에게 질문 최대 {{ setting.maxQuestions }}개, {{ setting.maxFollowUps ? `질문마다 예상 꼬리 질문 최대 ${setting.maxFollowUps}개` : '예상 꼬리 질문은 만들지 않음' }}</p>
-      <div class="grid gap-6 sm:grid-cols-2">
-        <div>
-          <p class="label mb-1">지원자 한 명에게 만드는 최대 질문 수</p>
-          <div class="flex items-center gap-2"><NumberStepper v-model="form.maxQuestions" :min="limits.maxQuestions.min" :max="limits.maxQuestions.max" :disabled="saving" /><span class="text-[0.9rem] text-sub">개</span></div>
-          <p class="mt-1 text-[0.82rem] leading-snug text-faint">면접 한 번에 만드는 질문의 최대 개수 ({{ limits.maxQuestions.min }}~{{ limits.maxQuestions.max }})</p>
-        </div>
-        <div>
-          <p class="label mb-1">질문마다 예상 꼬리 질문 수</p>
-          <div class="flex items-center gap-2"><NumberStepper v-model="form.maxFollowUps" :min="limits.maxFollowUps.min" :max="limits.maxFollowUps.max" :disabled="saving" /><span class="text-[0.9rem] text-sub">개</span></div>
-          <p class="mt-1 text-[0.82rem] leading-snug text-faint">질문을 만들 때 미리 붙이는 꼬리 질문 수. 0이면 만들지 않습니다 ({{ limits.maxFollowUps.min }}~{{ limits.maxFollowUps.max }}). <template v-if="!agent.liveEnabled">이 면접 종류는 면접 AI를 쓰지 않아, 면접 중에는 이 예상 꼬리 질문을 씁니다.</template></p>
-        </div>
-      </div>
-      <div>
-        <label class="label mb-1 block" for="qs-ban">공통 금지 질문<span class="ml-1 font-normal text-faint">(선택) 이 면접 종류의 모든 질문 유형에 적용됩니다</span></label>
-        <textarea id="qs-ban" v-model="ban" class="input" rows="5" maxlength="1000" :disabled="saving" placeholder="예: 출신 지역, 가족 관계, 혼인 여부를 묻는 질문은 하지 않는다" />
-        <p class="mt-1 text-[0.78rem] leading-snug text-faint">{{ data.banAt ? `마지막 저장 ${ymd(data.banAt)} · ${data.banBy}` : '질문 유형마다 따로 둘 금지 질문은 그 질문 유형에 적습니다.' }}</p>
-      </div>
-      <p class="text-[0.78rem] leading-snug text-faint">{{ setting.savedAt ? `생성 설정 마지막 저장 ${ymd(setting.savedAt)} · ${setting.savedBy}. ` : '' }}저장한 뒤에 만드는 질문부터 적용됩니다. 이미 만든 질문은 바뀌지 않고, 다시 만들 때 새 값이 쓰입니다.</p>
-    </div>
-
     <SaveBar :dirty="dirty" :busy="saving" :ok="ok" :note="note" @reset="resetAll" @save="save" />
   </template>
 
@@ -365,12 +329,10 @@ const COMMON = ['같은 경험이나 영역에 질문이 몰리지 않게 한다
     </ol>
   </Modal>
   <QuestionTypeAddDialog v-if="adding" :agent="agent" :items="rows" @close="adding = false" @create="startNew" @imported="imported" />
-  <ConfirmDialog v-if="removing" title="질문 유형 지우기" confirm-label="지우기" danger :busy="removeBusy" @cancel="removing = null" @confirm="removeType">
-    <p>‘{{ removing.name }}’ 질문 유형을 {{ agentLabel(agent) }}에서 지웁니다. 이미 만든 질문은 그대로 남습니다. 되돌릴 수 없습니다.</p>
+  <ConfirmDialog v-if="ask" title="저장하기 전에 확인해 주세요" cancel-label="돌아가서 수정" :confirm-label="ask.gone.length ? '지우고 저장' : '그대로 저장'" :danger="ask.gone.length > 0" :busy="saving" @cancel="ask = null" @confirm="write">
+    <p v-if="ask.gone.length">질문 유형 {{ ask.gone.length }}개를 {{ agentLabel(agent) }}에서 지웁니다: {{ ask.gone.join(', ') }}. 이미 만든 질문은 그대로 남습니다. 지운 것은 되돌릴 수 없습니다.</p>
+    <p v-if="ask.bad.length">쓸 수 없는 지원자 정보 항목이 들어 있습니다: {{ ask.bad.join(', ') }}. 이대로 저장하면 목록에 ‘수정 필요’로 표시됩니다.</p>
+    <p v-if="ask.asks.length">기준이 모호한 표현이 있습니다: {{ ask.asks.join(', ') }}. AI가 지원자마다 다르게 판단할 수 있습니다.</p>
   </ConfirmDialog>
-  <ConfirmDialog v-if="askRule" title="대상 조건에 확인할 곳이 있습니다" cancel-label="돌아가서 수정" confirm-label="그대로 저장" :busy="saving" @cancel="askRule = null" @confirm="write">
-    <p v-if="askRule.bad.length">쓸 수 없는 지원자 정보 항목이 들어 있습니다: {{ askRule.bad.join(', ') }}. 이대로 저장하면 목록에 ‘수정 필요’로 표시됩니다.</p>
-    <p v-if="askRule.asks.length">기준이 모호한 표현이 있습니다: {{ askRule.asks.join(', ') }}. AI가 지원자마다 다르게 판단할 수 있습니다.</p>
-  </ConfirmDialog>
-  <UnsavedDialog :guard="guard" message="저장하지 않은 질문 유형 · 순서 · 생성 설정이 있습니다. 버리면 고치던 내용이 사라집니다." />
+  <UnsavedDialog :guard="guard" message="저장하지 않은 질문 유형 · 순서가 있습니다. 버리면 고치던 내용이 사라집니다." />
 </template>

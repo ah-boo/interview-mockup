@@ -14,6 +14,7 @@ import { Bot, Briefcase, FileText, GraduationCap, ListChecks, MessagesSquare, Pl
 import AgentKindDialog from './AgentKindDialog.vue'
 import AgentKindBar from './AgentKindBar.vue'
 import AgentQuestionTab from './AgentQuestionTab.vue'
+import AgentSettingTab from './AgentSettingTab.vue'
 import AgentFollowUpTab from './AgentFollowUpTab.vue'
 import AgentReportTab from './AgentReportTab.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -142,8 +143,9 @@ function added(a) {
           <component :is="s.icon" :size="15" />{{ s.label }}
         </button>
       </nav>
-      <!-- 질문 유형 · 생성 설정은 한 부품이 같은 고치던 값을 들고 있다(탭을 옮겨도 남는다) -->
-      <AgentQuestionTab v-if="sub === 'types' || sub === 'setting'" :key="`q:${agent.id}`" :agent="agent" :view="sub" @changed="load" />
+      <!-- 탭마다 저장 줄이 따로 있다. 저장하지 않은 값이 있으면 다른 탭으로 가기 전에 묻는다(2026-12-14 저장 방식 맞추기) -->
+      <AgentQuestionTab v-if="sub === 'types'" :key="`q:${agent.id}`" :agent="agent" @changed="load" />
+      <AgentSettingTab v-else-if="sub === 'setting'" :key="`s:${agent.id}`" :agent="agent" @changed="load" />
       <div v-else class="p-4">
         <AgentFollowUpTab v-if="sub === 'follow-up'" :key="`f:${agent.id}`" :agent="agent" @changed="load" />
         <AgentReportTab v-else :key="`r:${agent.id}`" :agent="agent" @changed="load" />
