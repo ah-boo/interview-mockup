@@ -22,6 +22,7 @@ defineProps({
   ready: Boolean, // 서버에서 읽어 왔는가(읽기 전에는 "만들지 못했습니다"를 보이지 않는다)
   flat: Boolean,
   person: { type: String, default: 'full' }, // full | none
+  noChecks: Boolean, // 확인할 점을 그리지 않는다(신입 지원자 상세: 확인할 점은 질문마다 붙는다. 2026-12-14)
 })
 </script>
 
@@ -46,7 +47,7 @@ defineProps({
             <li v-for="(x, i) in brief.points" :key="i">{{ x }}</li>
           </ul>
         </div>
-        <div v-if="brief.checks.length">
+        <div v-if="!noChecks && brief.checks.length">
           <p class="label mb-1">확인할 점</p>
           <!-- 2026-12-03 디자인 점검: 경고는 색 면이 아니라 왼쪽 세로선으로(규칙) --><ul class="space-y-1 border-l-2 border-warn py-0.5 pl-3.5 text-[0.88rem] leading-snug text-ink">
             <li v-for="(x, i) in brief.checks" :key="i">{{ x }}</li>

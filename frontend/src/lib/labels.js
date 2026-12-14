@@ -116,6 +116,27 @@ export const MAIL_JOB = code('MAIL_JOB', {
   FAILED: { label: '실패', tone: 'bad' },
 })
 // 면접 평가 목록의 한 줄(끝난 면접)의 상태: 리포트와 메일이 모두 끝났는가
+// 신입 지원자 탭의 지원자 상태 세 칸(2026-12-14 사용자 결정 "Y/N보다는 생성/미생성 같은 텍스트로", 글은 권장안). 명세에 없는 제안 값.
+// 'idle' 은 main.css 에 없는 이름이라 회색 점이 나온다(세 칸 모두 점 있는 배지로 맞춘다)
+export const BRIEF_STATE = {
+  READY: { label: '있음', tone: 'ok' },
+  RUNNING: { label: '만드는 중', tone: 'brand' },
+  NONE: { label: '만들기 전', tone: 'idle' },
+}
+// 지원자 한 명의 질문(면접 종류를 모두 합쳐서). CHECK 는 개수 부족 · 대체 질문 · 실패가 있거나 일부 면접 종류만 만들기 전. 모든 면접 종류가 만들기 전이면 NONE
+export const APPLICANT_QUESTION_STATE = {
+  OK: { label: '정상', tone: 'ok' },
+  CHECK: { label: '확인 필요', tone: 'bad' },
+  RUNNING: { label: '만드는 중', tone: 'brand' },
+  NONE: { label: '만들기 전', tone: 'idle' },
+}
+// 면접 일정(면접 종류를 모두 합쳐서). PARTIAL: 일정이 있는 면접 종류와 없는 면접 종류가 섞였다
+export const SCHEDULE_STATE = {
+  ALL: { label: '있음', tone: 'ok' },
+  PARTIAL: { label: '일부 없음', tone: 'warn' },
+  NONE: { label: '없음', tone: 'idle' },
+}
+
 export const REPORT_STATE = {
   SKIPPED: { label: '리포트 없음', tone: 'idle' },
   DONE: { label: '완료', tone: 'ok' },

@@ -36,11 +36,15 @@ function ruleOf(conditions, mode) {
   })
   return parts.join(mode === 'OR' ? ' 또는 ' : ' 그리고 ')
 }
+// 2026-12-14 사용자 결정("전체를 다 가져와서 수정해줘": 참고 목업 v4의 에이전트 관리): 질문 유형마다 확인하려는 것(purpose) · 순위(rank. 같은 수면 같은 순위 묶음) ·
+// 묶음 이름(group) · 모자랄 때만(onlyFill)을 둔다(직무 지식 목록과 그 질문 유형은 같은 날 뺐다: "직무 지식 목록 탭은 빼자"). 견본의 확인하려는 것은 질문 생성 기준의 첫 문장("…를 확인한다.")에서 짓는다.
+const purposeOf = (criteria) => String(criteria).split(/(?<=다\.)\s/)[0].replace(/[을를]?\s*확인한다\.$/, '').replace(/다\.$/, '').trim()
 const q = (name, description, criteria, conditions, examples, fallback, extra = {}) => {
   const rule = ruleOf(conditions, extra.mode || 'AND')
   return {
     name, description, criteria, target: 'RULE', rule, unsure: 'SKIP', testedRule: rule,
     examples: examples.join('\n'), fallback, ban: extra.ban || '', enabled: extra.enabled !== false,
+    purpose: extra.purpose || purposeOf(criteria), group: '', onlyFill: false,
   }
 }
 
@@ -588,7 +592,18 @@ const SETS = {
   'CAREER_MASTER:JOB': [EJ.mainCareer(), EJ.masterToWork(), EJ.technicalDecision(), EJ.achievement(), EJ.problemSolving(), EJ.domainTransfer(), EJ.projectLead()],
 }
 
-/** 그 에이전트의 질문 유형 견본(우선순위 순). 유형의 키가 구분마다 달라 유형 · 면접 종류만으로 찾는다 */
+// 순위 묶음 · 모자랄 때만의 견본(참고 목업처럼 몇 곳에만): [같은 순위로 묶을 자리(0부터)들, 묶음 이름], 모자랄 때만으로 둘 자리
+const DEMO = {
+  'OPEN:PERSONALITY': { groups: [[[1, 2], '경험 심층형']], onlyFill: [7] },
+  'CAREER:PERSONALITY': { groups: [[[2, 3, 4], '경험 심층형']], onlyFill: [7] },
+}
+/** 그 에이전트의 질문 유형 견본(우선순위 순). 유형의 키가 구분마다 달라 유형 · 면접 종류만으로 찾는다. rank 는 1부터, 묶은 것은 같은 수 */
 export function questionTypeSeeds(agent) {
-  return SETS[`${agent.applicantType}:${agent.interviewType}`] || []
+  const key = `${agent.applicantType}:${agent.interviewType}`
+  const list = (SETS[key] || []).map((x) => ({ ...x }))
+  const d = DEMO[key] || {}
+  ;(d.groups || []).forEach(([at, name]) => at.forEach((i) => Object.assign(list[i], { group: name, joined: i !== at[0] })))
+  ;(d.onlyFill || []).forEach((i) => list[i] && (list[i].onlyFill = true))
+  let rank = 0
+  return list.map(({ joined, ...x }) => ({ ...x, rank: joined ? rank : ++rank }))
 }
